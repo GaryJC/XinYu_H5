@@ -29,16 +29,15 @@ test('pending paper orders never enqueue, imported paper orders never create aga
   assert.equal(payload.order.signatures.customer,'联系人');
   assert.deepEqual(payload.order.paperOrder.photoIds,['photo']);
 });
-test('creation preserves every active advisor and manager as read recipients without queueing pushes',async()=>{
+test('creation keeps cross-shop grants separate from the same-shop reminder',async()=>{
   const inserts=[];
   await recordPaperRecipients({query:async(sql,params)=>{
-    if(sql.startsWith('select')) {assert.match(sql,/active=true/);assert.doesNotMatch(sql,/shop_id/);assert.match(sql,/role in \('advisor','manager'\)/);return {rows:[{id:'advisor-a'},{id:'advisor-b'},{id:'manager'}]};}
     inserts.push({sql,params});return {rows:[]};
   }},{id:'paper',shop:{id:'shop-hq'},advisor:'顾问'});
-  assert.equal(inserts.length,3);
-  assert.deepEqual(inserts.map(row=>row.params[2]),['advisor-a','advisor-b','manager']);
-  assert.ok(inserts.every(row=>/on conflict do nothing/.test(row.sql)));
-  assert.ok(inserts.every(row=>/status,next_attempt_at/.test(row.sql)&&/'suppressed',null/.test(row.sql)));
+  assert.equal(inserts.length,1);
+  assert.equal(inserts[0].params[2],'shop-hq');
+  assert.match(inserts[0].sql,/when can_record then 'pending' else 'suppressed'/);
+  assert.match(inserts[0].sql,/on conflict do nothing/);
 });
 test('historical paper notification links still open the order detail instead of dispatch',()=>{
   const body=messageBody({kind:'纸质委托书已创建',payload:{orderId:'WT-TEST',paperOrder:true,summary:'测试'}},'user',

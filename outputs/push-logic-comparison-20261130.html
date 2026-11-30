@@ -1,0 +1,80 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>钉钉推送逻辑对照</title>
+  <style>
+    * { box-sizing: border-box }
+    body { margin: 0; background: #f4f6fa; color: #172233; font: 16px/1.65 system-ui, sans-serif }
+    main { max-width: 1040px; padding: 28px 18px 52px; margin: auto }
+    h1 { font-size: clamp(26px, 5vw, 38px); line-height: 1.2; margin: 0 0 16px }
+    h2 { font-size: 20px; margin: 30px 0 12px }
+    p { margin: 8px 0 12px }
+    code { overflow-wrap: anywhere }
+    .panel, article { border: 1px solid #dbe1eb; border-radius: 12px; background: white; padding: 16px }
+    .comparisons { display: grid; gap: 12px }
+    article h3 { margin: 0 0 8px; font-size: 17px }
+    dl { margin: 0; display: grid; grid-template-columns: 1fr 1fr; gap: 14px }
+    dt { font-size: 14px; font-weight: 700; color: #244e81 }
+    dd { margin: 4px 0 0 }
+    ul { margin: 0; padding-left: 20px }
+    li + li { margin-top: 8px }
+    a { color: #164f9b }
+    @media (max-width: 600px) { dl { grid-template-columns: 1fr } }
+  </style>
+</head>
+<body>
+<main>
+  <h1>钉钉推送逻辑对照</h1>
+  <div class="panel">
+    <p>远程推送相关分支为 <code>origin/odex/personal-todos-reminders</code>（<code>ad227d5</code>），本地名为 <code>codex/personal-todos-reminders</code>。对照的是 <code>main</code>（<code>7bd20dd</code>）及当前未提交工作区。分叉后主线新增 10 个提交，提醒分支新增 1 个提交。</p>
+    <p>当前群机器人随业务事件推送到群。提醒分支按待办滞留时长催具体处理人，同时恢复车辆保险到期前的个人提醒。</p>
+  </div>
+
+  <h2>触发条件与接收人</h2>
+  <section class="comparisons" aria-label="推送链路对比">
+    <article>
+      <h3>配件竞价</h3>
+      <dl>
+        <div><dt>当前工作区</dt><dd>发布或修改询价、供应商提交或修改报价、放弃、报价收齐、重发邀请、报告发布及采购审批等原有通知事件，另外发一条到「配件竞价」群。个人工作通知按事项发本店仓管或管理员。</dd></div>
+        <div><dt>提醒分支</dt><dd>沿用已有竞价个人通知。采购审批仍是站内待办，未接入超时催办或竞价群投递。</dd></div>
+      </dl>
+    </article>
+    <article>
+      <h3>个人待办</h3>
+      <dl>
+        <div><dt>当前工作区</dt><dd>站内已有待办和业务通知，钉钉工作通知由对应业务事件触发。</dd></div>
+        <div><dt>提醒分支</dt><dd>每天北京时间 08:00–18:00 累计等待时间。出车审批、无维修照片审批、待派工和待检验为 1 小时，客户签字或签字待确认为 2 小时，纸质委托书待同步为 30 分钟，明确失败则在工作时段尽快提醒。首次提醒后再等 2 个工作小时可升级给管理员，之后按天汇总给实际处理人。上线时已存在的待办只建立基线。</dd></div>
+      </dl>
+    </article>
+    <article>
+      <h3>车辆保险与汽修招标</h3>
+      <dl>
+        <div><dt>当前工作区</dt><dd>保险到期通知停用，出车仍校验保险。另有汽修招标采集及「竞标」群通知，并支持向管理员和前台发送个人通知。</dd></div>
+        <div><dt>提醒分支</dt><dd>保险到期前 7 天、1 天向本店管理员和服务顾问发个人通知。分支没有汽修招标采集或群通知。</dd></div>
+      </dl>
+    </article>
+  </section>
+
+  <h2>发送、去重与用量</h2>
+  <ul>
+    <li>竞价群使用独立加签 Webhook，同门店同事件发一条。发送与个人通知模式独立。指定群启用后每 5 秒检查群队列，发送结果不确定时留待核对。群 Webhook 发送未接入个人工作通知用量统计。</li>
+    <li>个人待办走钉钉企业工作通知，受 <code>DISPATCH_NOTIFICATION_MODE</code> 控制。每 30 秒投影状态，每 5 分钟检查到期待办。每位收件人的事项合成摘要，按待办轮次、提醒阶段和人员去重，发送前重查事项和人员权限。出网后结果不确定时不自动重发，实际发送尝试纳入通知用量统计。</li>
+  </ul>
+
+  <h2>合并时需要核对</h2>
+  <ul>
+    <li>分支仍按旧检验员岗位选人，当前主线已改为符合条件的服务顾问。分支的车辆管理权限也与主线的管理员和前台规则不同。</li>
+    <li>三方只读比对显示个人工作台、用车服务、用车仓库和共享类型等文件有文本冲突。恢复保险提醒属于分支里的独立行为，需要一并纳入范围判断。</li>
+    <li>本次结论来自远程分支头和本地源码。本机个人工作通知配置为模拟，两套群机器人已配置。生产版本和运行配置未在本次核验。</li>
+  </ul>
+
+  <h2>核对位置</h2>
+  <ul>
+    <li>提醒分支 <code>ad227d5</code> 中的 <code>docs/personal-tasks-reminders.md</code>、<code>server/domain/pendingReminders.mjs</code>、<code>server/workers/pendingReminders.mjs</code> 和 <code>server/workers/vehicleInsuranceNotifications.mjs</code>。</li>
+    <li>工作区的 <a href="../server/workers/procurementWorker.mjs">竞价发送器</a>、<a href="../server/workers/repairTenderMonitor.mjs">汽修招标监控</a>、<a href="../server/domain/inspectionNotificationAudience.mjs">待检验通知岗位规则</a>和<a href="../HANDOFF.MD">联调记录</a>。</li>
+  </ul>
+</main>
+</body>
+</html>

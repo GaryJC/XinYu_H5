@@ -98,7 +98,7 @@ test('scheduler fanout checks role and store again before sending',async()=>{
 });
 
 test('retired pushes stop before recipient reads, with submitted history unchanged',async()=>{
- for(const kind of ['纸质委托书已创建','维修暂停','即将到期','检验项目待定']) {
+ for(const kind of ['维修暂停','即将到期','检验项目待定']) {
   for(const previous_status of ['pending','accepted','unknown','sent','failed','suppressed']) {
    let finished;
    const unexpected=async()=>assert.fail('retired push must not read people, query or send');

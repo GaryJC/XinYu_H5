@@ -2,6 +2,7 @@ import { pagination } from '../domain/pagination.mjs';
 import { randomUUID } from 'node:crypto';
 import { pool } from '../database/pool.mjs';
 import { effectiveStatus } from '../domain/procurement.mjs';
+import { procurementGroup } from '../integrations/dingtalk/procurementNotifications.mjs';
 export function mapSupplier(row) {return {id:row.id,name:row.name,contactName:row.contact_name,phone:row.phone,categories:row.categories,note:row.note,active:row.active};}
 export async function suppliers(shopId,db=pool) {return (await db.query('select * from procurement_suppliers where shop_id=$1 order by name,id',[shopId])).rows.map(mapSupplier);}
 export async function saveSupplier(shopId,id,data,db) {
@@ -88,9 +89,13 @@ export async function deliveries(db,{tenderId=null,reportId=null}) {
     n.payload->>'title' as title,coalesce(n.task_id like 'mock-%',false) as simulated from procurement_notifications n join users u on u.id=n.recipient_id where n.${column}=$1
     union all select j.id,j.status,j.error,'通知接收人同步' as "recipientName",j.created_at as "createdAt",j.id::text as "batchId",j.payload->>'title' as title,false as simulated from procurement_notification_jobs j where j.${column}=$1 and j.status<>'ready' order by "createdAt" desc`,[id])).rows;
 }
-export async function notificationFanout(db,{shopId,tenderId=null,reportId=null,title,summary='',recipientRole='warehouse'}) {
-  await db.query('insert into procurement_notification_jobs(id,shop_id,tender_id,report_id,payload) values($1,$2,$3,$4,$5)',
-    [randomUUID(),shopId,tenderId,reportId,JSON.stringify({title,summary,tenderId,reportId,recipientRole})]);
+export async function notificationFanout(db,{shopId,tenderId=null,reportId=null,title,summary='',recipientRole='warehouse',completionKey}, env=process.env) {
+  const group = procurementGroup(env);
+  const destination = group?.shopId === shopId ? group.key : null;
+  await db.query(`insert into procurement_notification_jobs
+    (id,shop_id,tender_id,report_id,payload,group_destination,group_status,group_next_attempt_at)
+    values($1,$2,$3,$4,$5,$6::text,case when $6 is not null then 'pending' end,case when $6 is not null then now() end)`,
+    [randomUUID(),shopId,tenderId,reportId,JSON.stringify({title,summary,tenderId,reportId,recipientRole,completionKey}),destination]);
 }
 export async function databaseClock(db) {return (await db.query('select clock_timestamp() as now')).rows[0].now;}
 export async function closeTender(db,id) {await db.query("update procurement_tenders set status='closed',closed_at=clock_timestamp(),version=version+1 where id=$1",[id]);}
@@ -151,8 +156,8 @@ export async function notifyQuoteCompletion(db,shopId,tenderId) {
   const completionKey=`${tender.termsVersion}:${declined?'all-responded':'all-quoted'}`;
   const prior=await db.query("select 1 from procurement_notification_jobs where tender_id=$1 and payload->>'completionKey'=$2 limit 1",[tenderId,completionKey]);
   if(prior.rowCount)return;
-  await db.query('insert into procurement_notification_jobs(id,shop_id,tender_id,payload) values($1,$2,$3,$4)',[randomUUID(),shopId,tenderId,JSON.stringify({
-    tenderId,completionKey,recipientRole:'warehouse',title:`${declined?'全部供应商已响应':'供应商报价已收齐'}：${tender.data.partName}`,
+  await notificationFanout(db,{
+    shopId,tenderId,completionKey,title:`${declined?'全部供应商已响应':'供应商报价已收齐'}：${tender.data.partName}`,
     summary:`共 ${quotes.length} 家受邀供应商，${quotes.length-declined} 家已报价，${declined} 家放弃报价。请查看交期及报价有效性，确认后可结束报价并选择中标供应商。`
-  })]);
+  });
 }

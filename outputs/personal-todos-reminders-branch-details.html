@@ -1,0 +1,88 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>推送分支 · 个人待办与超时提醒</title>
+<style>
+  *{box-sizing:border-box}
+  body{margin:0;background:#f4f6fa;color:#172338;font:16px/1.65 system-ui,sans-serif}
+  main{max-width:960px;margin:auto;padding:28px 16px 48px}
+  h1{margin:0 0 10px;font-size:clamp(26px,5vw,38px);line-height:1.2}
+  h2{font-size:21px;margin:28px 0 10px}
+  p{margin:8px 0 12px}
+  code{overflow-wrap:anywhere}
+  section{background:white;border:1px solid #dbe1eb;border-radius:12px;padding:16px}
+  ul,ol{margin:0;padding-left:22px}
+  li+li{margin-top:8px}
+  table{border-collapse:collapse;width:100%;font-size:15px}
+  th,td{padding:10px 8px;text-align:left;vertical-align:top;border-bottom:1px solid #e5e9f0}
+  th{color:#244e81}
+  tbody tr:last-child td{border-bottom:0}
+  th:nth-child(2){min-width:5em}
+  a{color:#164f9b}
+  @media(max-width:520px){section{padding:12px}th,td{padding:8px 4px}}
+</style>
+<main>
+<h1>个人待办与超时提醒</h1>
+<p>推送分支 <code>codex/personal-todos-reminders</code>（远程 <code>origin/odex/personal-todos-reminders</code>），提交 <code>ad227d5</code>。个人待办改动仍在分支上。</p>
+
+<h2>员工在工作台看到什么</h2>
+<section>
+<ul>
+<li>顶部铃铛统一打开「我的事项」，默认进入「待我处理」。角标是待处理事项数加未读结果通知数。</li>
+<li>「我在跟进」列出本人提交、正在等待他人审批的出车申请。</li>
+<li>「通知记录」默认显示未读结果，可切到「全部」看历史业务通知。点开原单或标为已读会改变阅读状态，待办由实际业务状态决定。</li>
+<li>待办按类别筛选，点击跳原单。卡片可显示已等待的工作分钟，并展开首次提醒、升级、每日汇总及相关业务记录。每次提醒更新现有事项的历史。</li>
+</ul>
+</section>
+
+<h2>何时发第一条钉钉提醒</h2>
+<section>
+<p>每天按北京时间 08:00–18:00 累计并发送。周末照常，未接入节假日日历。后台每 5 分钟扫描到期事项，实际送出还需等待出队。</p>
+<table>
+<thead><tr><th scope="col">事项</th><th scope="col">首次催办</th><th scope="col">分支接收人</th></tr></thead>
+<tbody>
+<tr><td>出车待审批</td><td>1 小时</td><td>本店管理员，排除申请人</td></tr>
+<tr><td>无维修照片待审批</td><td>1 小时</td><td>本店服务顾问和管理员，排除申请人</td></tr>
+<tr><td>待派工</td><td>1 小时</td><td>姓名与工单经办顾问一致的本店服务顾问或管理员</td></tr>
+<tr><td>待客户签字、签字待确认</td><td>2 小时</td><td>同样匹配本单经办顾问</td></tr>
+<tr><td>待检验</td><td>1 小时</td><td>有检验权限的检验员。已领取时限定为领取人</td></tr>
+<tr><td>纸质委托书待同步</td><td>30 分钟</td><td>匹配本单经办顾问。润丰同步明确失败时，在工作时段尽快提醒</td></tr>
+</tbody>
+</table>
+<p>例如出车申请在 17:30 提交，审批待办在次日 08:30 达到 1 小时。若恰好 18:00 达到阈值，则次日 08:00 才进入可发送时段。</p>
+</section>
+
+<h2>一直未处理时怎么催</h2>
+<section>
+<ol>
+<li>首次到期给当前处理人发企业钉钉工作通知。</li>
+<li>从首次提醒入队起再过 2 个工作小时，事项仍未处理则保留原处理人并纳入本店管理员。审批申请人仍被排除。</li>
+<li>升级后，每天 08:00 将仍待办的事项汇总给实际处理人。没有符合岗位规则的人时，保留当前阶段，5 个工作分钟后重查。发送前也会检查钉钉绑定。</li>
+</ol>
+<p>同一个人待发的事项一起发一份摘要，同一工单的同类项目合并显示。正文最多展开 8 项，同时注明总数并附「打开我的事项」入口。</p>
+</section>
+
+<h2>事项范围与去重</h2>
+<section>
+<ul>
+<li>采购待审批仍出现在站内待办列表，分支的超时任务只覆盖上表事项。原来按预计完工时间的 48、24、1 小时提醒仍处于停用状态。</li>
+<li>分支的「纸质委托书待同步」从在钉钉完成开单并等待润丰同步开始计时。当前主线的「上传纸质委托书后提醒负责开单的人录入」发生得更早，是另一条业务流程。</li>
+<li>启用时已存在的事项只建立状态基线，等后续真正进入新状态才开始催办。重新提检可开启新轮次，编辑、刷新、领取检验和同步重试不会把同一轮的等待时间清零。</li>
+<li>同一事项按轮次、人员和阶段去重。发送前重查门店、岗位、负责人和业务状态。钉钉发送结果不确定时保留记录供核对，后台不会自动重发。</li>
+</ul>
+</section>
+
+<h2>合入当前主线时要核对的地方</h2>
+<section>
+<ul>
+<li>检验岗位已从分支的旧检验员切换为主线的符合条件的服务顾问。分支按姓名匹配经办顾问，主线已在相关流程保存经办人 ID，应以主线身份规则核对催办收件人。</li>
+<li>分支的保险提醒设置为管理员和服务顾问。当前主线刚恢复到期前 7 天和 1 天发给前台业务员，合入个人待办时需保留这个收件规则。</li>
+<li>分支包含两条个人待办迁移，分别建立事务状态记录与投递租约。后台每 30 秒处理状态变更，每 5 分钟扫描催办。页面沿用可见时 30 秒更新，顶部角标会额外计算实际待办数量。生产调用量和实际送达需要按部署环境验收。</li>
+</ul>
+</section>
+
+<h2>核对来源</h2>
+<p>分支中的 <code>docs/personal-tasks-reminders.md</code>、<code>server/domain/pendingReminders.mjs</code>、<code>server/repositories/pendingReminderRepository.mjs</code> 和 <code>server/workers/pendingReminders.mjs</code>。<a href="push-logic-comparison-20261130.html">查看主线和推送分支的整体对照</a>。</p>
+</main>
+</html>

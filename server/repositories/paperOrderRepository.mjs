@@ -1,6 +1,5 @@
-import { hasAnyRole } from "../../shared/roles.mjs";
+import { hasAnyRole, orderCreatorRoles } from "../../shared/roles.mjs";
 import { isOrderAdvisor } from "../../shared/orderOwnership.mjs";
-import { randomUUID } from 'node:crypto';
 import { HttpError } from '../http/HttpError.mjs';
 
 export function assertPaperPhotoIds(paper) {
@@ -17,13 +16,35 @@ export async function attachPaperPhotos(client, order, userId) {
   if (rows.length !== ids.length) throw new HttpError(400,'纸质委托书照片不存在、无权使用或已关联其他委托单');
   await client.query('update files set order_id=$2 where id=any($1::text[])',[ids,order.id]);
 }
-// These recipient records also grant the existing cross-shop paper-order read
-// access. Keep that audience snapshot even though creation pushes are disabled.
+// Preserve existing read grants while queuing delivery only for the order owner.
 export async function recordPaperRecipients(client, order) {
-  const { rows } = await client.query("select id from users where active=true and (role in ('advisor','manager') or roles && array['advisor','manager']::text[])");
-  for (const user of rows) await client.query(`insert into dispatch_notifications(id,order_id,recipient_id,kind,payload,status,next_attempt_at)
-    values($1,$2,$3,'纸质委托书已创建',$4::jsonb,'suppressed',null) on conflict do nothing`,
-    [randomUUID(),order.id,user.id,JSON.stringify({ orderId:order.id, paperOrder:true, summary:`${order.advisor} 创建了纸质委托书，请选择关联润丰派工单或在钉钉补全开单。` })]);
+  await client.query(`
+    insert into dispatch_notifications(id,order_id,recipient_id,kind,payload,status,next_attempt_at)
+    select gen_random_uuid(),$1,id,'纸质委托书已创建',$2::jsonb,
+      case when can_record then 'pending' else 'suppressed' end,
+      case when can_record then now() end
+    from (
+      select id, role in ('advisor','manager') or roles && array['advisor','manager']::text[] as read_grant,
+        shop_id=$3 and id=$4 and (role=any($5::text[]) or roles && $5::text[]) as can_record
+      from users where active
+    ) recipients where read_grant or can_record
+    on conflict do nothing
+  `, [order.id,JSON.stringify({
+    orderId:order.id, paperOrder:true,
+    summary:`${order.advisor} 上传了纸质委托书，请关联润丰派工单或在钉钉补全录入。`
+  }),order.shop.id,order.advisorUserId ?? null,orderCreatorRoles]);
+}
+
+export async function validatePaperNotification(row, user, database) {
+  if (!user?.active || user.id !== row.recipient_id || !hasAnyRole(user, orderCreatorRoles)) return false;
+  const { rows } = await database.query(`
+    select 1 from work_orders
+    where id=$1 and shop_id=$2 and advisor_user_id=$3 and (
+      (status='待处理纸质委托书' and paper_order->>'mode'='pending')
+      or (status='草稿' and paper_order->>'mode'='dingtalk')
+    )
+  `, [row.order_id,user.shopId,user.id]);
+  return rows.length > 0;
 }
 export async function lockPaperOrder(client, id, actor) {
   const { rows } = await client.query('select * from work_orders where id=$1 for update',[id]);

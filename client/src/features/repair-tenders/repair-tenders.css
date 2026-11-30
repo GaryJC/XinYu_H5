@@ -1,0 +1,146 @@
+.repair-tenders {
+  --tender-ink: #202e43;
+  --tender-muted: #516379;
+  --tender-line: #dce5ef;
+  --tender-accent: #1558b0;
+  max-width: 1040px;
+  min-width: 0;
+  margin: 0 auto;
+  color: var(--tender-ink);
+}
+
+.repair-tenders-toolbar,
+.repair-tender-card,
+.repair-tenders-empty {
+  background: #fff;
+  border: 1px solid var(--tender-line);
+  border-radius: 14px;
+}
+
+.repair-tenders-toolbar { margin-bottom: 16px; }
+.repair-tenders-status-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 0 12px 0 16px;
+  border-bottom: 1px solid var(--tender-line);
+}
+.repair-tenders-status,
+.repair-tenders-types { display: flex; flex-wrap: wrap; align-items: center; }
+.repair-tenders-status { column-gap: 20px; }
+.repair-tenders-types { gap: 4px 8px; padding: 9px 16px; }
+.repair-tender-choice { position: relative; cursor: pointer; color: var(--tender-muted); }
+.repair-tender-choice input {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+.repair-tender-choice span { display: flex; align-items: center; justify-content: center; }
+.repair-tender-choice input:focus-visible + span {
+  outline: 2px solid var(--tender-accent);
+  outline-offset: 2px;
+}
+.repair-tenders-status .repair-tender-choice span {
+  min-height: 51px;
+  padding: 4px 2px 2px;
+  border-bottom: 2px solid transparent;
+  font-size: 15px;
+  line-height: 1.35;
+  text-align: center;
+}
+.repair-tenders-status input:checked + span {
+  border-bottom-color: var(--tender-accent);
+  color: var(--tender-accent);
+  font-weight: 650;
+}
+.repair-tenders-status input:focus-visible + span { outline-offset: -3px; border-radius: 6px; }
+.repair-tenders-types .repair-tender-choice span {
+  min-height: 40px;
+  padding: 4px 13px;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  font-size: 14px;
+}
+.repair-tenders-types input:checked + span {
+  background: #eaf2fd;
+  border-color: #dbe9fa;
+  color: var(--tender-accent);
+  font-weight: 650;
+}
+.repair-tender-choice:hover { color: var(--tender-accent); }
+
+.repair-tenders-list { display: grid; gap: 12px; list-style: none; padding: 0; margin: 0; }
+.repair-tender-card {
+  display: grid;
+  row-gap: 10px;
+  padding: 16px 18px;
+  color: inherit;
+  text-decoration: none;
+}
+.repair-tender-card:hover { color: inherit; border-color: #a7bedb; }
+.repair-tender-card:focus-visible { outline: 2px solid var(--tender-accent); outline-offset: 2px; }
+.repair-tender-card h3 { margin: 0; font-size: 16px; line-height: 1.5; overflow-wrap: anywhere; }
+.repair-tender-card-header,
+.repair-tender-tags,
+.repair-tender-card-aside,
+.repair-tender-meta > span { display: flex; align-items: center; gap: 7px; }
+.repair-tender-card-header { justify-content: space-between; flex-wrap: wrap; }
+.repair-tender-tags { flex-wrap: wrap; }
+.repair-tender-card-header { color: var(--tender-muted); font-size: 12px; line-height: 1.45; }
+.repair-tender-card-aside svg { color: #587595; }
+.repair-tender-kind {
+  padding: 2px 7px;
+  border-radius: 5px;
+  background: #edf3fc;
+  color: #224f88;
+  font-weight: 600;
+}
+.repair-tender-kind.is-parts { background: #e8f5ef; color: #24634b; }
+.repair-tender-meta {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, max-content);
+  gap: 7px 16px;
+  padding-top: 10px;
+  border-top: 1px solid #e8eef5;
+  color: var(--tender-muted);
+  font-size: 13px;
+  line-height: 1.55;
+}
+.repair-tender-meta > span { align-items: flex-start; min-width: 0; overflow-wrap: anywhere; }
+.repair-tender-meta svg { flex: none; margin-top: 2px; }
+.repair-tender-unconfirmed { color: #885412; }
+.repair-tender-deadline.is-open { color: var(--tender-accent); font-weight: 600; }
+
+.repair-tenders-empty {
+  display: grid;
+  justify-items: center;
+  gap: 10px;
+  padding: 24px 16px;
+  text-align: center;
+}
+.repair-tenders-empty-icon {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border-radius: 12px;
+  background: #edf3fc;
+  color: #496e9b;
+}
+.repair-tenders-empty p { margin: 0; color: var(--tender-muted); font-size: 14px; line-height: 1.5; }
+.repair-tenders-empty .ant-btn { min-height: 40px; margin-top: -4px; }
+.repair-tenders-pagination { display: flex; justify-content: flex-end; gap: 8px; margin-top: 16px; }
+
+@media (max-width: 600px) {
+  .repair-tenders-toolbar { margin-bottom: 12px; }
+  .repair-tenders-status-row { padding: 0 8px 0 14px; }
+  .repair-tenders-status { column-gap: 14px; }
+  .repair-tenders-status .repair-tender-choice span { min-height: 48px; font-size: 14px; }
+  .repair-tenders-types { padding: 6px 14px; }
+  .repair-tender-card { padding: 14px; }
+  .repair-tender-meta { grid-template-columns: minmax(0, 1fr); }
+}

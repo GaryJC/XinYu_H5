@@ -1,3 +1,4 @@
+import { handleRepairTenders } from './repairTenderRouter.mjs';
 import { handlePurchaseDocuments } from './purchaseDocumentRouter.mjs';
 import { handleNotifications } from './notificationRouter.mjs';
 import { isOrderEntryRequest } from "../domain/orderEntryAccess.mjs";
@@ -96,6 +97,7 @@ export async function handleApiRequest(req, res, url) {
     return true;
   }
 
+  if (await handleRepairTenders(req, res, url, currentUser)) return true;
   if (await handlePurchaseDocuments(req, res, url, currentUser)) return true;
   if (await handleVehicleTrips(req, res, url, currentUser)) return true;
   const overviewRead = (req.method==="GET" && /^\/api\/work-orders\/[^/]+\/overview$/.test(url.pathname))

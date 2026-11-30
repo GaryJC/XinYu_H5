@@ -31,3 +31,26 @@ export async function cleanupPortal(db=pool) {
   await db.query('delete from procurement_access_attempts where expires_at<now()');
   await db.query('delete from procurement_sessions where expires_at<now()');
 }
+
+export async function claimGroupDelivery(group, db = pool) {
+  const { rows } = await db.query(`
+    with due as (
+      select id from procurement_notification_jobs
+      where group_status='pending' and shop_id=$1 and group_destination=$2 and group_next_attempt_at<=now()
+      order by group_next_attempt_at, created_at, id for update skip locked limit 1
+    )
+    update procurement_notification_jobs j
+    set group_status='unknown', group_attempts=group_attempts+1, group_error='发送处理中；中断后需核对群记录'
+    from due where j.id=due.id returning j.id,j.payload,j.group_attempts`,
+    [group.shopId, group.key]);
+  return rows[0];
+}
+
+export async function finishGroupDelivery(job, result, db = pool) {
+  const {status, delay} = notificationNextState({ attempts: job.group_attempts }, result);
+  const error = status === 'unknown' ? '发送结果不确定，请核对群记录'
+    : result.status === 'failed' ? `钉钉未接收消息${result.code ? `（${result.code}）` : ''}` : null;
+  await db.query(`update procurement_notification_jobs
+    set group_status=$3,group_error=$4,group_next_attempt_at=now()+make_interval(secs=>$5::integer)
+    where id=$1 and group_attempts=$2 and group_status='unknown'`, [job.id,job.group_attempts,status,error,delay]);
+}

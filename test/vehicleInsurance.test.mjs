@@ -12,7 +12,7 @@ test('insurance Shanghai end-of-day boundary, missing and future policy',()=>{
  assert.equal(insuranceState(car,'2025-12-24'),'保险未生效');assert.throws(()=>assertVehicleInsured({}),/未录入保险/);
  assert.throws(()=>insuranceInput({insuranceStart:'2026-02-30',insuranceEnd:'2027-01-01'}),/日期无效/);
  assert.throws(()=>insuranceInput({insuranceStart:'2026-01-01'}),/完整/);
- for(const [day,bucket] of [['2026-11-23',null],['2026-11-24',30],['2026-12-17',7],['2026-12-23',1],['2026-12-24',0],['2026-12-25',-1]])assert.equal(insuranceReminder(car.insuranceEnd,day),bucket);
+ for(const [day,bucket] of [['2026-11-24',null],['2026-12-17',7],['2026-12-18',null],['2026-12-23',1],['2026-12-24',null],['2026-12-25',null]])assert.equal(insuranceReminder(car.insuranceEnd,day),bucket);
 });
 test('Excel keeps all supplied details, parses dotted date range and rejects duplicate or invalid rows',async()=>{
  const [car]=await parseInsuranceWorkbook(workbook([row]));assert.equal(car.insuranceEnd,'2026-12-24');assert.equal(car.insuranceDetails.registrationNote,'2024--12--24');assert.equal(car.insuranceDetails.owner,'产权');

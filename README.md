@@ -80,6 +80,7 @@ npm run check     # 测试、类型检查和生产构建
 - 金额按整数分传输，比较人民币含税含运费总价。分析按收集结束时间归属期间；未中标、未报价、主动放弃、无效报价、整场流标分别统计。
 - 分析报告先生成不可变快照、内部预览，再发布30天有效的独立链接。对外价格比较排除自己：每场至少3家其他有效报价，每分组至少5场且涉及5家不同同行才展示5个百分点区间；不提供竞争者身份或单场基准价。报告支持反馈及内部访问记录。
 - 邀请链接生成/重发、供应商提交/修改/放弃报价、询价修改及报告发布后，将内部管理链接通知本店管理员及仓管。复用 `DISPATCH_NOTIFICATION_MODE`、`DINGTALK_AGENT_ID`、`DISPATCH_APP_URL` 及钉钉应用凭据；`dingtalk` 模式同步两类角色名单。`disabled` 模式保留通知队列，详情可见状态；模拟发送仅限开发/测试。
+- 配件竞价群可配置独立的加签自定义机器人。先应用 `202611300006_procurement_group_notifications.sql`，再设置 `PROCUREMENT_GROUP_SHOP_ID`、`PROCUREMENT_GROUP_NUMBER`、`PROCUREMENT_GROUP_WEBHOOK_URL`、`PROCUREMENT_GROUP_WEBHOOK_SECRET` 并重启 API。配置仅存于服务端环境。现有竞价通知事件在指定门店各向群投递一次，包含报价收齐和采购审批进展。启用后从新事件开始。群推送独立于个人工作通知模式，通知中需要竞价详情链接时使用该环境的 `DISPATCH_APP_URL`。
 - 部署前执行 `npm run check`；部署时先按现有流程应用新迁移 `202610200001_procurement_bidding.sql`，再启动新版本服务。迁移不涉及旧配件申请或外部采购系统。
 - 完整数据库验证可显式设置本地 `PROCUREMENT_TEST_ADMIN_URL` 后运行 `node --test test/procurement.integration.test.mjs`。测试创建独立数据库并在结束后删除，不读取应用环境文件或修改业务数据。
 

@@ -125,7 +125,7 @@ test('notification suppression upgrades queued work without rewriting delivery h
     await t.test('pending rows from an older writer are suppressed before reading recipients or calling OpenAPI', async () => {
       const { claimNotification, finishNotification } = await import('../server/repositories/dispatchNotificationRepository.mjs');
       const { processNotification } = await import('../server/workers/dispatchNotifications.mjs');
-      for (const kind of ['纸质委托书已创建', '维修暂停', '即将到期', '检验项目待定']) {
+      for (const kind of ['维修暂停', '即将到期', '检验项目待定']) {
         const id = randomUUID(), recipientId = `late-${id}`;
         await database.query("insert into users(id,name,role,shop_id) values($1,'旧进程收件人','manager','other-shop')", [recipientId]);
         await database.query("insert into dispatch_notifications(id,order_id,recipient_id,kind,payload) values($1,$2,$3,$4,'{}')", [id, orderId, recipientId, kind]);

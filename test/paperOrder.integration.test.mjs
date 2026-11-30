@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
 import pg from 'pg';
 const adminUrl=process.env.PAPER_ORDER_TEST_ADMIN_URL;
-test('paper order creation, suppressed notification access, import and signature-free completion transactions', {skip:!adminUrl,timeout:120000},async t=>{
+test('paper order creation, recording reminders, read grants and signature-free completion transactions', {skip:!adminUrl,timeout:120000},async t=>{
   const url=new URL(adminUrl);
   assert.ok(['127.0.0.1','localhost','[::1]'].includes(url.hostname));
   const name=`codex_paper_test_${process.pid}_${Date.now()}`;
@@ -24,6 +24,8 @@ test('paper order creation, suppressed notification access, import and signature
     await pool.query(`insert into users(id,name,role,shop_id) values($1,$2,'manager','shop-hq'),($3,$4,'advisor','shop-hq')`,[actor.id,actor.name,advisor.id,advisor.name]);
     const other={...advisor,id:'paper-other-advisor',name:'其他门店顾问',shopId:'other-shop'};
     await pool.query("insert into users(id,name,role,shop_id) values($1,$2,'advisor',$3)",[other.id,other.name,other.shopId]);
+    const frontdesk={...actor,id:'paper-frontdesk',name:'纸质单开单员',role:'frontdesk'};
+    await pool.query("insert into users(id,name,role,shop_id) values($1,$2,'frontdesk',$3)",[frontdesk.id,frontdesk.name,frontdesk.shopId]);
     let serial=0;
     async function makePaper(owner = actor) {
       const fileId=`paper-photo-${++serial}`;
@@ -36,8 +38,8 @@ test('paper order creation, suppressed notification access, import and signature
       assert.equal(electronic.status,'草稿');assert.equal(electronic.paperOrder,undefined);
     });
     let order;
-    await t.test('photo-only creation preserves cross-shop read recipients without queueing notification delivery',async()=>{
-      order=await makePaper();
+    await t.test('photo-only creation queues only the opener and preserves cross-shop read grants',async()=>{
+      order=await makePaper(frontdesk);
       assert.equal(order.status,'待处理纸质委托书');assert.equal(order.paperOrder.mode,'pending');
       assert.equal(order.files.length,1);assert.equal(order.files[0].kind,'other');
       assert.equal(order.vehicle.plate,'');assert.equal(order.repairItems.length,0);
@@ -46,9 +48,23 @@ test('paper order creation, suppressed notification access, import and signature
       const records=(await pool.query('select recipient_id,status,next_attempt_at,attempts,task_id from dispatch_notifications where order_id=$1',[order.id])).rows;
       const recipients=records.map(r=>r.recipient_id);
       assert.ok(recipients.includes(actor.id));assert.ok(recipients.includes(advisor.id));assert.ok(recipients.includes(other.id));
-      assert.ok(records.every(row=>row.status==='suppressed'&&row.next_attempt_at===null&&row.attempts===0&&row.task_id===null));
-      const {claimNotification}=await import('../server/repositories/dispatchNotificationRepository.mjs');
-      assert.equal(await claimNotification(pool),undefined,'paper recipient records are never eligible for delivery');
+      for(const record of records) {
+        const canRecord = record.recipient_id === frontdesk.id;
+        assert.equal(record.status, canRecord ? 'pending' : 'suppressed');
+        assert.equal(record.next_attempt_at === null, !canRecord);
+        assert.equal(record.attempts, 0);
+      }
+      const {claimNotificationGroup}=await import('../server/repositories/notificationBatchRepository.mjs');
+      const {processNotification}=await import('../server/workers/dispatchNotifications.mjs');
+      const {notificationRecipient}=await import('../server/repositories/dispatchNotificationRepository.mjs');
+      const batch = await claimNotificationGroup('dispatch', pool);
+      assert.deepEqual(batch.map(row=>row.recipient_id), [frontdesk.id]);
+      const ready=await processNotification({claim:async()=>batch[0],recipient:userId=>notificationRecipient(userId,pool),prepareOnly:true});
+      assert.equal(ready.notification?.order_id,order.id);
+      await pool.query('update work_orders set advisor_user_id=$2 where id=$1',[order.id,advisor.id]);
+      const prepared=await processNotification({claim:async()=>batch[0],recipient:userId=>notificationRecipient(userId,pool),prepareOnly:true});
+      assert.equal(prepared.result?.status,'suppressed');
+      await pool.query('update work_orders set advisor_user_id=$2 where id=$1',[order.id,frontdesk.id]);
       const {listWorkOrders}=await import('../server/db.mjs');
       const crossShop=await listWorkOrders(other.role,other);
       assert.ok(crossShop.some(row=>row.id===order.id));

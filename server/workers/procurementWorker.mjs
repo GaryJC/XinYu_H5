@@ -6,7 +6,8 @@ import { freezeDue } from '../repositories/procurementRepository.mjs';
 import * as repository from '../repositories/procurementNotificationRepository.mjs';
 import { notificationRecipient } from '../repositories/dispatchNotificationRepository.mjs';
 import { notificationConfiguration,sendWorkNotification } from '../integrations/dingtalk/notifications.mjs';
-import { procurementMessageBody } from '../integrations/dingtalk/procurementNotifications.mjs';
+import { procurementGroup, procurementGroupMarkdown, procurementMessageBody } from '../integrations/dingtalk/procurementNotifications.mjs';
+import { sendGroupMarkdown } from '../integrations/dingtalk/groupMessages.mjs';
 import { syncManagerRoster } from '../integrations/dingtalk/managerRoster.mjs';
 export async function resolveProcurementRecipients({claim=repository.claimResolution,resolve=repository.resolveRecipients,fail=repository.failResolution,sync=syncManagerRoster,env=process.env}={}) {
   const job=await claim();if(!job)return false;
@@ -27,12 +28,26 @@ export async function deliverProcurementNotification({claim=repository.claimDeli
   await finish(row,result);return true;
 }
 export function startProcurementWorker() {
+  const group = procurementGroup();
+  let groupRunning;
   const mode=notificationConfiguration();let running,stopped=false,lastCleanup=0;
   const tick=()=>{if(running||stopped)return;running=(async()=>{
     await freezeDue(pool);
     if(Date.now()-lastCleanup>3600000){await repository.cleanupPortal();lastCleanup=Date.now();}
     if(mode!=='disabled'){await resolveProcurementRecipients();for(let i=0;i<10&&!stopped;i++)if(!await deliverNotificationGroup('procurement',{prepare:row=>deliverProcurementNotification({claim:async()=>row,prepareOnly:true}),finish:repository.finishDelivery,buildMessage:procurementMessageBody}))break;}
   })().catch(e=>console.error('配件竞价后台任务：',e.message)).finally(()=>{running=undefined;});};
-  const timer=setInterval(tick,5000);timer.unref();tick();
-  return async()=>{stopped=true;clearInterval(timer);await running;};
+  const tickGroup = () => {
+    if (!group || groupRunning || stopped) return;
+    groupRunning = (async () => {
+      for (let i = 0; i < 10 && !stopped; i++) {
+        const job = await repository.claimGroupDelivery(group);
+        if (!job) break;
+        const result = await sendGroupMarkdown(group, procurementGroupMarkdown(job.payload));
+        await repository.finishGroupDelivery(job, result);
+      }
+    })().catch(() => console.error('配件竞价群通知队列处理失败')).finally(() => { groupRunning = undefined; });
+  };
+  const run = () => { tick(); tickGroup(); };
+  const timer=setInterval(run,5000);timer.unref();run();
+  return async()=>{stopped=true;clearInterval(timer);await Promise.all([running, groupRunning]);};
 }

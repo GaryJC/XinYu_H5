@@ -1,5 +1,6 @@
 import {deliverNotificationGroup} from './notificationBatches.mjs';
 import {validateNameplateNotification} from '../repositories/vehicleNameplateRepository.mjs';
+import {validatePaperNotification} from '../repositories/paperOrderRepository.mjs';
 import {isDispatchNotificationSuppressed} from '../domain/notificationPolicy.mjs';
 import {validateDeferredNotification} from '../repositories/inspectionDeferredRepository.mjs';
 import { hasRole } from "../../shared/roles.mjs";
@@ -11,7 +12,7 @@ import { processSchedulerNotifications, validateSchedulerRecipient } from './sch
 import { processInspectionNotifications } from './inspectionNotifications.mjs';
 import { notificationConfiguration,sendWorkNotification } from '../integrations/dingtalk/notifications.mjs';
 import { claimNotification,finishNotification,notificationRecipient,validateAddedRepairRecipient } from '../repositories/dispatchNotificationRepository.mjs';
-export async function processNotification({claim=claimNotification,finish=finishNotification,recipient=notificationRecipient,send=sendWorkNotification,validateParts=(row,user)=>currentPartsNotification(row,user,pool),validateInspection=validateInspectionRecipient,validateScheduler=validateSchedulerRecipient,validateAddedRepair=validateAddedRepairRecipient,validateNameplate=(row,user)=>validateNameplateNotification(row,user,pool),validateDeferred=(row,user)=>validateDeferredNotification(row,user,pool),prepareOnly=false}={}) {
+export async function processNotification({claim=claimNotification,finish=finishNotification,recipient=notificationRecipient,send=sendWorkNotification,validateParts=(row,user)=>currentPartsNotification(row,user,pool),validateInspection=validateInspectionRecipient,validateScheduler=validateSchedulerRecipient,validateAddedRepair=validateAddedRepairRecipient,validateNameplate=(row,user)=>validateNameplateNotification(row,user,pool),validateDeferred=(row,user)=>validateDeferredNotification(row,user,pool),validatePaper=(row,user)=>validatePaperNotification(row,user,pool),prepareOnly=false}={}) {
   const row=await claim(); if(!row) return false;
   // Do not read recipients or invoke any remote integration for retired pushes.
   // Already-submitted history keeps its actual result and remains queryable.
@@ -24,7 +25,8 @@ export async function processNotification({claim=claimNotification,finish=finish
   let result,partsNotification,deliveryUserId; let sendStarted=false;
   try {
     const user=await recipient(row.recipient_id);
-    if(row.kind==='车辆铭牌已更新'&&!await validateNameplate(row,user)) result={status:'failed',error:'铭牌已再次更新或收件人已无仓管权限',retryable:false};
+    if(row.kind==='纸质委托书已创建'&&!await validatePaper(row,user)) result={status:'suppressed',error:'纸质委托书已处理或收件人已无录入权限'};
+    else if(row.kind==='车辆铭牌已更新'&&!await validateNameplate(row,user)) result={status:'failed',error:'铭牌已再次更新或收件人已无仓管权限',retryable:false};
     else if(['检验项目待定','待定项目派工','待定维修已撤销','待定项目处理提醒'].includes(row.kind)&&!await validateDeferred(row,user)) result={status:'failed',error:'待定项目状态或接收人权限已变化',retryable:false};
     else if(row.kind==='需确认用户签字' && !await validateSignatureReviewRecipient(row,user)) result={status:'failed',error:'签字已确认或收件人已无权限',retryable:false};
     else if(['新增维修项目','追加维修派工'].includes(row.kind) && !await validateAddedRepair(row,user)) result={status:'failed',error:'项目进度、维修轮次或负责人已变化，旧追加维修通知已取消',retryable:false};

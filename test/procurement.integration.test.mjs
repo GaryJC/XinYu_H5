@@ -42,6 +42,40 @@ test('procurement PostgreSQL, supplier isolation, concurrency, reports and notif
       assert.equal((await pool.query('select count(*) from procurement_notification_jobs')).rows[0].count,'1');
       await assert.rejects(()=>s.publishTender(manager,{...input,partName:'其他配件'}),e=>e.status===409);
     });
+    await t.test('group delivery is shop-scoped, independent of recipients, and claimed once',async()=>{
+      const { claimGroupDelivery, finishGroupDelivery } = await import('../server/repositories/procurementNotificationRepository.mjs');
+      const { procurementGroup, procurementGroupMarkdown } = await import('../server/integrations/dingtalk/procurementNotifications.mjs');
+      const { sendGroupMarkdown } = await import('../server/integrations/dingtalk/groupMessages.mjs');
+      const env = {
+        PROCUREMENT_GROUP_SHOP_ID: 'shop-hq',
+        PROCUREMENT_GROUP_NUMBER: '123',
+        PROCUREMENT_GROUP_WEBHOOK_SECRET: 'SECMock',
+        PROCUREMENT_GROUP_WEBHOOK_URL: 'https://oapi.dingtalk.com/robot/send?access_token=mock',
+        DISPATCH_APP_URL: 'https://example.com/'
+      };
+      const group = procurementGroup(env);
+      const enqueue = (shopId, title) => repo.notificationFanout(pool,{shopId,title,tenderId:created.tender.id},env);
+      await enqueue('other', '其他门店');
+      await enqueue('shop-hq', '供应商报价已更新');
+      assert.equal(await claimGroupDelivery({...group,key:'group:webhook:999'}),undefined);
+      const jobs = (await Promise.all([claimGroupDelivery(group),claimGroupDelivery(group)])).filter(Boolean);
+      assert.equal(jobs.length,1);
+      const [job]=jobs;
+      assert.equal(job.payload.title,'供应商报价已更新');
+      const result = await sendGroupMarkdown(group,procurementGroupMarkdown(job.payload,env),{
+        fetcher: async (url, request) => {
+          assert.ok(url.searchParams.get('sign'));
+          const {markdown}=JSON.parse(request.body);
+          assert.match(markdown.text,new RegExp(created.tender.id));
+          return Response.json({errcode:0});
+        }
+      });
+      assert.equal(result.status,'sent');
+      await finishGroupDelivery(job,result);
+      assert.deepEqual((await pool.query('select status,group_status from procurement_notification_jobs where id=$1',[job.id])).rows[0],
+        {status:'pending',group_status:'sent'});
+      assert.equal(await claimGroupDelivery(group),undefined);
+    });
     await t.test('nameplate uploads are private, idempotent, scoped to shop and supplier invitation',async()=>{
       uploadRoot=await fs.mkdtemp(path.join(os.tmpdir(),'procurement-photo-'));process.env.LOCAL_UPLOAD_ROOT=uploadRoot;
       const photos=await import('../server/services/procurementPhotoService.mjs');

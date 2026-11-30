@@ -4,7 +4,7 @@ import { lazy } from "../../shared/ui/recoverableLazy";
 import { TodoOverview } from "./TodoOverview";
 import { LoadingState } from "../../shared/ui/LoadingState";
 import { userRoles } from "../../../../shared/roles.mjs";
-import { hasRole, hasAnyRole, orderCreatorRoles, vehicleManagerRoles } from "../../../../shared/roles.mjs";
+import { hasRole, hasAnyRole, orderCreatorRoles, repairTenderRoles, vehicleManagerRoles } from "../../../../shared/roles.mjs";
 import { EmployeeBindingGate } from "../employee-binding/EmployeeBindingGate";
 import { Suspense, useEffect, useState } from "react";
 import { ArrowLeft, ArrowUp, ClipboardCheck, Menu, ChevronRight, RefreshCcw, UserRound } from "lucide-react";
@@ -21,6 +21,8 @@ const TechnicianCompletedProjects = lazy(() => import('../dispatch/TechnicianCom
 const ManagementDashboard = lazy(() => import('../operations-dashboard/ManagementDashboard').then(m=>({default:m.ManagementDashboard})));
 const VehicleTripsPage = lazy(() => import('../vehicle-trips/VehicleTripsPage').then(m => ({ default: m.VehicleTripsPage })));
 const CompanyVehiclesPage = lazy(() => import('../company-vehicles/CompanyVehiclesPage').then(m => ({ default: m.CompanyVehiclesPage })));
+
+const RepairTendersPage = lazy(() => import('../repair-tenders/RepairTendersPage').then(m => ({ default: m.RepairTendersPage })));
 
 const PurchaseDocumentsPage = lazy(() => import("../purchase-documents/PurchaseDocumentsPage").then(m => ({ default: m.PurchaseDocumentsPage })));
 
@@ -49,10 +51,17 @@ export function WorkbenchPage() {
     devLoginLoading, loginForDevelopment
   } = controller;
 
-  const personal = usePersonalWorkbench(currentUser?.id);
-  useEffect(()=>{personal.setOpen(activeNav==='消息');},[activeNav,personal.setOpen]);
+  const personal = usePersonalWorkbench(currentUser?.id, activeNav === '消息');
+  useEffect(() => {
+    if (!currentUser?.id) return;
+    const url = new URL(location.href);
+    if (!url.searchParams.has('personalTasks')) return;
+    url.searchParams.delete('personalTasks');
+    history.replaceState(null, '', url);
+    setActiveNav('消息');
+  }, [currentUser?.id, setActiveNav]);
 
-  const bindingRequired = currentUser && hasRole(currentUser, 'technician') && !currentUser.legacyEmployeeCode && !['消息', '出车申请', '车辆管理', '委托开单', '进货单生成'].includes(activeNav);
+  const bindingRequired = currentUser && hasRole(currentUser, 'technician') && !currentUser.legacyEmployeeCode && !['消息', '出车申请', '车辆管理', '委托开单', '进货单生成', '汽修招标'].includes(activeNav);
 
   const navigation = (
     <div className="navigation-shell workbench-navigation">
@@ -93,7 +102,7 @@ export function WorkbenchPage() {
         <header className="topbar">
           <div className="topbar-title">
             <div>
-              <h1>{activeNav}</h1>
+              <h1>{activeNav === '消息' ? '我的事项' : activeNav}</h1>
               <p>{currentUser?.name ? `${currentUser.name} · ` : ''}{currentUser ? userRoles(currentUser).map(item => roles[item].name).join(' / ') : '请先登录'}</p>
             </div>
           </div>
@@ -104,7 +113,7 @@ export function WorkbenchPage() {
               <Select
                 className="dev-persona-switcher"
                 aria-label="切换本地测试身份"
-                placeholder={activeNav === '数据看板' ? '切换身份' : '选择测试身份'}
+                placeholder={['数据看板', '汽修招标'].includes(activeNav) ? '切换身份' : '选择测试身份'}
                 loading={devLoginLoading}
                 disabled={devLoginLoading}
                 value={devPersona}
@@ -127,7 +136,7 @@ export function WorkbenchPage() {
                 ]}
               />
             ) : null}
-            {import.meta.env.DEV && activeNav !== '数据看板' ? <Space className="role-switcher">
+            {import.meta.env.DEV && !['数据看板', '汽修招标'].includes(activeNav) ? <Space className="role-switcher">
               <UserRound size={16} />
               <span>{currentUser ? userRoles(currentUser).map(role=>roles[role].name).join(" · ") : "未登录"}</span>
             </Space> : null}
@@ -138,6 +147,7 @@ export function WorkbenchPage() {
 
         {bindingRequired && <EmployeeBindingGate key={currentUser.id} user={currentUser} onBound={controller.setCurrentUser} onDefer={() => setActiveNav('出车申请')} />}
         {activeNav === '出车申请' && currentUser && <Suspense fallback={<LoadingState label="正在加载出车申请…" />}><VehicleTripsPage key={currentUser.id} user={currentUser} initialScope={tripScope} /></Suspense>}
+        {activeNav === '汽修招标' && currentUser && hasAnyRole(currentUser, repairTenderRoles) && <Suspense fallback={<LoadingState label="正在加载汽修招标…" />}><RepairTendersPage key={currentUser.id} /></Suspense>}
         {activeNav === '车辆管理' && currentUser && hasAnyRole(currentUser, vehicleManagerRoles) && <Suspense fallback={<LoadingState label="正在加载车辆管理…" />}><CompanyVehiclesPage key={currentUser.id} /></Suspense>}
 
         {activeNav === "进货单生成" && currentUser && hasAnyRole(currentUser, ["advisor", "manager","frontdesk"]) && <Suspense fallback={<LoadingState label="正在加载进货单生成…" />}><PurchaseDocumentsPage key={currentUser.id}/></Suspense>}

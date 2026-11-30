@@ -1,8 +1,45 @@
+import { randomUUID } from 'node:crypto';
 import {notificationNextState} from './dispatchNotificationRepository.mjs';
-// Retired notification entry points do not scan, resolve recipients or acquire leases.
-export async function dueInsurance() { return []; }
-export async function queueInsurance() {}
-export async function claimInsurance() { return undefined; }
+export async function dueInsurance(database) {
+  const { rows } = await database.query(`
+    select id, shop_id, insurance_end::text as end_date, insurance_end - today as milestone
+    from company_vehicles cross join (select (now() at time zone 'Asia/Shanghai')::date as today) clock
+    where active and insurance_end in (today + 7, today + 1)
+  `);
+  return rows;
+}
+
+export async function queueInsurance(database, car, ids) {
+  await database.query(`
+    insert into vehicle_insurance_notifications(id,vehicle_id,recipient_id,insurance_end,milestone)
+    select $1 || u.id, v.id, u.id, v.insurance_end, $4
+    from company_vehicles v join users u on u.shop_id=v.shop_id
+    where v.id=$2 and v.active and v.insurance_end=$3
+      and v.insurance_end - (now() at time zone 'Asia/Shanghai')::date=$4 and $4 in (1,7)
+      and u.active and (u.role='frontdesk' or 'frontdesk'=any(u.roles))
+      and ($5::text[] is null or u.id=any($5))
+    on conflict(vehicle_id,insurance_end,milestone,recipient_id) do update
+      set status='pending',next_attempt_at=now(),error='',retryable=false,locked_until=null,lease_id=null
+      where vehicle_insurance_notifications.status='suppressed'
+        and vehicle_insurance_notifications.attempts=0
+        and vehicle_insurance_notifications.task_id is null
+        and vehicle_insurance_notifications.delivery_submitted_at is null
+  `, [randomUUID(),car.id,car.end_date,car.milestone,ids ?? null]);
+}
+
+export async function claimInsurance(database) {
+  const { rows } = await database.query(`
+    with candidate as (
+      select id from vehicle_insurance_notifications where status='pending'
+        and next_attempt_at<=now() and (locked_until is null or locked_until<now())
+      order by next_attempt_at,id for update skip locked limit 1
+    )
+    update vehicle_insurance_notifications n set lease_id=$1,locked_until=now()+interval '90 seconds',
+      status='unknown',error='发送处理中；中断后需核对平台记录',attempts=attempts+1
+    from candidate c where n.id=c.id returning n.*,n.insurance_end::text as end_date
+  `, [randomUUID()]);
+  return rows[0];
+}
 export async function insuranceContext(database,row){return (await database.query(`select v.plate,v.active as vehicle_active,v.insurance_end::text as end_date,v.shop_id as vehicle_shop,u.* from company_vehicles v join users u on u.id=$2 where v.id=$1`,[row.vehicle_id,row.recipient_id])).rows[0];}
 export async function finishInsurance(database,row,result){const {status,delay}=notificationNextState(row,result);await database.query(`update vehicle_insurance_notifications set status=$3,task_id=coalesce($4,task_id),error=$5,retryable=$6,
     delivery_user_id=coalesce($8::text,delivery_user_id),delivery_submitted_at=case when $8::text is not null then now() else delivery_submitted_at end,next_attempt_at=case when $7::integer is null then null else now()+make_interval(secs=>$7) end,locked_until=null,lease_id=null where id=$1 and lease_id=$2`,[row.id,row.lease_id,status,result.taskId||null,result.error||'',!!result.retryable,delay,result.deliveryUserId||null]);}

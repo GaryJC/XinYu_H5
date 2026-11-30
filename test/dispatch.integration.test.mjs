@@ -883,7 +883,7 @@ test('dispatch PostgreSQL migrations, concurrency, HTTP permissions and notifica
       assert.equal(Number((await pool.query("select count(*) from dispatch_notifications where order_id='scheduler-notices'")).rows[0].count),count);
       await assert.rejects(()=>run(tech,'retry-scheduler-notifications',{notificationJobId:'1'}),e=>e.status===403);
       // Retired kinds cannot be revived by either authenticated retry action.
-      for(const kind of ['纸质委托书已创建','维修暂停','即将到期','检验项目待定']) {
+      for(const kind of ['维修暂停','即将到期','检验项目待定']) {
         const noticeId=randomUUID();
         await pool.query("insert into dispatch_notifications(id,order_id,recipient_id,kind,payload,status,error) values($1,'scheduler-notices',$2,$3,'{}','failed','旧发送失败')",[noticeId,advisor.id,kind]);
         await assert.rejects(()=>run(advisor,'retry-notification',{notificationId:noticeId}),e=>e.status===409&&/停用/.test(e.message));
