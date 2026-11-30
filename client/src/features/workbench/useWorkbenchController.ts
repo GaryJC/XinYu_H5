@@ -303,7 +303,7 @@ export function useWorkbenchController() {
     const paperLink=params.has('paperOrder'),orderLink=params.has('workOrder'),dispatchLink=params.has('dispatchOrder');
     const procurementLink=params.has('procurementTender')||params.has('procurementReport');
     const partsLink=dispatchLink&&params.has('partsOwnerId')&&hasRole(user,'warehouse');
-    const landing=params.has('vehicleTrip')?'出车申请':partsLink?'配件申请':nextRole==='employee'||(hasRole(user,'technician')&&!user.legacyEmployeeCode)?'出车申请':procurementLink&&hasAnyRole(user,['manager','warehouse'])?'配件竞价':(paperLink||orderLink)&&hasAnyRole(user,['advisor','manager','frontdesk'])?'工作台':nextRole==='warehouse'?'配件申请':nextRole==='technician'?'我的维修':nextRole==='frontdesk'?'委托开单':dispatchLink&&['advisor','manager'].includes(nextRole)?'派工台':(user.homeRoute==='order-create'||nextRole==='advisor')&&canCreateOrder(user)?'委托开单':'工作台';
+    const landing=params.has('vehicleTrip')?'出车申请':partsLink?'配件申请':nextRole==='employee'||(hasRole(user,'technician')&&!user.legacyEmployeeCode)?'出车申请':procurementLink&&hasAnyRole(user,['manager','warehouse'])?'配件竞价':(paperLink||orderLink)&&hasAnyRole(user,['advisor','manager','frontdesk'])?'工作台':nextRole==='warehouse'?'配件申请':nextRole==='technician'?'我的维修':nextRole==='frontdesk'?primaryNavByRole.frontdesk:dispatchLink&&['advisor','manager'].includes(nextRole)?'派工台':(user.homeRoute==='order-create'||nextRole==='advisor')&&canCreateOrder(user)?'委托开单':'工作台';
     if (!preserveEditor) setActiveNav(!dispatchEnabled && isDispatchNavigation(landing) ? "工作台" : landing);
     setDraft((current) => ({ ...current, advisor: user.name }));
     return true;

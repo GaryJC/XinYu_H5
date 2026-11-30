@@ -27,6 +27,8 @@ test('company fleet and vehicle trips: migrations, auth, transaction retries, ph
     const unassigned = await loginForDevelopment('unassigned'); assert.equal(unassigned.user.role, 'employee');
     const employee = (await loginForDevelopment('employee')).user;
     const manager = (await loginForDevelopment('manager')).user;
+    const frontdesk = (await loginForDevelopment('frontdesk')).user;
+    assert.equal(frontdesk.homeRoute, 'workbench');
     const other = { ...employee, id: 'other' }, manager2 = { ...manager, id: 'manager2' }, stranger = { ...manager, id: 'stranger', shopId: 'other-shop' };
     const technician = { ...employee, id: 'unbound', role: 'technician' };
     for (const user of [other, manager2, stranger, technician]) await pool.query('insert into users(id,name,role,shop_id,roles) values($1,$2,$3,$4,array[$3])', [user.id, user.name, user.role, user.shopId]);
@@ -46,6 +48,11 @@ test('company fleet and vehicle trips: migrations, auth, transaction retries, ph
     const car = await svc.saveVehicle(manager, { plate: ' 鲁 btest ', brand: '测试', model: '测试',insuranceStart:'2020-01-01',insuranceEnd:'2099-12-31' }); assert.equal(car.plate, '鲁BTEST');
     await fails(svc.saveVehicle(manager, { plate: '鲁BTEST', brand: '其他', model: '其他' }), 409);
     await fails(svc.saveVehicle(stranger, car, car.id), 404);
+    const vehicleForFrontdesk = await svc.saveVehicle(frontdesk, {
+      plate: '鲁BFD360', brand: '测试品牌', model: '用于手机端换行验证的长车型名称'.repeat(4), active: false
+    });
+    assert.equal((await svc.saveVehicle(frontdesk, { ...vehicleForFrontdesk, brand: '前台编辑' }, vehicleForFrontdesk.id)).brand, '前台编辑');
+    await fails(svc.saveVehicle({ ...frontdesk, shopId: stranger.shopId }, car, car.id), 404);
     const input={...key(),vehicleId:car.id,reason:'外出办事',note:''};
     for(const departurePhotos of [undefined,[],Array(10).fill(imageBase64),['invalid'],[imageBase64,'invalid'],['a'.repeat(12*1024*1024+1)]]) await fails(create(employee,{...input,departurePhotos}),400);
     assert.equal((await svc.list(employee)).length,0);
@@ -64,6 +71,7 @@ test('company fleet and vehicle trips: migrations, auth, transaction retries, ph
     await fails(svc.act(employee,trip.id,'depart',key()),409);
     await fails(svc.act(employee,trip.id,'approve',key()),403);
     await fails(svc.act(stranger,trip.id,'approve',key()),404);
+    await fails(svc.act(frontdesk,trip.id,'approve',key()),404);
     await fails(svc.act(employee,trip.id,'return',key()),409);
     await fails(prepareTripImage({imageBase64:'invalid'},'departure'),400);
     const upload=(user,id,stage,extra={})=>svc.upload(user,id,{...key(),stage,imageBase64,...extra});
@@ -230,6 +238,12 @@ test('company fleet and vehicle trips: migrations, auth, transaction retries, ph
     const get = (route, bearer = token) => fetch(base + route, { headers: { Authorization: `Bearer ${bearer}` } });
     const reportPath = '/api/vehicle-trip-requests/missed-returns?month=2024-01';
     const reportManagerToken = await tokenFor(manager);
+    const frontdeskToken = await tokenFor(frontdesk);
+    const fleetPath = '/api/company-vehicles?all=true';
+    assert.ok((await (await get(fleetPath, frontdeskToken)).json()).some(v => v.id === vehicleForFrontdesk.id));
+    assert.ok(!(await (await get(fleetPath)).json()).some(v => v.id === vehicleForFrontdesk.id));
+    assert.equal((await get(reportPath, frontdeskToken)).status, 403);
+
     assert.equal((await get(reportPath)).status, 403);
     const emptyReport = await get(reportPath, reportManagerToken);
     assert.equal(emptyReport.status, 200);
@@ -253,6 +267,25 @@ test('company fleet and vehicle trips: migrations, auth, transaction retries, ph
       const {vehicleTripMessageBody}=await import('../server/integrations/dingtalk/vehicleTripNotifications.mjs');
       const browser=await chromium.launch({headless:true,executablePath:process.env.DISPATCH_CHROME_PATH});
       try {
+        const frontdeskPage = await browser.newPage({ viewport: { width: 360, height: 820 }, isMobile: true });
+        await frontdeskPage.addInitScript(token => localStorage.setItem('repair-h5-auth-token', token), frontdeskToken);
+        await frontdeskPage.goto(base);
+        await frontdeskPage.locator('.mobile-bottom-nav button[aria-current="page"]').filter({ hasText: '工作台' }).waitFor();
+        await frontdeskPage.getByRole('button', { name: '打开菜单' }).click();
+        await frontdeskPage.getByRole('button', { name: '车辆管理', exact: true }).click();
+        await frontdeskPage.getByRole('heading', { name: '公司车辆管理', exact: true }).waitFor();
+        const vehicleCard = frontdeskPage.locator('.company-vehicle-grid .ant-card').filter({ hasText: vehicleForFrontdesk.plate });
+        await vehicleCard.getByText('停用', { exact: true }).waitFor();
+        const cardLayout = await vehicleCard.evaluate(card => {
+          const body = card.querySelector('.ant-card-body');
+          const text = body.querySelector('p');
+          const range = document.createRange();
+          range.selectNodeContents(text);
+          return { width: document.documentElement.scrollWidth, lines: range.getClientRects().length, padding: parseFloat(getComputedStyle(body).paddingLeft) };
+        });
+        assert.equal(cardLayout.width, 360);
+        assert.ok(cardLayout.lines > 1 && cardLayout.padding > 0);
+        await frontdeskPage.close();
         const openNotice=async(user,action,request,mobile)=>{
           const context=await browser.newContext({viewport:mobile?{width:390,height:844}:{width:1440,height:1000},isMobile:mobile,hasTouch:mobile});
           const page=await context.newPage();page.setDefaultTimeout(12000);
@@ -425,10 +458,10 @@ test('company fleet and vehicle trips: migrations, auth, transaction retries, ph
     ]),'Sheet1');
     const importInput={fileBase64:XLSX.write(book,{type:'base64',bookType:'xlsx'})};
     await fails(svc.importVehicles(employee,importInput),403);
-    assert.equal((await svc.importVehicles(manager,importInput)).rows.length,1);
+    assert.equal((await svc.importVehicles(frontdesk,importInput)).rows.length,1);
     await svc.saveVehicle(manager,{...car,active:false},car.id);
-    await svc.importVehicles(manager,{...importInput,preview:false});
-    const imported=(await svc.vehicles(manager,true)).find(v=>v.id===car.id);
+    await svc.importVehicles(frontdesk,{...importInput,preview:false});
+    const imported=(await svc.vehicles(frontdesk,true)).find(v=>v.id===car.id);
     assert.equal(imported.active,false);assert.equal(imported.insuranceEnd,'2099-12-31');assert.equal(imported.insuranceDetails.owner,'产权');
     await svc.importVehicles(manager,{...importInput,preview:false});
     assert.equal((await svc.vehicles(manager,true)).filter(v=>v.plate===car.plate).length,1);

@@ -62,7 +62,7 @@ function developmentPersona(persona) {
     technician: { id: "u_dev_technician", name: "李富强", role: "technician", active: true, shopId: "shop-hq", homeRoute: "workbench" },
     "technician-peer": { id: "u_demo_parts_technician_b", name: "维修工乙（模拟）", role: "technician", active: true, shopId: "shop-hq", homeRoute: "workbench" },
     warehouse: { id: "u_dev_warehouse", name: "仓管（测试）", role: "warehouse", active: true, shopId: "shop-hq", homeRoute: "workbench" },
-    frontdesk: { id: "u_dev_frontdesk", name: "前台业务员（测试）", role: "frontdesk", active: true, shopId: "shop-hq", homeRoute: "order-create" },
+    frontdesk: { id: "u_dev_frontdesk", name: "前台业务员（测试）", role: "frontdesk", active: true, shopId: "shop-hq", homeRoute: "workbench" },
     employee: { id: "u_dev_employee", name: "普通员工（测试）", role: "employee", active: true, shopId: "shop-hq", homeRoute: "vehicle-trips" },
     unassigned: { id: "u_dev_unassigned", name: "未分配岗位员工（测试）", role: "employee", active: true, shopId: "shop-hq", homeRoute: "vehicle-trips" },
     disabled: { id: "u_dev_disabled", name: "停用员工（测试）", role: "advisor", active: false, shopId: "shop-hq", homeRoute: "order-create" }
@@ -100,7 +100,7 @@ async function createSessionForUser(user, context, homeRoute) {
 }
 
 function defaultHomeRoute(role) {
-  return role === "employee" ? "vehicle-trips" : ["advisor","frontdesk"].includes(role) ? "order-create" : "workbench";
+  return role === "employee" ? "vehicle-trips" : role === "advisor" ? "order-create" : "workbench";
 }
 
 export async function authenticateRequest(req) {

@@ -4,7 +4,7 @@ import { lazy } from "../../shared/ui/recoverableLazy";
 import { TodoOverview } from "./TodoOverview";
 import { LoadingState } from "../../shared/ui/LoadingState";
 import { userRoles } from "../../../../shared/roles.mjs";
-import { hasRole, hasAnyRole, orderCreatorRoles } from "../../../../shared/roles.mjs";
+import { hasRole, hasAnyRole, orderCreatorRoles, vehicleManagerRoles } from "../../../../shared/roles.mjs";
 import { EmployeeBindingGate } from "../employee-binding/EmployeeBindingGate";
 import { Suspense, useEffect, useState } from "react";
 import { ArrowLeft, ArrowUp, ClipboardCheck, Menu, ChevronRight, RefreshCcw, UserRound } from "lucide-react";
@@ -138,7 +138,7 @@ export function WorkbenchPage() {
 
         {bindingRequired && <EmployeeBindingGate key={currentUser.id} user={currentUser} onBound={controller.setCurrentUser} onDefer={() => setActiveNav('出车申请')} />}
         {activeNav === '出车申请' && currentUser && <Suspense fallback={<LoadingState label="正在加载出车申请…" />}><VehicleTripsPage key={currentUser.id} user={currentUser} initialScope={tripScope} /></Suspense>}
-        {activeNav === '车辆管理' && currentUser && hasRole(currentUser, 'manager') && <Suspense fallback={<LoadingState label="正在加载车辆管理…" />}><CompanyVehiclesPage key={currentUser.id} /></Suspense>}
+        {activeNav === '车辆管理' && currentUser && hasAnyRole(currentUser, vehicleManagerRoles) && <Suspense fallback={<LoadingState label="正在加载车辆管理…" />}><CompanyVehiclesPage key={currentUser.id} /></Suspense>}
 
         {activeNav === "进货单生成" && currentUser && hasAnyRole(currentUser, ["advisor", "manager","frontdesk"]) && <Suspense fallback={<LoadingState label="正在加载进货单生成…" />}><PurchaseDocumentsPage key={currentUser.id}/></Suspense>}
 

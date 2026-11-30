@@ -1,4 +1,4 @@
-import { orderCreatorRoles } from "../../../../shared/roles.mjs";
+import { orderCreatorRoles, vehicleManagerRoles } from "../../../../shared/roles.mjs";
 import { ListChecks, BarChart3, CarFront, ClipboardCheck, FilePenLine, Files, Gavel, LayoutDashboard, Network, PackagePlus, Route, ShieldCheck, Wrench } from "lucide-react";
 import { RoleKey } from "../../../../shared/types";
 
@@ -8,7 +8,7 @@ export const primaryNavByRole: Record<RoleKey, string> = {
   manager: "工作台",
   technician: "我的维修",
   outsourcing: "我的维修",
-  frontdesk: "委托开单",
+  frontdesk: "工作台",
   warehouse: "配件申请"
 };
 
@@ -24,7 +24,7 @@ export const navItems: Array<{ label: string; icon: typeof LayoutDashboard; role
   { label: "配件竞价", icon: Gavel, roles: ["warehouse", "manager"] },
   { label: "我的维修", icon: Wrench, roles: ["technician", "outsourcing"] },
   { label: "出车申请", icon: Route, roles: ["employee", "advisor", "manager", "technician", "frontdesk", "warehouse", "outsourcing"] },
-  { label: "车辆管理", icon: CarFront, roles: ["manager"] },
+  { label: "车辆管理", icon: CarFront, roles: vehicleManagerRoles },
   { label: "数据看板", icon: BarChart3, roles: ["manager"] },
   { label: "权限设置", icon: ShieldCheck, roles: ["manager"] }
 ];

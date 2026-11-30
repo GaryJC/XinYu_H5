@@ -40,3 +40,11 @@ test('uploads follow the same actor and stage restrictions as confirmation', () 
   assert.throws(() => assertTripUpload(trip, manager, 'unknown'), status(400));
   assertTripUpload({ ...trip, status: '用车中' }, employee, 'return');
 });
+
+test('front desk vehicle management does not grant trip approval or proxy return', () => {
+  const frontdesk = { ...employee, role: 'frontdesk' };
+  requireVehicleManager(frontdesk);
+  assert.throws(() => requireVehicleManager({ ...frontdesk, active: false }), status(403));
+  assert.throws(() => assertTripAction(trip, frontdesk, 'approve'), status(403));
+  assert.throws(() => assertTripAction({ ...trip, status: '用车中' }, frontdesk, 'proxy-return'), status(403));
+});

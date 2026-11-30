@@ -29,7 +29,7 @@ export const roles: Record<RoleKey, { name: string; scope: string; permissions: 
     scope: "仅可查看派给自己的工单，提交维修完成",
     permissions: ["我的维修单", "领料确认", "完工提报"]
   },
-  frontdesk: { name: "前台业务员", scope: "本店工单", permissions: ["工作台", "工单全览", "进货单生成", "开单", "客户签字"] },
+  frontdesk: { name: "前台业务员", scope: "本店工单与车辆", permissions: ["工作台", "工单全览", "进货单生成", "开单", "客户签字", "车辆管理"] },
   manager: {
     name: "公司管理员",
     scope: "可查看全量数据、看板、权限说明与审计日志",

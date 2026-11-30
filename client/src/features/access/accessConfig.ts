@@ -11,7 +11,7 @@ const fullRoleDescriptions:Record<RoleKey,{scope:string;abilities:string;limits:
   manager:{scope:'本店工单与人员',abilities:'派工、录入工时、检验、结算与查看员工权限',limits:'管理范围限于本店'},
   advisor:{scope:'本店工单、维修任务与人员负荷',abilities:'开单、客户签字、派工、改派、检验、录入工时；处理本人负责工单的结算',limits:'不能查看员工权限'},
   technician:{scope:'分配给本人的维修任务',abilities:'接单、领料、开工、暂停、完成项目与提报检验',limits:'不能派工、填写工时或执行检验'},
-  frontdesk:{scope:'本店工单',abilities:'工作台、工单全览、进货单生成、委托开单、客户签字',limits:'不能派工、检验或结算'}
+  frontdesk:{scope:'本店工单与车辆',abilities:'工作台、工单全览、进货单生成、委托开单、客户签字、车辆管理',limits:'不能派工、检验或结算'}
 };
 export const roleDescriptions = dispatchEnabled ? fullRoleDescriptions : {
   employee: fullRoleDescriptions.employee,
@@ -25,6 +25,6 @@ export const roleDescriptions = dispatchEnabled ? fullRoleDescriptions : {
 export function roleLandingPage(role: RoleKey) {
   if (role === "employee") return "出车申请";
   if (dispatchEnabled) return roleDefinitions.find(item => item.role === role)?.page || '工作台';
-  return ['advisor','frontdesk'].includes(role) ? '委托开单' : role === 'manager' ? '工作台' : '功能暂未开放';
+  return role === 'advisor' ? '委托开单' : ['manager','frontdesk'].includes(role) ? '工作台' : '功能暂未开放';
 }
 export function displayLogin(value?:string){if(!value)return '尚无进入记录';const date=new Date(value);return Number.isFinite(date.getTime())?date.toLocaleString('zh-CN',{timeZone:'Asia/Shanghai',hour12:false}):'尚无进入记录';}

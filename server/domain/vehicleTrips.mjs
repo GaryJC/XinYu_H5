@@ -1,5 +1,5 @@
 import {insuranceInput} from './vehicleInsurance.mjs';
-import { hasRole } from '../../shared/roles.mjs';
+import { hasRole, hasAnyRole, vehicleManagerRoles } from '../../shared/roles.mjs';
 import { HttpError } from '../http/HttpError.mjs';
 
 export const tripFileKinds = { departure: 'trip_departure_photo', return: 'trip_return_photo', signature: 'trip_signature' };
@@ -8,7 +8,11 @@ export function requireTripUser(user) {
 }
 export function requireVehicleManager(user) {
   requireTripUser(user);
-  if (!hasRole(user, 'manager')) throw new HttpError(403, '仅公司管理员可管理车辆或审批');
+  if (!hasAnyRole(user, vehicleManagerRoles)) throw new HttpError(403, '仅公司管理员和前台业务员可管理车辆');
+}
+export function requireTripManager(user) {
+  requireTripUser(user);
+  if (!hasRole(user, 'manager')) throw new HttpError(403, '仅公司管理员可审批或查看用车统计');
 }
 export function tripText(value, label, max = 500, optional = false) {
   const text = typeof value === 'string' ? value.trim() : '';
@@ -28,7 +32,7 @@ export function assertTripAccess(trip, user) {
 export function assertTripAction(trip, user, action) {
   assertTripAccess(trip, user);
   if (['approve', 'reject', 'approve-return', 'reject-return', 'proxy-return'].includes(action)) {
-    requireVehicleManager(user);
+    requireTripManager(user);
     if (action === 'proxy-return' && trip.applicantId === user.id) throw new HttpError(403, '本人用车请按正常流程还车');
     if (trip.applicantId === user.id) throw new HttpError(403, '不能审核自己的申请或还车');
   } else if (trip.applicantId !== user.id) throw new HttpError(403, '仅申请人可操作出车、还车或取消');

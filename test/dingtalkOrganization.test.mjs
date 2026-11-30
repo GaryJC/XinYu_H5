@@ -67,3 +67,9 @@ test("only service advisor and store manager names grant scheduling roles",()=>{
   assert.equal(resolve(profile(["公司管理员"])).role,"manager");
   for(const name of ["检验员","门店管理员","派单员","调度员"]) assert.equal(resolve(profile([name])).role,"employee");
 });
+
+test('a DingTalk front desk employee lands on the workbench', () => {
+  const mapping = resolve(profile(["前台业务员"]));
+  assert.equal(mapping.role, "frontdesk");
+  assert.equal(mapping.homeRoute, "workbench");
+});

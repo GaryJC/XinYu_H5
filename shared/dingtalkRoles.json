@@ -32,8 +32,8 @@
     "names": [
       "前台业务员"
     ],
-    "homeRoute": "order-create",
-    "page": "委托开单",
+    "homeRoute": "workbench",
+    "page": "工作台",
     "priority": 60
   },
   {

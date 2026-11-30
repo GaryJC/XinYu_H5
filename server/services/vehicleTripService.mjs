@@ -7,7 +7,7 @@ import { hasRole } from '../../shared/roles.mjs';
 import { HttpError } from '../http/HttpError.mjs';
 import { saveUploadedFile } from '../storage.mjs';
 import { VehicleTripRepository } from '../repositories/vehicleTripRepository.mjs';
-import { assertTripAccess, assertTripAction, assertTripUpload, requireTripUser, requireVehicleManager, tripText, vehicleInput, tripFileKinds } from '../domain/vehicleTrips.mjs';
+import { assertTripAccess, assertTripAction, assertTripUpload, requireTripUser, requireTripManager, requireVehicleManager, tripText, vehicleInput, tripFileKinds } from '../domain/vehicleTrips.mjs';
 
 export async function prepareTripImage(input, stage) {
   if (typeof input.imageBase64 !== 'string' || input.imageBase64.length > 14 * 1024 * 1024) throw new HttpError(400, '请选择不超过 10 MB 的图片');
@@ -49,7 +49,7 @@ export function createVehicleTripService(repository = new VehicleTripRepository(
     });
   }
   async function monthlyReport(user, query = {}, missedOnly) {
-    requireVehicleManager(user);
+    requireTripManager(user);
     if (typeof query.month !== 'string' || !/^\d{4}-(0[1-9]|1[0-2])$/.test(query.month) || query.month.startsWith('0000')) throw new HttpError(400, '月份无效');
     const applicantId = query.applicantId === undefined ? undefined : tripText(query.applicantId, '用车人', 100);
     return repository.monthlyReport(user, query.month, applicantId, query, missedOnly);
