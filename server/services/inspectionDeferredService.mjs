@@ -1,5 +1,5 @@
 import {inspectionDeferredOwner} from '../../shared/inspectionDeferredOwnership.mjs';
-import {hasAnyRole,hasRole} from '../../shared/roles.mjs';
+import { hasInspectionRole, hasAnyRole,hasRole } from '../../shared/roles.mjs';
 import {pendingRepairScheduleBlock} from '../../shared/pendingRepairScheduling.mjs';
 import {hasPendingInspection} from '../../shared/repairProgress.mjs';
 import {HttpError} from '../http/HttpError.mjs';
@@ -18,7 +18,7 @@ export async function processInspectionDeferred(client,actor,id,input,row) {
  await client.query('select id from users where shop_id=$1 order by id for share',[actor.shopId]);
  const people=await dispatchPeople(actor,client);
  const current=people.find(p=>p.id===actor.id);
- if(!current?.active||current.shopId!==task.shopId||!hasAnyRole(current,['inspector','manager']))throw new HttpError(403,'仅本店检验员或管理员可处理检验待定项目');
+ if(!current?.active||current.shopId!==task.shopId||!hasInspectionRole(current))throw new HttpError(403,'仅本店服务顾问或管理员可处理检验待定项目');
  const owner=inspectionDeferredOwner(entry);
  if(input.action==='remind-inspector') {
   if(!['pending','scheduled'].includes(entry.inspectionState))throw new HttpError(409,'待定项目已处理，请刷新');
@@ -75,7 +75,7 @@ export async function processInspectionDeferred(client,actor,id,input,row) {
   delete next.inspectorId;delete next.inspectorName;delete next.inspectionClaimedAt;
  }
  entry.lastOperationRequestId=input.requestId;
- entry.history.push({action:operation==='schedule'?'检验员直接派工':input.action==='decline'?'删除／不再维修':'撤销维修',actor:current.name,actorId:current.id,at:now,note:input.note||''});
+ entry.history.push({action:operation==='schedule'?'检验人直接派工':input.action==='decline'?'删除／不再维修':'撤销维修',actor:current.name,actorId:current.id,at:now,note:input.note||''});
  await writePendingRepairs(client,id,items);
  await saveRepairRound(client,task,next,current,operation==='schedule'&&task.stage==='维修完成'?'reopen-repair':'inspection-deferred');
  await saveDispatchTask(client,next);

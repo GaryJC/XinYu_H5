@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {applyDispatchAction} from '../server/domain/dispatchPolicy.mjs';
-const a={id:'a',name:'甲',role:'technician',shopId:'s',active:true},b={...a,id:'b',name:'乙'},c={...a,id:'c',name:'丙'},i={...a,id:'i',role:'inspector'};
+const a={id:'a',name:'甲',role:'technician',shopId:'s',active:true},b={...a,id:'b',name:'乙'},c={...a,id:'c',name:'丙'},i={...a,id:'i',role:'advisor'};
 const people=[a,b,c,i];
 const task=()=>({orderId:'o',shopId:'s',orderStatus:'待结算',stage:'维修完成',version:1,technicianIds:['b','c'],technicianId:'b',items:[a,b,c].map((person,index)=>({id:index+1,name:`项目${index+1}`,status:'已完工',responsibleId:person.id,responsibleName:person.name,startedBy:person.id,finishedBy:person.id}))});
 const act=(t,actor,action,roster=people)=>applyDispatchAction(t,{action,expectedVersion:t.version,requestId:'review-handover-test'},actor,roster);
@@ -44,5 +44,5 @@ test('review excludes roster-only workers so every reviewed project can reach in
  next=act(next,i,'claim-inspection');next=act(next,i,'inspect');
  assert.equal(next.stage,'维修完成');assert.deepEqual(original,before);
  assert.ok(next.participantIds.includes('c'));
- assert.equal(act(next, {...c,role:'inspector'}, 'send-review').stage,'回审');
+ assert.equal(act(next, {...c,role:'advisor'}, 'send-review').stage,'回审');
 });

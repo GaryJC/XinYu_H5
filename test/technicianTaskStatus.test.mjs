@@ -118,7 +118,7 @@ test('details scope returned projects, reasons and start/reinspection labels to 
  assert.doesNotMatch(peer,/需要返工|开始返工|甲项目仍有异响/);assert.match(peer,/开始维修/);
  assert.throws(()=>act(returned,b,'submit-order'),error=>/开工后才能提交/.test(error.message)&&!/返工/.test(error.message));
  const started=act(returned,b,'start-order'),submitted=act(started,b,'submit-order');
- assert.match(detail(submitted,b),/已提交，等待检验员领取/);assert.doesNotMatch(detail(submitted,b),/等待检验员领取复检/);
+ assert.match(detail(submitted,b),/已提交，等待检验人领取/);assert.doesNotMatch(detail(submitted,b),/等待检验人领取复检/);
  const both={...returned,items:returned.items.map(i=>i.responsibleId==='b'?{...i,rejectionReason:'乙项目重新紧固'}:i)};
  assert.equal(personalTask(both,'a').reworkReason,'甲项目仍有异响');assert.equal(personalTask(both,'b').reworkReason,'乙项目重新紧固');
  const legacy={...initial,rework:true,reworkReason:'历史整单返工'};assert.match(detail(legacy,b),/需要返工|历史整单返工/);

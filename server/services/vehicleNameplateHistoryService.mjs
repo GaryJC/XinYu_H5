@@ -14,7 +14,7 @@ export async function ensureVehicleNameplate(actor,id,body,{runTransaction=trans
   return runTransaction(async client=>{
     const task=await getDispatchTask(client,id,actor,true);
     const {rows:users}=await client.query('select role,active,shop_id from users where id=$1',[actor.id]);
-    const owner=task.executionMode==='outsourced'?(hasAnyRole(actor,['manager','advisor'])||actor.id===task.assignedBy&&hasAnyRole(actor,['inspector'])):hasAnyRole(actor,['technician'])&&technicianIds(task).includes(actor.id);
+    const owner=task.executionMode==='outsourced'?(hasAnyRole(actor,['manager','advisor'])):hasAnyRole(actor,['technician'])&&technicianIds(task).includes(actor.id);
     if(!users[0]?.active||users[0].role!==actor.role||users[0].shop_id!==task.shopId||!owner||task.needsReview)throw new HttpError(403,'仅当前维修工可沿用历史铭牌');
     if(body.repairRound!==(task.repairRound||0))throw new HttpError(409,'维修轮次已变化，请刷新后重试');
     if(!['待接单','待开工','维修中','暂停','回审'].includes(task.stage)||personalFeedback(task,actor.id)||hasSubmittedPersonalWork(task,actor.id))throw new HttpError(409,'当前状态不能更换铭牌照片');

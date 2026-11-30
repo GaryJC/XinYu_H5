@@ -1,5 +1,5 @@
 import type { DispatchNumberSort } from './dispatchNumberSort.mjs';
-export type RoleKey = "employee" | "outsourcing" | "warehouse" | "advisor" | "technician" | "inspector" | "manager";
+export type RoleKey = "employee" | "outsourcing" | "warehouse" | "advisor" | "technician" | "frontdesk" | "manager";
 export type DevelopmentPersonaKey = RoleKey | "technician-peer" | "unassigned" | "disabled";
 
 export type WorkOrderStatus =

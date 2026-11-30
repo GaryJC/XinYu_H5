@@ -58,9 +58,9 @@ export function createWorkOrderWorkflowActions({
   async function completeRepair() {
     if (!selectedOrder) return;
     await runOrderAction(async () => {
-      const updated = await workOrderApi.transition(selectedOrder.id, "待结算", actor, role === "inspector" ? "检验通过" : "维修完成提报", {
-        inspector: role === "inspector" ? actor : selectedOrder.inspector,
-        signatures: role === "inspector" ? { ...selectedOrder.signatures, inspector: actor } : selectedOrder.signatures
+      const updated = await workOrderApi.transition(selectedOrder.id, "待结算", actor, role === "advisor" ? "检验通过" : "维修完成提报", {
+        inspector: role === "advisor" ? actor : selectedOrder.inspector,
+        signatures: role === "advisor" ? { ...selectedOrder.signatures, inspector: actor } : selectedOrder.signatures
       });
       await loadOrders(role, updated.id);
     }, "维修完成提报失败");

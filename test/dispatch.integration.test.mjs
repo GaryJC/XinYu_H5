@@ -32,7 +32,7 @@ test('dispatch PostgreSQL migrations, concurrency, HTTP permissions and notifica
       {id:'tech',name:'同名技师',role:'technician',active:true,shopId:'shop-hq'},
       {id:'tech2',name:'同名技师',role:'technician',active:true,shopId:'shop-hq'},
       {id:'unique',name:'唯一技师',role:'technician',active:true,shopId:'shop-hq'},
-      {id:'inspector',name:'检验员',role:'inspector',active:true,shopId:'shop-hq'},
+      {id:'inspector',name:'检验员',role:'advisor',active:true,shopId:'shop-hq'},
       {id:'advisor',name:'顾问',role:'advisor',active:true,shopId:'shop-hq'},
       {id:'outside',name:'其他店管理员',role:'manager',active:true,shopId:'other'}
     ];
@@ -353,7 +353,7 @@ test('dispatch PostgreSQL migrations, concurrency, HTTP permissions and notifica
         const auth=createTokenForUser(actor.id);await createAuthSession({token:auth,userId:actor.id,expiresAt:new Date(Date.now()+3600000)});
         const currentUnsigned=await db.findWorkOrderById(pool,unsigned.id);
         const response=await fetch(`${base}/api/work-orders/${unsigned.id}`,{method:'PUT',headers:{Authorization:`Bearer ${auth}`,'Content-Type':'application/json'},body:JSON.stringify({order:{...currentUnsigned,vehicle:{...currentUnsigned.vehicle,plate:'鲁BHTTP2'}},action:'签字前修改'})});
-        assert.equal(response.status,[advisor.id,manager.id].includes(actor.id)?200:403,`待签字编辑权限：${actor.id}`);
+        assert.equal(response.status,actor.id===advisor.id?200:403,`待签字编辑权限：${actor.id}`);
         await response.text();
       }
       assert.equal((await pool.query('select 1 from legacy_sync_outbox where order_id=$1',[unsigned.id])).rowCount,0);
@@ -662,7 +662,7 @@ test('dispatch PostgreSQL migrations, concurrency, HTTP permissions and notifica
       assert.ok(!(await ids({stage:'待接单'})).includes('board-unassigned'));
     });
     await t.test('whole repair photo deduplication, queue fanout and concurrent inspection claim',async()=>{
-      await pool.query("insert into users(id,name,role,shop_id,active) values('inspector2','第二检验员','inspector','shop-hq',true)");
+      await pool.query("insert into users(id,name,role,shop_id,active) values('inspector2','第二检验员','advisor','shop-hq',true)");
       const otherInspector={...inspector,id:'inspector2',name:'第二检验员'};
       await seed('whole');
       let whole=(await service.executeDispatchAction(advisor,'whole',{action:'assign',expectedVersion:0,requestId:randomUUID(),technicianId:tech.id,dueAt})).task;
@@ -694,9 +694,9 @@ test('dispatch PostgreSQL migrations, concurrency, HTTP permissions and notifica
       await assertFileReadAccess(photo.id,inspector);
       await assert.rejects(()=>uploadRepairPhoto(tech,'whole',{...photoBody,requestId:randomUUID()},{save}),e=>e.status===409);
       await drainInspectionNotifications();
-      assert.deepEqual((await pool.query("select recipient_id from dispatch_notifications where order_id='whole' and kind='待检验' order by recipient_id")).rows.map(row=>row.recipient_id),[inspector.id,otherInspector.id]);
+      assert.deepEqual((await pool.query("select recipient_id from dispatch_notifications where order_id='whole' and kind='待检验' order by recipient_id")).rows.map(row=>row.recipient_id),['advisor','dispatcher',inspector.id,otherInspector.id,'other-advisor']);
       await drainInspectionNotifications();
-      assert.equal((await pool.query("select count(*) from dispatch_notifications where order_id='whole' and kind='待检验'")).rows[0].count,'2');
+      assert.equal((await pool.query("select count(*) from dispatch_notifications where order_id='whole' and kind='待检验'")).rows[0].count,'5');
       const command={action:'claim-inspection',expectedVersion:whole.version,requestId:randomUUID()};
       const results=await Promise.allSettled([service.executeDispatchAction(inspector,'whole',command),service.executeDispatchAction(otherInspector,'whole',{...command,requestId:randomUUID()})]);
       assert.equal(results.filter(r=>r.status==='fulfilled').length,1);
@@ -874,7 +874,7 @@ test('dispatch PostgreSQL migrations, concurrency, HTTP permissions and notifica
       assert.equal((await pool.query("select count(*) from dispatch_scheduler_notifications where order_id='scheduler-notices' and kind in ('维修已提检','回审已提交')")).rows[0].count,'0');
       await drainInspectionNotifications();
       const inspectionRecipients=(await pool.query("select recipient_id from dispatch_notifications where order_id='scheduler-notices' and kind='待检验' order by recipient_id")).rows.map(row=>row.recipient_id);
-      assert.deepEqual(inspectionRecipients,[inspector.id,'inspector2']);
+      assert.deepEqual(inspectionRecipients,['advisor','advisor2','dispatcher',inspector.id,'inspector2','other-advisor']);
       const inspectionNotice=(await pool.query("select * from dispatch_notifications where order_id='scheduler-notices' and kind='待检验' and recipient_id=$1",[inspector.id])).rows[0];
       assert.equal(await repo.validateInspectionRecipient(inspectionNotice,inspector,pool),true);
       assert.equal(await repo.validateInspectionRecipient({...inspectionNotice,recipient_id:manager.id},manager,pool),false);
@@ -1287,7 +1287,7 @@ test('dispatch PostgreSQL migrations, concurrency, HTTP permissions and notifica
       const notices=(await pool.query('select recipient_id,payload from dispatch_notifications where event_id=$1',[event.id])).rows;
       assert.deepEqual(notices.map(n=>n.recipient_id),[tech.id]);assert.equal(notices[0].payload.summary,'项目1');
       const inbox=(await pool.query('select recipient_id from personal_inbox where event_key=$1',[`dispatch:${event.id}:新派工`])).rows;assert.deepEqual(inbox.map(n=>n.recipient_id),[tech.id]);
-      assert.deepEqual(await ownTodos(advisor),[]);assert.deepEqual(await ownTodos(tech),['待接单']);
+      assert.deepEqual(await ownTodos(advisor),['待检验']);assert.deepEqual(await ownTodos(tech),['待接单']);
       await assert.rejects(()=>run(tech,'record-parts',{partsRequirement:{mode:'none'}}),e=>e.status===409&&/确认本人接单/.test(e.message));
       await run(tech,'accept',{partsRequirement:{mode:'none'}});
       assert.equal(current.workerOffers.tech,undefined);assert.equal(current.items[0].status,'维修中');assert.deepEqual(current.items[1],peer);
@@ -1387,7 +1387,7 @@ test('dispatch PostgreSQL migrations, concurrency, HTTP permissions and notifica
       await run(tech2,'submit-review');assert.equal(current.stage,'待检验');
     });
     await t.test('assigning repair work to a claimed inspector preserves the claim and permits inspection',async()=>{
-      const dual={id:'followup-dual',name:'兼任维修与检验',role:'inspector',roles:['inspector','technician'],active:true,shopId:'shop-hq'};
+      const dual={id:'followup-dual',name:'兼任维修与检验',role:'advisor',roles:['advisor','technician'],active:true,shopId:'shop-hq'};
       await pool.query("insert into users(id,name,role,roles,active,shop_id,legacy_employee_code,legacy_employee_name,legacy_employee_department,legacy_employee_bound_at) values($1,$2,$3,$4,true,'shop-hq','D01',$2,'test',now())",[dual.id,dual.name,dual.role,dual.roles]);
       for(const route of ['reassign','edit-repair-items','review-add']) {
         const id=`claim-repair-conflict-${route}`;await seed(id);
@@ -1414,7 +1414,7 @@ test('dispatch PostgreSQL migrations, concurrency, HTTP permissions and notifica
       }
     });
     await t.test('prior outsourced operator can inspect a later internal round and receive its notifications',async()=>{
-      const operator={id:'outsourced-operator-inspector',name:'外包经办兼检验',role:'advisor',roles:['advisor','inspector'],inspectorRoleMember:true,active:true,shopId:'shop-hq'};
+      const operator={id:'outsourced-operator-inspector',name:'外包经办兼检验',role:'advisor',roles:['frontdesk','advisor'],inspectorRoleMember:true,active:true,shopId:'shop-hq'};
       await pool.query("insert into users(id,name,role,roles,active,shop_id,inspector_role_member,dingtalk_user_id) values($1,$2,$3,$4,true,'shop-hq',true,'ding-operator')",[operator.id,operator.name,operator.role,operator.roles]);
       const id='outsourced-operator-later-inspection';await seed(id);
       let current=(await service.dispatchDetail(operator,id)).task;

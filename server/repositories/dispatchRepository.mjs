@@ -41,7 +41,7 @@ export async function getDispatchTask(client, id, actor, lock=false) {
 }
 // Recheck queued inspection messages against the current task before delivery.
 export async function validateInspectionRecipient(notification, user, client=pool) {
-  if(!user?.active || !hasRole(user,'inspector')) return false;
+  if(!user?.active || !hasRole(user,'advisor')) return false;
   const {rows}=await client.query(`select current_task.*,source.id as notification_event_id,source.detail as notification_event_detail,
     (select max(e.id) from dispatch_events e where e.order_id=current_task.order_id
       and (e.action in ('submit','reassign-inspection') or exists(select 1 from dispatch_inspection_notifications j where j.event_id=e.id))) as latest_inspection_event_id
@@ -67,7 +67,7 @@ export async function inspectionNotificationSnapshot(client,job) {
   return row?{task:mapTask({...row,repair_items:[]}),latestEventId:row.latest_inspection_event_id,leaseId:row.notification_lease_id}:undefined;
 }
 export async function listDispatchTasks(actor, client=pool, query={}) {
-  if(!actor?.active || !hasAnyRole(actor, ['manager','advisor','technician','inspector','warehouse','outsourcing'])) throw new HttpError(403,'无权访问派工模块');
+  if(!actor?.active || !hasAnyRole(actor, ['manager','advisor','technician','warehouse','outsourcing'])) throw new HttpError(403,'无权访问派工模块');
   const params=[actor.shopId], clauses=[];
   const bind=value=>{params.push(value);return `$${params.length}`;};
   // Only predicates common to every tab may narrow the candidate set. Never LIMIT here.

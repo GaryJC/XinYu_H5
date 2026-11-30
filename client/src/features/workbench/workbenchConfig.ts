@@ -1,3 +1,4 @@
+import { orderCreatorRoles } from "../../../../shared/roles.mjs";
 import { ListChecks, BarChart3, CarFront, ClipboardCheck, FilePenLine, Files, Gavel, LayoutDashboard, Network, PackagePlus, Route, ShieldCheck, Wrench } from "lucide-react";
 import { RoleKey } from "../../../../shared/types";
 
@@ -7,22 +8,22 @@ export const primaryNavByRole: Record<RoleKey, string> = {
   manager: "工作台",
   technician: "我的维修",
   outsourcing: "我的维修",
-  inspector: "检验任务",
+  frontdesk: "委托开单",
   warehouse: "配件申请"
 };
 
 export const navItems: Array<{ label: string; icon: typeof LayoutDashboard; roles: RoleKey[] }> = [
   { label: "工作台", icon: LayoutDashboard, roles: ["advisor", "manager"] },
   { label: "完工核对", icon: ListChecks, roles: ["technician", "outsourcing"] },
-  { label: "委托开单", icon: FilePenLine, roles: ["employee", "advisor", "manager", "technician", "inspector", "warehouse", "outsourcing"] },
+  { label: "委托开单", icon: FilePenLine, roles: orderCreatorRoles },
   { label: "派工台", icon: Network, roles: ["advisor", "manager"] },
-  { label: "检验任务", icon: ClipboardCheck, roles: ["inspector", "manager"] },
+  { label: "检验任务", icon: ClipboardCheck, roles: ["advisor", "manager"] },
   { label: "工单全览", icon: Files, roles: ["advisor", "manager"] },
   { label: "配件申请", icon: PackagePlus, roles: ["warehouse"] },
   { label: "进货单生成", icon: Files, roles: ["advisor", "manager"] },
   { label: "配件竞价", icon: Gavel, roles: ["warehouse", "manager"] },
   { label: "我的维修", icon: Wrench, roles: ["technician", "outsourcing"] },
-  { label: "出车申请", icon: Route, roles: ["employee", "advisor", "manager", "technician", "inspector", "warehouse", "outsourcing"] },
+  { label: "出车申请", icon: Route, roles: ["employee", "advisor", "manager", "technician", "frontdesk", "warehouse", "outsourcing"] },
   { label: "车辆管理", icon: CarFront, roles: ["manager"] },
   { label: "数据看板", icon: BarChart3, roles: ["manager"] },
   { label: "权限设置", icon: ShieldCheck, roles: ["manager"] }

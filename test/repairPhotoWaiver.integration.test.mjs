@@ -17,7 +17,7 @@ test('photo waiver PostgreSQL permissions, atomic decisions and completion enfor
   const peer={...worker,id:'waiver-b',name:'乙'};
   const manager={...worker,id:'waiver-m',name:'管理员',role:'manager'};
   const advisor={...worker,id:'waiver-d',name:'顾问',role:'advisor'};
-  const inspector={...worker,id:'waiver-i',name:'检验员',role:'inspector'};
+  const inspector={...worker,id:'waiver-i',name:'检验员',role:'advisor'};
   const outside={...manager,id:'waiver-out',shopId:'other'};
   for(const p of [worker,peer,manager,advisor,inspector,outside])await pool.query('insert into users(id,name,role,roles,shop_id,active) values($1,$2,$3,$4,$5,true)',[p.id,p.name,p.role,[p.role],p.shopId]);
   for(const [index,p] of [worker,peer].entries())await pool.query("update users set legacy_employee_code=$2,legacy_employee_name=name,legacy_employee_department='test',legacy_employee_bound_at=now() where id=$1",[p.id,String(index+1).padStart(3,'0')]);
@@ -52,7 +52,7 @@ test('photo waiver PostgreSQL permissions, atomic decisions and completion enfor
   await t.test('permission checks use current user roles; self, wrong shop and inactive applicants are rejected',async()=>{
    const id=await seed();await apply(id);
    await assert.rejects(()=>approve(id,outside),e=>e.status===403);
-   await assert.rejects(()=>approve(id,inspector),e=>e.status===403);
+   await assert.rejects(()=>approve(id,peer),e=>e.status===403);
    await pool.query("update users set roles=array['technician','manager'] where id=$1",[worker.id]);
    await assert.rejects(()=>approve(id,worker),e=>e.status===403&&/自己/.test(e.message));
    await pool.query("update users set roles=array['technician'] where id=$1",[worker.id]);

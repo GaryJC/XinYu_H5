@@ -20,7 +20,7 @@ export function ProcurementPage({user}:{user:UserProfile}) {
   const [supplierEditor,setSupplierEditor]=useState<ProcurementSupplier|'new'>(),[createOpen,setCreateOpen]=useState(false),[tab,setTab]=useState('tenders');
   const initialReport=new URLSearchParams(location.search).has('procurementReport');
   const [reportVisible,setReportVisible]=useState(initialReport);
-  if(!hasAnyRole(user, ['manager','warehouse']))return <Alert type="error" title="仅门店管理员和仓管可使用配件竞价"/>;
+  if(!hasAnyRole(user, ['manager','warehouse']))return <Alert type="error" title="仅公司管理员和仓管可使用配件竞价"/>;
   return <section className="procurement" aria-label="配件竞价管理">
     <div className="procurement-heading procurement-toolbar"><Space>{tab!=='tenders'&&<RefreshButton loading={c.busy} onClick={()=>void c.run(c.load)} label="刷新"/>}<Button type="primary" icon={<PlusOutlined/>} disabled={c.busy} onClick={()=>setCreateOpen(true)}>新建配件询价</Button></Space></div>
     {c.error?<Alert role="alert" type="error" showIcon title={c.error}/>:null}

@@ -5,7 +5,7 @@ import {canInspect} from '../server/domain/dispatchPolicy.mjs';
 process.env.DATABASE_URL||='postgres://unused:unused@127.0.0.1:1/unused';
 const {validateInspectionRecipient}=await import('../server/repositories/dispatchRepository.mjs');
 const task={shopId:'s',stage:'待检验',technicianIds:['worker'],participantIds:['previous-worker'],items:[{id:1,status:'待检验',responsibleId:'worker'}]};
-const inspector={id:'i',shopId:'s',active:true,role:'manager',roles:['manager','inspector'],inspectorRoleMember:true};
+const inspector={id:'i',shopId:'s',active:true,role:'manager',roles:['manager','advisor'],inspectorRoleMember:true};
 
 test('notification audience requires actual inspector membership while managers retain inspection permission',()=>{
  const manager={...inspector,roles:['manager'],inspectorRoleMember:false};

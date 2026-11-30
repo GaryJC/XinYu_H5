@@ -1,6 +1,6 @@
 import { myCompletedProjects } from '../services/technicianCompletedProjectsService.mjs';
 import {dispatchWorkload} from '../services/operationsDashboardService.mjs';
-import { hasRole, hasAnyRole } from "../../shared/roles.mjs";
+import { hasInspectionRole, hasRole, hasAnyRole } from "../../shared/roles.mjs";
 import {resolveRepairWriteback,retryRepairWriteback} from '../services/repairWritebackService.mjs';
 import { warehouseVehiclePartsHistory,warehouseHistoricalPartStock,warehouseStockOptions,searchWarehouseStock } from '../services/warehouseStockService.mjs';
 import { uploadRepairPhoto, deleteRepairPhoto, deleteRepairPhotos } from '../services/repairPhotoService.mjs';
@@ -20,7 +20,7 @@ export async function handleDispatchRequest(req,res,url,actor) {
   if(req.method==='GET' && url.pathname==='/api/dispatch/technicians') { sendJson(res,200,await technicianSummaries(actor,query)); return true; }
   if(req.method==='GET' && url.pathname==='/api/dispatch/people') {
     const people=await readDispatchPeople(actor);
-    sendJson(res,200,{dispatchers:people.filter(p=>p.active && hasAnyRole(p, ['manager','advisor','inspector'])),contractors:people.filter(p=>p.active && (hasRole(p, 'outsourcing')||p.outsourcingRoleMember)),technicians:people.filter(p=>p.active && hasRole(p, 'technician')),inspectors:people.filter(p=>p.active && (hasRole(p, 'manager')||p.inspectorRoleMember!==false) && hasAnyRole(p, ['inspector','manager']))}); return true;
+    sendJson(res,200,{dispatchers:people.filter(p=>p.active && hasAnyRole(p, ['manager','advisor'])),contractors:people.filter(p=>p.active && (hasRole(p, 'outsourcing')||p.outsourcingRoleMember)),technicians:people.filter(p=>p.active && hasRole(p, 'technician')),inspectors:people.filter(p=>p.active && hasInspectionRole(p))}); return true;
   }
   const resolveWriteback=url.pathname.match(/^\/api\/dispatch\/tasks\/([^/]+)\/repair-writeback\/resolve$/);
   if(resolveWriteback&&req.method==='POST'){sendJson(res,200,await resolveRepairWriteback(actor,decodeURIComponent(resolveWriteback[1]),await readJson(req)));return true;}

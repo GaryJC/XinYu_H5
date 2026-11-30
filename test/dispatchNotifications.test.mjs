@@ -124,7 +124,7 @@ test('pickup and issue notices check the current request, round, handler and han
  const task={stage:'待开工',technician_id:'t',data:{repairRound:1,technicianIds:['t'],partsRequirement:{mode:'list',recordedAt:'at',revision:3,preparedAt:'ready'}}};
  const database={query:async()=>({rows:[task]})};
  assert.equal(await validate(row,user,database),true);
- for(const patch of [{active:false},{role:'inspector'},{shopId:'other'}])assert.equal(await validate(row,{...user,...patch},database),false);
+ for(const patch of [{active:false},{role:'advisor'},{shopId:'other'}])assert.equal(await validate(row,{...user,...patch},database),false);
  task.data.partsRequirement.revision=4;assert.equal(await validate(row,user,database),false);task.data.partsRequirement.revision=3;
  task.data.repairRound=2;assert.equal(await validate(row,user,database),false);task.data.repairRound=1;
  task.data.technicianIds=['other'];assert.equal(await validate(row,user,database),false);task.data.technicianIds=['t'];
@@ -143,12 +143,12 @@ test('obsolete pickup messages are canceled before sending; database failures re
 
 test('inspection delivery requires inspector membership, shop, independence and current task state',async()=>{
  const {validateInspectionRecipient:validate}=await import('../server/repositories/dispatchRepository.mjs');
- const user={id:'m',active:true,role:'manager',roles:['manager','inspector'],shopId:'s',inspectorRoleMember:true};
+ const user={id:'m',active:true,role:'manager',roles:['manager','advisor'],shopId:'s',inspectorRoleMember:true};
  const row={id:'inspection',order_id:'o',recipient_id:'m',kind:'待检验',previous_status:'pending'};
  const task={order_id:'o',shop_id:'s',order_status:'维修中',stage:'待检验',technician_id:'t',repair_items:[],data:{items:[{id:1,status:'待检验',responsibleId:'t'}]}};
  const database={query:async()=>({rows:[task]})};
  assert.equal(await validate(row,user,database),true);
- for(const patch of [{active:false},{shopId:'other'},{role:'advisor',roles:['advisor']},{role:'manager',roles:['manager']},{inspectorRoleMember:false}]) {
+ for(const patch of [{active:false},{shopId:'other'},{role:'frontdesk',roles:['frontdesk']},{role:'manager',roles:['manager']},{inspectorRoleMember:false}]) {
   assert.equal(await validate(row,{...user,...patch},database),false);
  }
  for(const data of [{participantIds:['m']},{technicianIds:['m']},{items:[{id:1,status:'待检验',responsibleId:'m'}]},{items:[{id:1,status:'待检验',startedBy:'m'}]},{items:[{id:1,status:'待检验',finishedBy:'m'}]},{needsReview:true}]) {

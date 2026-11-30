@@ -30,7 +30,7 @@ export function issueParts(task,input,actor,people,now,recipientScope) {
   if(!parts.preparedAt)throw new HttpError(409,'请先确认备料完成');
   if(ids.length>1&&!parts.ownerId)throw new HttpError(400,'多人维修请逐项确认配件领料人');
   if(parts.mode==='photo'&&task.executionMode==='outsourced') {
-   const person=people.find(p=>p.id===task.assignedBy&&p.active&&p.shopId===task.shopId&&hasAnyRole(p,['advisor','manager','inspector']));
+   const person=people.find(p=>p.id===task.assignedBy&&p.active&&p.shopId===task.shopId&&hasAnyRole(p,['advisor','manager']));
    if(!person)throw new HttpError(400,'外包领料人必须是本单有效派工人');
    return {...parts,issuedBy:actor.id,issuedName:actor.name,issuedAt:now,recipientIds:[person.id],recipientName:person.name};
   }
@@ -44,7 +44,7 @@ export function issueParts(task,input,actor,people,now,recipientScope) {
   const item=items[row.index];
   if(!item)throw new HttpError(409,'配件清单已变化，请刷新');
   if(item.issuedAt)throw new HttpError(409,'所选配件已出库，请勿重复操作');
-  const person=people.find(p=>p.id===row.recipientId&&p.active&&p.shopId===task.shopId&&ids.includes(p.id)&&(task.executionMode==='outsourced'?hasAnyRole(p,['advisor','manager','inspector']):hasAnyRole(p,['technician'])));
+  const person=people.find(p=>p.id===row.recipientId&&p.active&&p.shopId===task.shopId&&ids.includes(p.id)&&(task.executionMode==='outsourced'?hasAnyRole(p,['advisor','manager']):hasAnyRole(p,['technician'])));
   if(!person)throw new HttpError(400,task.executionMode==='outsourced'?'外包领料人必须是本单有效派工人':'领料人必须是本单有效维修工');
   Object.assign(item,{recipientId:person.id,recipientName:person.name,issuedAt:now,issuedBy:actor.id,issuedName:actor.name});
  }
@@ -60,7 +60,7 @@ export function prepareParts(task,input,actor,people,now,recipientScope) {
   const item=items[row.index];
   if(!item)throw new HttpError(409,'配件清单已变化，请刷新');
   if(item.preparedAt||item.issuedAt)throw new HttpError(409,'所选配件已备齐，请勿重复操作');
-  const person=people.find(p=>p.id===row.recipientId&&p.active&&p.shopId===task.shopId&&ids.includes(p.id)&&(task.executionMode==='outsourced'?hasAnyRole(p,['advisor','manager','inspector']):hasAnyRole(p,['technician'])));
+  const person=people.find(p=>p.id===row.recipientId&&p.active&&p.shopId===task.shopId&&ids.includes(p.id)&&(task.executionMode==='outsourced'?hasAnyRole(p,['advisor','manager']):hasAnyRole(p,['technician'])));
   if(!person)throw new HttpError(400,task.executionMode==='outsourced'?'外包领料人必须是本单有效派工人':'领料人必须是本单有效维修工');
   Object.assign(item,{recipientId:person.id,recipientName:person.name,preparedAt:now,preparedBy:actor.id,preparedName:actor.name});
  }

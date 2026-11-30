@@ -51,7 +51,7 @@ export function DispatchActionDialog({action,task,controller,onClose,inspectionR
     if(reopening && additionalItems.some(n=>!n.trim())) {setError('请填写补充项目名称，或移除空白项目');return;}
     if(assign && execution.executionMode!=='outsourced' && !assignedTechnicianIds.length) {setError('请选择维修工');return;}
     if(scheduling && !dueAt) {setError('请填写预计完工时间');return;}
-    if(['submit','reassign-inspection'].includes(action) && !inspectorId) {setError('请选择检验员');return;}
+    if(['submit','reassign-inspection'].includes(action) && !inspectorId) {setError('请选择检验人');return;}
     if((['reopen-repair','decline','cancel','reassign','reconcile','reassign-inspection'].includes(action)) && !reason.trim()) {setError('请填写原因或交接说明');return;}
     if((action==='record-hours') && (!workHours || workHours<=0)) {setError('请填写大于 0 的实际工时');return;}
     if(action==='record-hours' && task.workHours!==undefined && !reason.trim()) {setError('修改工时请填写原因');return;}
@@ -98,7 +98,7 @@ export function DispatchActionDialog({action,task,controller,onClose,inspectionR
       {action==='assign'?<FormSection title="维修项目与负责人"><RepairItemsEditor items={task.items} rows={assignmentRows} onChange={projectDraft.change} editing disabled={controller.busy} showResponsibilities={execution.executionMode!=='outsourced'} technicians={controller.people.technicians}/>{execution.executionMode!=='outsourced'&&!controller.people.technicians.length?<Alert type="info" title="暂无可派维修工，请配置钉钉角色并让员工登录一次。"/>:null}{projectDraft.stale?<Alert type="warning" title="工单已更新，请关闭窗口重新派工"/>:null}</FormSection>:null}
       <FormSection className={action==='inspect'?'inspection-notes':undefined} title={scheduling ? "时间与备注" : action==='inspect'?'备注':"操作说明"}>
       {scheduling?<><Form.Item label="预计完工时间" required><Input aria-label="预计完工时间" type="datetime-local" value={dueAt} onChange={e=>setDueAt(e.target.value)}/></Form.Item><Checkbox checked={urgent} onChange={e=>setUrgent(e.target.checked)}>加急任务</Checkbox></>:null}
-      {['submit','reassign-inspection'].includes(action)?<Form.Item label="指定检验员" required><Select aria-label="指定检验员" placeholder="选择检验员或管理员" value={inspectorId} onChange={setInspectorId} options={controller.people.inspectors.filter(p=>allowsInspectionParticipation(task,p)).map(p=>({value:p.id,label:personDisplayName(p,controller.people.inspectors)}))}/></Form.Item>:null}
+      {['submit','reassign-inspection'].includes(action)?<Form.Item label="指定检验人" required><Select aria-label="指定检验人" placeholder="选择服务顾问或管理员" value={inspectorId} onChange={setInspectorId} options={controller.people.inspectors.filter(p=>allowsInspectionParticipation(task,p)).map(p=>({value:p.id,label:personDisplayName(p,controller.people.inspectors)}))}/></Form.Item>:null}
       {action==='pause'?<Form.Item label="暂停原因"><Select aria-label="暂停原因" value={pauseReason} onChange={setPauseReason} options={['待配件','待客户确认','技术问题','其他'].map(value=>({value,label:value}))}/></Form.Item>:null}
 
       {(['reopen-repair','decline','cancel','reassign','reconcile','reassign-inspection'].includes(action)||(action==='record-hours'&&task.workHours!==undefined))?<Form.Item label={reopening?"返工原因":"原因 / 交接说明"} required={reopening}><Input.TextArea aria-label="原因或交接说明" value={reason} maxLength={2000} onChange={e=>setReason(e.target.value)} rows={3}/></Form.Item>:null}

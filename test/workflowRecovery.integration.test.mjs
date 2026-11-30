@@ -19,7 +19,7 @@ test('signature recovery and handover transactions',{skip:!adminUrl,timeout:1200
     ({pool}=await import('../server/database/pool.mjs'));
     pool.on('connect',client=>connectionsClosed.push(new Promise(resolve=>client.once('end',resolve))));
     for(const file of (await fs.readdir('supabase/migrations')).filter(f=>f.endsWith('.sql')&&f!=='202608070005_remove_obsolete_runfeng_sync_role.sql').sort())await pool.query(await fs.readFile(`supabase/migrations/${file}`,'utf8'));
-    const people=[{id:'m',name:'管理员',role:'manager'},{id:'t',name:'原技师',role:'technician'},{id:'u',name:'新技师',role:'technician'},{id:'i',name:'检验员',role:'inspector'}].map(p=>({...p,shopId:'shop-hq',active:true}));
+    const people=[{id:'m',name:'管理员',role:'manager'},{id:'t',name:'原技师',role:'technician'},{id:'u',name:'新技师',role:'technician'},{id:'i',name:'检验员',role:'advisor'}].map(p=>({...p,shopId:'shop-hq',active:true}));
     for(const p of people)await pool.query("insert into users(id,name,role,shop_id,active,legacy_employee_code,legacy_employee_name,legacy_employee_department,legacy_employee_bound_at) values($1,$2,$3,$4,true,$5,$6,'test',now())",[p.id,p.name,p.role,p.shopId,p.id,p.name]);
     const [manager,tech,nextTech,inspector]=people;
     const db=await import('../server/db.mjs');

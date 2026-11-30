@@ -23,7 +23,7 @@ test("contact updates reject overposting, blank values, vehicle fields and stale
 test("only active same-shop managers and responsible advisors can update synced linked orders", () => {
   assert.doesNotThrow(() => assertCustomerVehicleEditable(order, actor, 1));
   assert.doesNotThrow(() => assertCustomerVehicleEditable(order, { ...actor, role: "manager", name: "管理员" }, 1));
-  for (const patch of [{ role: "technician" }, { role: "inspector" }, { active: false }, { name: "其他顾问" }, { shopId: "other" }]) {
+  for (const patch of [{ role: "technician" }, { role: "frontdesk" }, { active: false }, { name: "其他顾问" }, { shopId: "other" }]) {
     assert.throws(() => assertCustomerVehicleEditable(order, { ...actor, ...patch }, 1), error => error.status === 403);
   }
   for (const patch of [{ status: "草稿" }, { status: "待客户签字" }, { legacy_sync_status: "failed" }, { legacy_reid: null }, { legacy_document_no: null },

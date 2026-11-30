@@ -1,6 +1,7 @@
 import { handlePurchaseDocuments } from './purchaseDocumentRouter.mjs';
 import { handleNotifications } from './notificationRouter.mjs';
 import { isOrderEntryRequest } from "../domain/orderEntryAccess.mjs";
+import { applicationRoles, orderCreatorRoles } from "../../shared/roles.mjs";
 import { businessAnalytics, businessAnalyticsOrders } from '../services/businessAnalyticsService.mjs';
 import { onsiteDashboard } from '../services/onsiteDashboardService.mjs';
 import { operationsDashboard } from "../services/operationsDashboardService.mjs";
@@ -98,8 +99,8 @@ export async function handleApiRequest(req, res, url) {
   if (await handlePurchaseDocuments(req, res, url, currentUser)) return true;
   if (await handleVehicleTrips(req, res, url, currentUser)) return true;
   const orderEntry = isOrderEntryRequest(req.method, url.pathname);
-  if (orderEntry) requireAnyRole(currentUser, ["employee", "advisor", "manager", "technician", "inspector", "warehouse", "outsourcing"]);
-  else requireAnyRole(currentUser, ["advisor", "manager", "technician", "inspector", "warehouse", "outsourcing"]);
+  if (orderEntry) requireAnyRole(currentUser, applicationRoles);
+  else requireAnyRole(currentUser, ["advisor", "manager", "technician", "warehouse", "outsourcing"]);
   if(await handleVehicleLicenseHistory(req,res,url,currentUser))return true;
 
   if (req.method === "GET" && url.pathname === "/api/auth/employee-binding") {
@@ -129,7 +130,7 @@ export async function handleApiRequest(req, res, url) {
   }
 
   if (req.method === "GET" && url.pathname === "/api/company-system/departments") {
-    requireAnyRole(currentUser, orderEntry ? ["employee", "advisor", "manager", "technician", "inspector", "warehouse", "outsourcing"] : ["advisor", "manager"]);
+    requireAnyRole(currentUser, orderEntry ? applicationRoles : ["advisor", "manager"]);
     sendJson(res, 200, await listLegacyDepartments());
     return true;
   }
@@ -194,53 +195,53 @@ export async function handleApiRequest(req, res, url) {
   }
 
   if (req.method === "POST" && url.pathname === "/api/ocr/vehicle-license") {
-    requireAnyRole(currentUser, orderEntry ? ["employee", "advisor", "manager", "technician", "inspector", "warehouse", "outsourcing"] : ["advisor", "manager"]);
+    requireAnyRole(currentUser, orderEntry ? applicationRoles : ["advisor", "manager"]);
     const input = await readJson(req);
     sendJson(res, 200, await recognizeVehicleLicenseInput(input, currentUser));
     return true;
   }
 
   if (req.method === "POST" && url.pathname === "/api/ocr/license-plate") {
-    requireAnyRole(currentUser, orderEntry ? ["employee", "advisor", "manager", "technician", "inspector", "warehouse", "outsourcing"] : ["advisor", "manager"]);
+    requireAnyRole(currentUser, orderEntry ? applicationRoles : ["advisor", "manager"]);
     const { imageBase64 } = await readJson(req);
     sendJson(res, 200, await recognizeLicensePlate(imageBase64));
     return true;
   }
 
   if (req.method === "POST" && url.pathname === "/api/ocr/vin") {
-    requireAnyRole(currentUser, orderEntry ? ["employee", "advisor", "manager", "technician", "inspector", "warehouse", "outsourcing"] : ["advisor", "manager"]);
+    requireAnyRole(currentUser, orderEntry ? applicationRoles : ["advisor", "manager"]);
     const { imageBase64 } = await readJson(req);
     sendJson(res, 200, await recognizeVin(imageBase64));
     return true;
   }
 
   if (req.method === "POST" && url.pathname === "/api/company-system/vehicles/lookup") {
-    requireAnyRole(currentUser, orderEntry ? ["employee", "advisor", "manager", "technician", "inspector", "warehouse", "outsourcing"] : ["advisor", "manager"]);
+    requireAnyRole(currentUser, orderEntry ? applicationRoles : ["advisor", "manager"]);
     const input = await readJson(req);
     sendJson(res, 200, await measureStage("vehicle_lookup", () => lookupVehicleInCompanySystem(input)));
     return true;
   }
 
   if (req.method === "POST" && url.pathname === "/api/company-system/vehicle-references/search") {
-    requireAnyRole(currentUser, orderEntry ? ["employee", "advisor", "manager", "technician", "inspector", "warehouse", "outsourcing"] : ["advisor", "manager"]);
+    requireAnyRole(currentUser, orderEntry ? applicationRoles : ["advisor", "manager"]);
     sendJson(res, 200, await searchCompanyVehicleReferences(await readJson(req)));
     return true;
   }
 
   if (req.method === "POST" && url.pathname === "/api/company-system/vehicle-references/code-check") {
-    requireAnyRole(currentUser, orderEntry ? ["employee", "advisor", "manager", "technician", "inspector", "warehouse", "outsourcing"] : ["advisor", "manager"]);
+    requireAnyRole(currentUser, orderEntry ? applicationRoles : ["advisor", "manager"]);
     sendJson(res, 200, await checkCompanyVehicleReferenceCode(await readJson(req)));
     return true;
   }
 
   if (req.method === "POST" && url.pathname === "/api/company-system/vehicle-references") {
-    requireAnyRole(currentUser, orderEntry ? ["employee", "advisor", "manager", "technician", "inspector", "warehouse", "outsourcing"] : ["advisor", "manager"]);
+    requireAnyRole(currentUser, orderEntry ? applicationRoles : ["advisor", "manager"]);
     sendJson(res, 201, await createCompanyVehicleReference(await readJson(req)));
     return true;
   }
 
   if (req.method === "POST" && url.pathname === "/api/files") {
-    requireAnyRole(currentUser, orderEntry ? ["employee", "advisor", "manager", "technician", "inspector", "warehouse", "outsourcing"] : ["advisor", "manager"]);
+    requireAnyRole(currentUser, orderEntry ? applicationRoles : ["advisor", "manager"]);
     const { orderId, kind, fileName, mimeType, imageBase64 } = await readJson(req);
     if (String(kind).startsWith("trip_")) throw new HttpError(400, "出车附件请通过出车申请上传");
     if (["repair_completed_photo", "repair_parts_photo", "repair_progress_photo", "vehicle_nameplate_photo"].includes(kind)) throw new HttpError(400, "维修照片请通过维修任务上传");
@@ -273,7 +274,7 @@ export async function handleApiRequest(req, res, url) {
 
   const fileAttachMatch = url.pathname.match(/^\/api\/files\/([^/]+)\/attach$/);
   if (fileAttachMatch && req.method === "POST") {
-    requireAnyRole(currentUser, orderEntry ? ["employee", "advisor", "manager", "technician", "inspector", "warehouse", "outsourcing"] : ["advisor", "manager"]);
+    requireAnyRole(currentUser, orderEntry ? applicationRoles : ["advisor", "manager"]);
     const { orderId } = await readJson(req);
     await assertFileAccess(fileAttachMatch[1], currentUser);
     await assertWorkOrderAccess(orderId, currentUser);
@@ -282,7 +283,7 @@ export async function handleApiRequest(req, res, url) {
   }
 
   if (req.method === "POST" && url.pathname === "/api/work-orders") {
-    requireAnyRole(currentUser, orderEntry ? ["employee", "advisor", "manager", "technician", "inspector", "warehouse", "outsourcing"] : ["advisor", "manager"]);
+    requireAnyRole(currentUser, orderCreatorRoles);
     const { draft, actor } = await readJson(req);
     sendJson(res, 201, await createWorkOrder({ ...draft, shop: { ...draft?.shop, id: currentUser.shopId }, advisor: currentUser.name }, currentUser.name || actor, currentUser));
     return true;
@@ -290,16 +291,16 @@ export async function handleApiRequest(req, res, url) {
 
   const licenseExceptionMatch=url.pathname.match(/^\/api\/work-orders\/([^/]+)\/license-exception$/);
   if(licenseExceptionMatch && req.method==='POST') {
-    requireAnyRole(currentUser, orderEntry ? ["employee", "advisor", "manager", "technician", "inspector", "warehouse", "outsourcing"] : ["advisor", "manager"]);
+    requireAnyRole(currentUser, orderEntry ? applicationRoles : ["advisor", "manager"]);
     sendJson(res,200,await reportVehicleLicenseException(currentUser,decodeURIComponent(licenseExceptionMatch[1]),await readJson(req)));return true;
   }
   const workOrderMatch = url.pathname.match(/^\/api\/work-orders\/([^/]+)$/);
   if(workOrderMatch && req.method==='GET') {
-    requireAnyRole(currentUser, ["employee", "advisor", "manager", "technician", "inspector", "warehouse", "outsourcing"]);
+    requireAnyRole(currentUser, applicationRoles);
     sendJson(res,200,await getWorkOrderDetail(decodeURIComponent(workOrderMatch[1]),currentUser));return true;
   }
   if (workOrderMatch && req.method === "PUT") {
-    requireAnyRole(currentUser, orderEntry ? ["employee", "advisor", "manager", "technician", "inspector", "warehouse", "outsourcing"] : ["advisor", "manager"]);
+    requireAnyRole(currentUser, orderCreatorRoles);
     const { order, actor, action } = await readJson(req);
     if (!order || order.id !== workOrderMatch[1]) {
       sendJson(res, 400, { error: "委托单参数不一致" });
@@ -310,14 +311,14 @@ export async function handleApiRequest(req, res, url) {
   }
 
   if (workOrderMatch && req.method === "DELETE") {
-    requireAnyRole(currentUser, orderEntry ? ["employee", "advisor", "manager", "technician", "inspector", "warehouse", "outsourcing"] : ["advisor", "manager"]);
+    requireAnyRole(currentUser, orderEntry ? applicationRoles : ["advisor", "manager"]);
     sendJson(res, 200, await deleteDraftWorkOrder(workOrderMatch[1], undefined, currentUser));
     return true;
   }
 
   const paperMatch = url.pathname.match(/^\/api\/work-orders\/([^/]+)\/paper-order\/(resolve|submit)$/);
   if (paperMatch && req.method === "POST") {
-    requireAnyRole(currentUser, orderEntry ? ["employee", "advisor", "manager", "technician", "inspector", "warehouse", "outsourcing"] : ["advisor", "manager"]);
+    requireAnyRole(currentUser, orderCreatorRoles);
     const id = decodeURIComponent(paperMatch[1]);
     sendJson(res, 200, paperMatch[2] === "resolve"
       ? await resolvePaperOrder(id, await readJson(req), currentUser)
@@ -373,7 +374,7 @@ export async function handleApiRequest(req, res, url) {
 
   const tokenMatch = url.pathname.match(/^\/api\/work-orders\/([^/]+)\/signature-token$/);
   if (tokenMatch && req.method === "POST") {
-    requireAnyRole(currentUser, orderEntry ? ["employee", "advisor", "manager", "technician", "inspector", "warehouse", "outsourcing"] : ["advisor", "manager"]);
+    requireAnyRole(currentUser, orderEntry ? applicationRoles : ["advisor", "manager"]);
     const { actor, renew, signatureMode } = await readJson(req);
     sendJson(res, 200, await createSignatureTokenForOrder(tokenMatch[1], currentUser.name || actor, { renew: renew === true, signatureMode, user: currentUser }));
     return true;
@@ -381,7 +382,7 @@ export async function handleApiRequest(req, res, url) {
 
   const ocrMatch = url.pathname.match(/^\/api\/work-orders\/([^/]+)\/ocr-records$/);
   if (ocrMatch && req.method === "POST") {
-    requireAnyRole(currentUser, orderEntry ? ["employee", "advisor", "manager", "technician", "inspector", "warehouse", "outsourcing"] : ["advisor", "manager"]);
+    requireAnyRole(currentUser, orderEntry ? applicationRoles : ["advisor", "manager"]);
     if (ocrMatch[1] !== "draft") await assertWorkOrderAccess(ocrMatch[1], currentUser);
     const body = await readJson(req);
     if (!body.fileId || typeof body.fileId !== "string") throw new HttpError(400, "OCR 记录缺少有效文件");
@@ -392,7 +393,7 @@ export async function handleApiRequest(req, res, url) {
 
   const ocrConfirmMatch = url.pathname.match(/^\/api\/ocr-records\/([^/]+)\/confirm$/);
   if (ocrConfirmMatch && req.method === "POST") {
-    requireAnyRole(currentUser, orderEntry ? ["employee", "advisor", "manager", "technician", "inspector", "warehouse", "outsourcing"] : ["advisor", "manager"]);
+    requireAnyRole(currentUser, orderEntry ? applicationRoles : ["advisor", "manager"]);
     await assertOcrRecordAccess(ocrConfirmMatch[1], currentUser);
     const { value, actor } = await readJson(req);
     sendJson(res, 200, await confirmOcrRecord(ocrConfirmMatch[1], value, currentUser.name || actor));
@@ -430,7 +431,7 @@ export async function handleApiRequest(req, res, url) {
 
   const signatureMatch = url.pathname.match(/^\/api\/signatures\/([^/]+)$/);
   if (signatureMatch && req.method === "GET") {
-    requireAnyRole(currentUser, orderEntry ? ["employee", "advisor", "manager", "technician", "inspector", "warehouse", "outsourcing"] : ["advisor", "manager"]);
+    requireAnyRole(currentUser, orderEntry ? applicationRoles : ["advisor", "manager"]);
     const order = await findWorkOrderByToken(signatureMatch[1]);
     if (order) await assertWorkOrderAccess(order.id, currentUser);
     sendJson(res, order ? 200 : 404, order || { error: "签字会话不存在或已失效" });
@@ -439,7 +440,7 @@ export async function handleApiRequest(req, res, url) {
 
   const signMatch = url.pathname.match(/^\/api\/signatures\/([^/]+)\/sign$/);
   if (signMatch && req.method === "POST") {
-    requireAnyRole(currentUser, orderEntry ? ["employee", "advisor", "manager", "technician", "inspector", "warehouse", "outsourcing"] : ["advisor", "manager"]);
+    requireAnyRole(currentUser, orderEntry ? applicationRoles : ["advisor", "manager"]);
     const order = await findWorkOrderByToken(signMatch[1]);
     if (!order) throw new HttpError(404, "签字会话不存在或已失效");
     await assertWorkOrderAccess(order.id, currentUser);
@@ -453,6 +454,6 @@ export async function handleApiRequest(req, res, url) {
 }
 
 function requireManager(user) {
-  requireAnyRole(user, ["manager"], "仅门店管理员可以配置钉钉组织映射");
+  requireAnyRole(user, ["manager"], "仅公司管理员可以配置钉钉组织映射");
 }
 import { handleAppVersion } from './appVersionRouter.mjs';

@@ -59,7 +59,7 @@ export async function myRepairCounts(actor) {
   };
 }
 export async function technicianSummaries(actor,query={}) {
-  if(!hasAnyRole(actor, ['manager','advisor','inspector'])) throw new HttpError(403,'无权查看维修工负荷');
+  if(!hasAnyRole(actor, ['manager','advisor'])) throw new HttpError(403,'无权查看维修工负荷');
   const range=completionRange(query.from,query.to);
   const [tasks,people]=await Promise.all([listDispatchTasks(actor),readDispatchPeople(actor)]);
   const returns = inspectionReturnStats(await listInspectionReturns(actor.shopId, range));
@@ -92,7 +92,7 @@ export async function executeDispatchActionInTransaction(client,actor,id,raw,pen
     if(!currentActor?.active || currentActor.role!==actor.role) throw new HttpError(403,'当前员工权限已变化，请重新登录');
     if(input.action==='retry-inspection-notifications') {
       const {rows:jobs}=await client.query('select status,error from dispatch_inspection_notifications where order_id=$1 order by event_id desc limit 1',[id]);
-      if(task.inspectorId || !jobs[0]?.error || jobs[0].status==='ready') throw new HttpError(409,'当前无需重试检验员通知');
+      if(task.inspectorId || !jobs[0]?.error || jobs[0].status==='ready') throw new HttpError(409,'当前无需重试检验通知');
     }
     if(input.action==='reopen-repair'||input.action==='edit-repair-items'||input.repairItems!==undefined) task.repairCatalog=await repairCatalog(client,task);
     if(input.reworkItemIds?.length){

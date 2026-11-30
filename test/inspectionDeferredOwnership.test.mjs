@@ -6,7 +6,7 @@ process.env.DATABASE_URL ||= 'postgres://unused:unused@127.0.0.1:1/unused';
 const {processInspectionDeferred}=await import('../server/services/inspectionDeferredService.mjs');
 const {validateDeferredNotification}=await import('../server/repositories/inspectionDeferredRepository.mjs');
 const {processNotification}=await import('../server/workers/dispatchNotifications.mjs');
-const original={id:'original',name:'原检验员',role:'inspector',active:true,shopId:'s'};
+const original={id:'original',name:'原检验员',role:'advisor',active:true,shopId:'s'};
 const other={...original,id:'other',name:'其他检验员'};
 const manager={...other,id:'manager',role:'manager'};
 const tech={...original,id:'tech',name:'维修工',role:'technician'};
@@ -54,7 +54,7 @@ test('reminder queues exactly one task link recipient and leaves task and owners
  const recent=fixture({item:result.items[0]});await assert.rejects(()=>recent.run(manager,'remind-inspector'),e=>e.status===409&&e.message.includes('刚刚'));
 });
 test('reminders reject closed items, missing owners, disabled owners and unauthorized senders',async()=>{
- for(const options of [{item:{...entry(),inspectionState:'completed'}},{item:{...entry(),history:[]}},{owner:{...original,active:false}},{owner:{...original,role:'advisor'}},{owner:{...original,shopId:'other'}}]) {
+ for(const options of [{item:{...entry(),inspectionState:'completed'}},{item:{...entry(),history:[]}},{owner:{...original,active:false}},{owner:{...original,role:'frontdesk'}},{owner:{...original,shopId:'other'}}]) {
   const f=fixture(options);await assert.rejects(()=>f.run(other,'remind-inspector'),e=>e.status===409);assert.equal(f.notifications.length,0);
  }
  const f=fixture();await assert.rejects(()=>f.run(tech,'remind-inspector'),e=>e.status===403);

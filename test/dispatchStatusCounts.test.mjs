@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {countDispatchTaskStatuses,filterDispatchTasks} from '../server/domain/dispatchTaskFilters.mjs';
-const actor={id:'inspector',active:true,role:'inspector'};
+const actor={id:'inspector',active:true,role:'advisor'};
 const task=(orderId,stage,extra={})=>({orderId,dispatchNo:orderId,plate:'鲁B12345',stage,orderStatus:'维修中',technicianIds:['tech'],items:[{id:1,responsibleId:'tech',status:stage==='待检验'?'待检验':'维修中'}],...extra});
 const tasks=[
  task('inspection','待检验',{urgent:true}),

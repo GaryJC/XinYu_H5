@@ -14,7 +14,7 @@ test('inspection deferred lifecycle persists atomically, dispatches directly and
   pool=(await import('../server/database/pool.mjs')).pool;
   pool.on('connect',client=>connectionsClosed.push(new Promise(resolve=>client.once('end',resolve))));
   for(const file of (await fs.readdir('supabase/migrations')).filter(f=>f.endsWith('.sql')&&f!=='202608070005_remove_obsolete_runfeng_sync_role.sql').sort())await pool.query(await fs.readFile(`supabase/migrations/${file}`,'utf8'));
-  const tech={id:'deferred-t',name:'维修工',role:'technician',shopId:'shop-hq',active:true},inspector={...tech,id:'deferred-i',name:'检验员',role:'inspector'},manager={...tech,id:'deferred-m',role:'manager'},warehouse={...tech,id:'deferred-w',role:'warehouse'};
+  const tech={id:'deferred-t',name:'维修工',role:'technician',shopId:'shop-hq',active:true},inspector={...tech,id:'deferred-i',name:'检验员',role:'advisor'},manager={...tech,id:'deferred-m',role:'manager'},warehouse={...tech,id:'deferred-w',role:'warehouse'};
   for(const p of [tech,inspector,manager,warehouse])await pool.query('insert into users(id,name,role,shop_id,active) values($1,$2,$3,$4,true)',[p.id,p.name,p.role,p.shopId]);
   await pool.query("update users set legacy_employee_code='001',legacy_employee_name=name,legacy_employee_department='test',legacy_employee_bound_at=now() where id=$1",[tech.id]);
   const {saveDispatchTask,getDispatchTask}=await import('../server/repositories/dispatchRepository.mjs');
@@ -103,7 +103,7 @@ test('inspection deferred lifecycle persists atomically, dispatches directly and
   task=await getDispatchTask(pool,third,manager);assert.equal(task.stage,'维修完成');assert.equal(task.inspectionDeferredCount,0);
   assert.equal(await validateDeferredNotification(externalNotice[0],inspector,pool),false);
 
-  const dual={...inspector,id:'deferred-dual',name:'兼任检验维修',roles:['inspector','technician']};
+  const dual={...inspector,id:'deferred-dual',name:'兼任检验维修',roles:['advisor','technician']};
   const peer={...tech,id:'deferred-peer',name:'维修乙'};
   for(const p of [dual,peer])await pool.query("insert into users(id,name,role,roles,shop_id,active,legacy_employee_code,legacy_employee_name,legacy_employee_department,legacy_employee_bound_at) values($1,$2,$3,$4,'shop-hq',true,$5,$6,'test',now())",[p.id,p.name,p.role,p.roles||[p.role],p===dual?'D02':'D03',p.name]);
   const {readPersonalWorkbench}=await import('../server/repositories/personalWorkbenchRepository.mjs');

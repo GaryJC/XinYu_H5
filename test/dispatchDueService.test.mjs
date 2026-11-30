@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 process.env.DATABASE_URL ||= 'postgresql://test:test@127.0.0.1:5432/test';
 const {executeDispatchActionInTransaction} = await import('../server/services/dispatchService.mjs');
-const inspector={id:'inspector',name:'检验员',role:'inspector',shopId:'shop',active:true};
+const inspector={id:'inspector',name:'检验员',role:'advisor',shopId:'shop',active:true};
 const task={orderId:'order',shopId:'shop',stage:'待开工',version:2,dueAt:'2026-10-22T08:00:00Z',technicianId:'worker',technicianIds:['worker'],items:[{id:1,name:'保养',status:'待开工',responsibleId:'worker'}]};
 const body={action:'update-due',expectedVersion:2,requestId:'due-time-request',dueAt:'2026-10-23T10:00:00+08:00'};
 function database(previous,overrides={}) {

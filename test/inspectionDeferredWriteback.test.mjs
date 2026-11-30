@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 process.env.DATABASE_URL ||= 'postgres://unused:unused@127.0.0.1:1/unused';
 const {processInspectionDeferred}=await import('../server/services/inspectionDeferredService.mjs');
-const inspector={id:'i',name:'检验员',role:'inspector',active:true,shopId:'s'};
+const inspector={id:'i',name:'检验员',role:'advisor',active:true,shopId:'s'};
 const technician={id:'t',name:'维修工',role:'technician',active:true,shopId:'s'};
 function fixture({remainingStatus='已完工',bound=true,stage='维修中'}={}) {
  const task={orderId:'o',plate:'沪ATEST',shopId:'s',stage,version:1,technicianId:'t',technicianIds:['t'],items:[{id:1,name:'本轮通过项目',status:remainingStatus,responsibleId:'t'},{id:2,name:'取消项目',status:'维修中',responsibleId:'t'}]};

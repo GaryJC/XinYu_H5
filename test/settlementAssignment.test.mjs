@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {applyDispatchAction} from '../server/domain/dispatchPolicy.mjs';
-const a={id:'a',name:'甲',role:'technician',shopId:'s',active:true},b={...a,id:'b'},c={...a,id:'c'},advisor={...a,id:'s',role:'advisor'},inspector={...a,id:'i',role:'inspector'};
+const a={id:'a',name:'甲',role:'technician',shopId:'s',active:true},b={...a,id:'b'},c={...a,id:'c'},advisor={...a,id:'s',role:'advisor'},inspector={...a,id:'i',role:'advisor'};
 const people=[a,b,c,advisor,inspector];
 const task=()=>({orderId:'o',shopId:'s',stage:'维修完成',orderStatus:'待结算',version:1,technicianIds:['a','b'],technicianId:'a',completedAt:'old',inspectorId:'i',workHours:3,workerSubmissions:{a:{at:'old'},b:{at:'old'}},items:[a,b].map((p,index)=>({id:index+1,name:`项目${index+1}`,responsibleId:p.id,responsibleName:p.name,status:'已完工',startAt:'old',startedBy:p.id,finishAt:'old',finishedBy:p.id,inspectedAt:'old',inspectedBy:'i',inspectorName:'检验员'}))});
 const act=(t,actor,action,extra={},roster=people)=>applyDispatchAction(t,{action,expectedVersion:t.version,requestId:'settlement-test',...extra},actor,roster);

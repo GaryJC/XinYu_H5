@@ -17,7 +17,7 @@ export async function processInspectionNotifications({database=pool,runTransacti
     const snapshot=await inspectionNotificationSnapshot(database,job);
     const shopId=snapshot?.task.shopId;if(!shopId) throw new Error('维修任务不存在');
     const mode=notificationConfiguration(env);
-    const loadIds=async()=>{const result=await sync(shopId);if(!Array.isArray(result))throw new Error('检验员名单响应无效');return result;};
+    const loadIds=async()=>{const result=await sync(shopId);if(!Array.isArray(result))throw new Error('检验人名单响应无效');return result;};
     let ids=mode==='dingtalk'&&snapshot.leaseId===lease&&needsAudience(snapshot.task,snapshot.latestEventId,job.event_id)?await loadIds():undefined;
     const resolve=()=>runTransaction(async client=>{
       // Lock the parent in the same order as every task mutation.
@@ -33,13 +33,13 @@ export async function processInspectionNotifications({database=pool,runTransacti
       if(!needsAudience(task,events[0]?.id,job.event_id)) {
         await client.query("update dispatch_inspection_notifications set status='obsolete',locked_until=null,lease_id=null where event_id=$1",[job.event_id]);return;
       }
-      if(task.shopId!==shopId)throw new Error('任务门店已变化，请重新同步检验员');
+      if(task.shopId!==shopId)throw new Error('任务门店已变化，请重新同步检验人');
       // A previously obsolete-looking task may become actionable before the
       // lock. Release the transaction and discover its live audience first.
       if(mode==='dingtalk'&&ids===undefined)return true;
       const people=await localDispatchPeople({shopId},client);
       const recipients=people.filter(p=>canReceiveInspectionNotification(task,p) && (!ids || ids.includes(p.id)));
-      if(!recipients.length) throw new Error('暂无本店可用的检验员，请检查钉钉检验员角色及员工状态后重试');
+      if(!recipients.length) throw new Error('暂无本店可用的检验人，请检查钉钉服务顾问角色及员工状态后重试');
       for(const p of recipients) {
        if(await hasSubmissionNotification(client,job.order_id,job.event_id,p.id))continue;
        await client.query(`insert into dispatch_notifications(id,order_id,event_id,recipient_id,kind,payload) values($1,$2,$3,$4,'待检验',$5) on conflict(event_id,recipient_id,kind) do nothing`,[randomUUID(),job.order_id,job.event_id,p.id,JSON.stringify({orderId:job.order_id,plate:task.plate,dispatchNo:task.dispatchNo,summary:task.items.map(i=>i.name).join('、').slice(0,200),dueAt:task.dueAt})]);
@@ -48,7 +48,7 @@ export async function processInspectionNotifications({database=pool,runTransacti
     });
     if(await resolve()){ids=await loadIds();await resolve();}
   } catch(error) {
-    await database.query(`update dispatch_inspection_notifications set status=case when attempts<5 then 'pending' else 'failed' end,error=$3,next_attempt_at=now()+interval '1 minute',locked_until=null,lease_id=null where event_id=$1 and lease_id=$2`,[job.event_id,lease,error.message||'检验员同步失败']);
+    await database.query(`update dispatch_inspection_notifications set status=case when attempts<5 then 'pending' else 'failed' end,error=$3,next_attempt_at=now()+interval '1 minute',locked_until=null,lease_id=null where event_id=$1 and lease_id=$2`,[job.event_id,lease,error.message||'检验人同步失败']);
   }
   return true;
 }

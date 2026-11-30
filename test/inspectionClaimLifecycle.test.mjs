@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {applyDispatchAction} from '../server/domain/dispatchPolicy.mjs';
 const tech={id:'t',name:'技师',role:'technician',shopId:'s',active:true};
-const inspector={...tech,id:'i',name:'检验员',role:'inspector'},other={...inspector,id:'j'};
+const inspector={...tech,id:'i',name:'检验员',role:'advisor'},other={...inspector,id:'j'};
 const people=[tech,inspector,other];
 const task=()=>({orderId:'o',shopId:'s',orderStatus:'维修中',stage:'维修中',version:1,technicianIds:['t'],technicianId:'t',items:[1,2].map(id=>({id,name:`项目${id}`,status:'维修中',responsibleId:'t',startedBy:'t',startAt:'started'}))});
 const act=(t,actor,action,extra={})=>applyDispatchAction(t,{action,expectedVersion:t.version,requestId:'claim-lifecycle',...extra},actor,people,'2026-10-26T08:00:00Z');

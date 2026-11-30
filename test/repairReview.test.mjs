@@ -4,7 +4,7 @@ import {randomUUID} from 'node:crypto';
 import {applyDispatchAction} from '../server/domain/dispatchPolicy.mjs';
 const tech={id:'t',name:'技师',role:'technician',shopId:'s',active:true};
 const tech2={...tech,id:'t2',name:'技师二'};
-const inspector={...tech,id:'i',name:'检验员',role:'inspector'};
+const inspector={...tech,id:'i',name:'检验员',role:'advisor'};
 const people=[tech,tech2,inspector];
 const task=(stage='待检验')=>({orderId:'o',shopId:'s',orderStatus:stage==='维修完成'?'待结算':'维修中',stage,version:1,technicianIds:['t'],technicianId:'t',participantIds:['t'],inspectorId:'i',completedAt:'old',items:[{id:1,name:'原项目',status:stage==='维修完成'?'已完工':'待检验',responsibleId:'t',startAt:'old',finishAt:'old',inspectedBy:'i',inspectedAt:'old'}]});
 const act=(t,action,actor=tech,extra={})=>applyDispatchAction(t,{action,expectedVersion:t.version,requestId:randomUUID(),...extra},actor,people,'2026-10-22T08:00:00Z');
@@ -115,7 +115,7 @@ test('schedulers add assigned review projects without changing existing work or 
 });
 
 test('adding the current inspector as a review worker preserves their inspection claim',()=>{
- const advisor={...tech,id:'advisor',role:'advisor'},dual={...tech2,roles:['technician','inspector']};
+ const advisor={...tech,id:'advisor',role:'advisor'},dual={...tech2,roles:['technician','advisor']};
  const original={...act(task('维修完成'),'send-review',inspector),inspectorId:dual.id,inspectorName:dual.name,inspectionClaimedAt:'old'};
  original.items[0].status='待检验';
  const next=applyDispatchAction(original,{action:'edit-repair-items',expectedVersion:original.version,requestId:randomUUID(),repairItems:[{id:1,name:original.items[0].name,responsibleId:tech.id},{name:'追加检查',responsibleId:dual.id}]},advisor,[...people.filter(p=>p.id!==dual.id),dual,advisor]);

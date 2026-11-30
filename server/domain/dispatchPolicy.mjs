@@ -7,7 +7,7 @@ import {prepareSettlementAssignment} from './settlementAssignment.mjs';
 import {hasPendingInspection,allWorkersHaveItems,canStartRepairWithParts,declinedWorkOffers} from '../../shared/repairProgress.mjs';
 import {canEditDispatchTechnicians,requiredDispatchTechnicians} from '../../shared/dispatchTechniciansPolicy.mjs';
 import { canEditDispatchDue } from '../../shared/dispatchDuePolicy.mjs';
-import { hasRole, hasAnyRole } from "../../shared/roles.mjs";
+import { hasInspectionRole, hasRole, hasAnyRole } from "../../shared/roles.mjs";
 import {validatePartsIssue,issueParts,prepareParts} from './partsIssue.mjs';
 import {applyIndividualAction} from './individualRepair.mjs';
 import {resolveRepairResponsibilities,transferUnfinishedResponsibilities} from './repairResponsibilities.mjs';
@@ -17,9 +17,9 @@ import { validatePartsRequirement,preserveHandledParts,beginPendingItems,assertP
 import { reopenRepairTask,validateReopenItems } from './repairRounds.mjs';
 import { sendReview } from './repairReview.mjs';
 import { HttpError } from '../http/HttpError.mjs';
-export const DISPATCH_ROLES = ['manager','advisor','technician','inspector','warehouse','outsourcing'];
+export const DISPATCH_ROLES = ['manager','advisor','technician','warehouse','outsourcing'];
 export const technicianIds = task => task.technicianIds ?? (task.technicianId ? [task.technicianId] : []);
-export const canInspect = (task, actor) => actor?.active && (hasRole(actor, 'manager')||actor.inspectorRoleMember!==false) && hasAnyRole(actor, ['inspector','manager']) && actor.shopId===task.shopId && allowsInspectionParticipation(task,actor);
+export const canInspect = (task, actor) => actor?.active && hasInspectionRole(actor) && actor.shopId===task.shopId && allowsInspectionParticipation(task,actor);
 function reconcileInspectionClaim(task, action, people) {
   if(['reassign','edit-repair-items','finish','submit-order'].includes(action)&&task.inspectorId&&hasPendingInspection(task)
     &&!canInspect(task,people.find(person=>person.id===task.inspectorId))) {
@@ -31,7 +31,7 @@ const scheduling = ['manager','advisor'];
 const fail = (message, status = 409) => { throw new HttpError(status, message); };
 export function assertDispatchAccess(task, actor) {
   if (!actor?.active || !hasAnyRole(actor, DISPATCH_ROLES) || task.shopId !== actor.shopId) fail('无权访问该门店任务',403);
-  if (hasAnyRole(actor, [...scheduling, 'inspector'])) return;
+  if (hasAnyRole(actor, scheduling)) return;
   if (['草稿','待客户签字','待处理纸质委托书'].includes(task.orderStatus)) fail('客户尚未签字，无权访问该维修任务',403);
   if (hasRole(actor, 'warehouse') && (task.partsRequirement || task.partsRequests?.length || task.hasPartsHistory)) return;
   if (task.executionMode!=='outsourced' && hasRole(actor, 'technician') && technicianIds(task).includes(actor.id)) return;
@@ -80,7 +80,7 @@ export function applyDispatchAction(task, input, actor, people, now = new Date()
   if(task.needsReview&&!['reconcile','remind','retry-notification','retry-scheduler-notifications'].includes(input.action))fail('历史任务需要管理员先核对归属和进度');
   if(photoWaiverActions.includes(input.action))return applyPhotoWaiver(task,input,actor,people,now);
   if(input.action==='update-technicians') {
-    if(!canEditDispatchTechnicians(task,actor)) fail('仅本店服务顾问、管理员或检验员可修改待结算工单的维修员工',403);
+    if(!canEditDispatchTechnicians(task,actor)) fail('仅本店服务顾问或管理员可修改待结算工单的维修员工',403);
     const required=requiredDispatchTechnicians(task);
     const missing=required.filter(id=>!input.technicianIds.includes(id));
     if(missing.length) fail('不能移除已分配维修项目或已有完工提检记录的员工');
@@ -117,7 +117,7 @@ export function applyDispatchAction(task, input, actor, people, now = new Date()
   let next = structuredClone(task);
   if(input.action==='reopen-repair') next=reopenRepairTask(task,input,actor,now);
   const action = input.action;
-  if(hasRole(actor, 'warehouse') && !hasAnyRole(actor, ['manager','advisor','technician','inspector']) && !(task.executionMode==='outsourced'&&actor.outsourcingRoleMember&&technicianIds(task).includes(actor.id)) && !['edit-parts','confirm-parts','issue-parts'].includes(action)) fail('仓管仅可整理需求、备料或确认出库',403);
+  if(hasRole(actor, 'warehouse') && !hasAnyRole(actor, ['manager','advisor','technician']) && !(task.executionMode==='outsourced'&&actor.outsourcingRoleMember&&technicianIds(task).includes(actor.id)) && !['edit-parts','confirm-parts','issue-parts'].includes(action)) fail('仓管仅可整理需求、备料或确认出库',403);
   if((task.repairRound||action==='reopen-repair') && input.agreedFee!=null) fail('返工仅处理维修，不新增约定费用',400);
   const requireSchedule = () => { if(!hasAnyRole(actor, scheduling)) fail('仅服务顾问或管理员可调度任务',403); };
   const requireOwner = () => { if(!(task.executionMode==='outsourced' ? hasAnyRole(actor, scheduling) : technicianIds(task).includes(actor.id) && hasRole(actor,'technician'))) fail('仅当前维修工或外包内部经办人可执行此操作',403); };
@@ -134,7 +134,7 @@ export function applyDispatchAction(task, input, actor, people, now = new Date()
     // An accepted team task keeps its progress; new members join that repair team.
     if(input.note!==undefined)next.note=input.note;
   } else if (['assign','reassign','reconcile','reopen-repair'].includes(action)) {
-    if(action==='reopen-repair') {if(!hasAnyRole(actor, [...scheduling,'inspector'])) fail('仅检验员、服务顾问或管理员可发起返工',403);}
+    if(action==='reopen-repair') {if(!hasAnyRole(actor, scheduling)) fail('仅服务顾问或管理员可发起返工',403);}
     else requireSchedule();
     if(action==='reconcile') { if(!hasRole(actor, 'manager') || !task.needsReview) fail('仅管理员可核对历史任务',403); reason(); }
     else if(action==='assign') stage('待派工'); else if(action==='reopen-repair') stage('维修完成'); else { stage('待接单','待开工','维修中','暂停'); reason(); }
@@ -326,14 +326,14 @@ export function applyDispatchAction(task, input, actor, people, now = new Date()
   } else if(action==='claim-inspection' || action==='reassign-inspection') {
     if(!hasPendingInspection(task))fail('当前没有待检验项目');
     let inspector=actor;
-    if(action==='reassign-inspection') {if(!hasAnyRole(actor, ['manager','inspector'])) fail('仅检验员或管理员可重新分配检验',403);reason();inspector=person(input.inspectorId,['inspector','manager']);}
+    if(action==='reassign-inspection') {if(!hasInspectionRole(actor)) fail('仅服务顾问或管理员可重新分配检验',403);reason();inspector=person(input.inspectorId,['advisor','manager']);}
     else if(task.inspectorId) fail('任务已被领取，请刷新');
     if(!canInspect(task,inspector)) fail('不能自检，或没有当前任务检验权限',403);
     Object.assign(next,{inspectorId:inspector.id,inspectorName:inspector.name,inspectionClaimedAt:now});
   } else if(action==='retry-scheduler-notifications') {
     requireSchedule();
   } else if(action==='retry-inspection-notifications') {
-    if(!hasAnyRole(actor, [...scheduling,'inspector'])) fail('仅检验员、服务顾问或管理员可重试检验通知',403);
+    if(!hasAnyRole(actor, scheduling)) fail('仅服务顾问或管理员可重试检验通知',403);
     if(!hasPendingInspection(task))fail('当前没有待检验项目');
   } else if(['start','finish','pick'].includes(action)) {
     requireOwner(); stage('待开工','维修中');
@@ -352,8 +352,8 @@ export function applyDispatchAction(task, input, actor, people, now = new Date()
   } else if(action==='submit') {
     requireOwner(); if((task.technicianIds||[]).length>1)fail('请分别提交本人项目完工'); stage('维修中');assertPartsIssued(task);resolveRepairResponsibilities(next,people,{required:true});
     if(!next.items.length || next.items.some(i=>!['待检验','已完工'].includes(i.status))) fail('全部维修项目完成后才能提报');
-    if(hasPendingInspection(task)&&task.inspectorId&&input.inspectorId!==task.inspectorId) fail('检验任务已被领取，请由检验员交接后再提交');
-    const inspector=person(input.inspectorId,['inspector','manager']);
+    if(hasPendingInspection(task)&&task.inspectorId&&input.inspectorId!==task.inspectorId) fail('检验任务已被领取，请由检验人交接后再提交');
+    const inspector=person(input.inspectorId,['advisor','manager']);
     if(!canInspect(next,inspector)) fail('不能选择维修工本人检验',403);
     next.inspectorId=inspector.id; next.inspectorName=inspector.name; next.stage='待检验'; next.submittedAt=now; next.submissionNote=input.note || '';
   } else if(action==='inspect') {
@@ -404,7 +404,7 @@ export function applyDispatchAction(task, input, actor, people, now = new Date()
     if(task.workHours!==undefined) reason();
     Object.assign(next,{workHours:input.workHours,workHoursRecordedBy:actor.id,workHoursRecordedName:actor.name,workHoursRecordedAt:now});
   } else if(action==='update-due') {
-    if (!hasAnyRole(actor, ['manager','advisor','inspector'])) fail('仅服务顾问、管理员或检验员可修改预计完工时间',403);
+    if (!hasAnyRole(actor, ['manager','advisor'])) fail('仅服务顾问或管理员可修改预计完工时间',403);
     if (!canEditDispatchDue(task,actor)) fail('当前任务不能修改预计完工时间');
     next.dueAt=new Date(input.dueAt).toISOString();
   } else if(action==='update') {

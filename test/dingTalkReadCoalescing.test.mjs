@@ -11,7 +11,7 @@ test('concurrent notification roles share catalog pages and common memberships; 
  const counts={catalog:0,members:0};
  const fetcher=async(url,input)=>{
   await flush();const {role_id,offset}=JSON.parse(input.body);
-  if(url.pathname.endsWith('/list')){counts.catalog++;return response(offset===0?{list:[{roles:[{id:1,name:'门店管理员'}]}],hasMore:true}:{list:[{roles:[{id:2,name:'服务顾问'},{id:1,name:'门店管理员'}]}]});}
+  if(url.pathname.endsWith('/list')){counts.catalog++;return response(offset===0?{list:[{roles:[{id:1,name:'公司管理员'}]}],hasMore:true}:{list:[{roles:[{id:2,name:'服务顾问'},{id:1,name:'公司管理员'}]}]});}
   counts.members++;return response({list:[{userid:`ding-${role_id}`}]});
  };
  const options={fetcher,token:async()=> 'token',coalesce:true};
@@ -38,7 +38,7 @@ test('fresh command membership lookup cannot join an older notification read',as
 
 test('profile coalescing isolates credentials, transports and employees; login bypasses it',async()=>{
  const pending=[];let calls=0;
- const fetcher=async(url,input)=>{calls++;return new Promise(resolve=>pending.push(()=>resolve(response({userid:JSON.parse(input.body).userid,name:'员工',role_list:[{id:1,name:'门店管理员'}]}))));};
+ const fetcher=async(url,input)=>{calls++;return new Promise(resolve=>pending.push(()=>resolve(response({userid:JSON.parse(input.body).userid,name:'员工',role_list:[{id:1,name:'公司管理员'}]}))));};
  const read=(overrides={})=>getDingTalkUserProfile({userId:'a',accessToken:'one',fetcher,coalesce:true,...overrides});
  const a=read(),b=read(),token=read({accessToken:'two'}),user=read({userId:'b'}),transport=read({fetcher:(...args)=>fetcher(...args)}),login=getDingTalkUserProfile({userId:'a',accessToken:'one',fetcher});
  await flush();assert.equal(calls,5,'only a and b may share');for(const release of pending.splice(0))release();
@@ -75,8 +75,8 @@ test('malformed or mismatched employee profiles reject every waiter and never be
 
 test('concurrent manager notification discovery still validates local role, shop and active state separately',async()=>{
  let calls=0;const profiles=[];
- const options={token:async()=> 'token',fetcher:async url=>{calls++;await flush();return response(url.pathname.endsWith('/list')?{list:[{roles:[{id:1,name:'门店管理员'}]}]}:{list:['yes','disabled','other','revoked'].map(userid=>({userid}))});},
-  profile:async input=>{profiles.push(input);return {userId:input.userId,active:true,roles:[{name:input.userId==='revoked'?'服务顾问':'门店管理员'}]};},find:async()=>undefined,snapshot:async()=>{},
+ const options={token:async()=> 'token',fetcher:async url=>{calls++;await flush();return response(url.pathname.endsWith('/list')?{list:[{roles:[{id:1,name:'公司管理员'}]}]}:{list:['yes','disabled','other','revoked'].map(userid=>({userid}))});},
+  profile:async input=>{profiles.push(input);return {userId:input.userId,active:true,roles:[{name:input.userId==='revoked'?'服务顾问':'公司管理员'}]};},find:async()=>undefined,snapshot:async()=>{},
   upsert:async({profile,mapping})=>({id:profile.userId,active:profile.userId!=='disabled',shopId:profile.userId==='other'?'elsewhere':mapping.shopId,roles:['manager']})};
  const result=await Promise.all([syncManagerRoster('s',options),syncManagerRoster('s',options)]);
  assert.deepEqual(result,[['yes'],['yes']]);assert.equal(calls,2);assert.ok(profiles.every(p=>p.coalesce===true));

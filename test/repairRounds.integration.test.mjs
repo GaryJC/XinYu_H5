@@ -13,7 +13,7 @@ test('repair rounds persist independently, serialize concurrent reopen and prese
   pool=(await import('../server/database/pool.mjs')).pool;
   pool.on('connect',client=>connectionsClosed.push(new Promise(resolve=>client.once('end',resolve))));
   for(const file of (await fs.readdir('supabase/migrations')).filter(f=>f.endsWith('.sql')&&f!=='202608070005_remove_obsolete_runfeng_sync_role.sql').sort())await pool.query(await fs.readFile(`supabase/migrations/${file}`,'utf8'));
-  const manager={id:'m',name:'管理员',role:'manager',shopId:'shop-hq',active:true},advisor={...manager,id:'a',name:'顾问',role:'advisor'},tech={...manager,id:'t',name:'原技师',role:'technician'},newTech={...tech,id:'t2',name:'新技师'},inspector={...manager,id:'i',name:'检验员',role:'inspector'},outside={...manager,id:'o',shopId:'other'};
+  const manager={id:'m',name:'管理员',role:'manager',shopId:'shop-hq',active:true},advisor={...manager,id:'a',name:'顾问',role:'advisor'},tech={...manager,id:'t',name:'原技师',role:'technician'},newTech={...tech,id:'t2',name:'新技师'},inspector={...manager,id:'i',name:'检验员',role:'advisor'},outside={...manager,id:'o',shopId:'other'};
   for(const p of [manager,advisor,tech,newTech,inspector,outside])await pool.query('insert into users(id,name,role,shop_id,active,dingtalk_user_id) values($1,$2,$3,$4,true,$1)',[p.id,p.name,p.role,p.shopId]);
   await pool.query("update users set legacy_employee_code=case when id='t' then '027' else '028' end,legacy_employee_name=name,legacy_employee_department='test',legacy_employee_bound_at=now() where role='technician'");
   const svc=await import('../server/services/dispatchService.mjs'),repo=await import('../server/repositories/dispatchRepository.mjs'),db=await import('../server/db.mjs');

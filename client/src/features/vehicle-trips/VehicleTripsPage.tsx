@@ -134,7 +134,7 @@ export function VehicleTripsPage({ user, initialScope = "all", reportMonth, onTr
             <Button danger disabled={state.busy} onClick={() => { rejectForm.resetFields(); setRejectOpen(true); }}>驳回申请</Button>
           </div>
         </section>}
-        {mine && manager && detail.status === '待审批' && <Alert type="info" title="请等待另一名门店管理员审批出车" />}
+        {mine && manager && detail.status === '待审批' && <Alert type="info" title="请等待另一名公司管理员审批出车" />}
         {manager && !mine && detail.status === '用车中' && <section className="trip-section">
           <Button type="primary" disabled={state.busy} onClick={() => setProxyOpen(true)}>代登记还车</Button>
         </section>}

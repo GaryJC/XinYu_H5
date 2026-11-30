@@ -27,14 +27,19 @@ test('review regressions: employee opening, scoped capabilities and immutable si
     });
     ({ pool } = await import('../server/database/pool.mjs'));
     for (const file of (await fs.readdir('supabase/migrations')).filter(f => f.endsWith('.sql') && f !== '202608070005_remove_obsolete_runfeng_sync_role.sql').sort()) {
+      if (file === '202611300001_organization_roles.sql') {
+        await pool.query("insert into users(id,name,role,roles) values ('old-inspector','旧岗位','inspector',array['inspector']),('old-dual','旧兼岗','inspector',array['inspector','warehouse'])");
+      }
       await pool.query(await fs.readFile(`supabase/migrations/${file}`, 'utf8'));
     }
+    const migrated = await pool.query("select role,roles from users where id in ('old-dual','old-inspector') order by id");
+    assert.deepEqual(migrated.rows, [{role:'warehouse',roles:['warehouse']},{role:'employee',roles:['employee']}]);
     const db = await import('../server/db.mjs');
     const { handleApiRequest } = await import('../server/routes/apiRouter.mjs');
     const { createTokenForUser } = await import('../server/auth.mjs');
     const { createAuthSession } = await import('../server/repositories/userRepository.mjs');
     const { saveUploadedFile } = await import('../server/storage.mjs');
-    const users = ['employee', 'technician', 'inspector', 'warehouse', 'outsourcing', 'advisor', 'manager'].map(role => ({
+    const users = ['employee', 'technician', 'frontdesk', 'warehouse', 'outsourcing', 'advisor', 'manager'].map(role => ({
       id: `review-${role}`, name: `review ${role}`, role, roles: [role], active: true, shopId: 'review-shop'
     }));
     const orders = new Map();
@@ -49,18 +54,18 @@ test('review regressions: employee opening, scoped capabilities and immutable si
 
     await t.test('every employee can reload their own draft while assignment and shop restrictions hold', async () => {
       for (const user of users.slice(0, 5)) {
-        const expected = [orders.get(user.role).id, ...(['technician', 'inspector'].includes(user.role) ? [taskOrder.id] : [])].sort();
+        const expected = [orders.get(user.role).id, ...(user.role === 'technician' ? [taskOrder.id] : [])].sort();
         assert.deepEqual((await db.listWorkOrders(user.role, user)).map(o => o.id).sort(), expected);
         assert.deepEqual((await db.listWorkOrders(user.role, user, { page: '1', pageSize: '50' })).items.map(o => o.id).sort(), expected);
       }
-      const dual = { ...users[1], roles: ['technician', 'inspector'] };
+      const dual = { ...users[1], roles: ['technician', 'advisor'] };
       assert.ok((await db.listWorkOrders(dual.role, dual)).some(o => o.id === orders.get('technician').id));
       assert.ok(!(await db.listWorkOrders(dual.role, dual)).some(o => o.id === foreign.id));
     });
 
     await t.test('assigned technicians and inspectors can open the same details as their archive without edit rights', async () => {
       const { assertWorkOrderAccess } = await import('../server/repositories/accessRepository.mjs');
-      for (const user of [users[1], users[2]]) {
+      for (const user of [users[1], users[5]]) {
         assert.equal((await db.getWorkOrderDetail(taskOrder.id, user)).id, taskOrder.id);
         await assert.rejects(() => assertWorkOrderAccess(taskOrder.id, user), e => e.status === 403);
         await assert.rejects(() => db.getWorkOrderDetail(foreign.id, user), e => e.status === 403);

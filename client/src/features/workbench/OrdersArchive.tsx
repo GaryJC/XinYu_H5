@@ -1,3 +1,4 @@
+import { canCreateOrder } from "../work-orders/domain/permissions";
 import {RefreshButton} from '../../shared/ui/RefreshButton';
 import { isOrderAdvisor } from "../../../../shared/orderOwnership.mjs";
 const ArchiveOrderTable=lazy(()=>import("./ArchiveOrderTable").then(m=>({default:m.ArchiveOrderTable})));
@@ -109,9 +110,9 @@ export function OrdersArchive({ controller, overview = false }: { controller: Wo
     && (role === "manager" || isOrderAdvisor(detailOrder.advisorUserId, detailOrder.advisor, currentUser))
   );
 
-  const canEditUnsigned = Boolean(detailOrder && isUnsignedOrderEditable(detailOrder)
+  const canEditUnsigned = Boolean(canCreateOrder(currentUser) && detailOrder && isUnsignedOrderEditable(detailOrder)
     && detailOrder.shop.id === currentUser?.shopId
-    && (role === "manager" || (role === "advisor" && isOrderAdvisor(detailOrder.advisorUserId, detailOrder.advisor, currentUser))));
+    && (role === "manager" || isOrderAdvisor(detailOrder.advisorUserId, detailOrder.advisor, currentUser)));
 
   async function handleDeleteDraft(order: WorkOrder) {
     setDeleteError("");

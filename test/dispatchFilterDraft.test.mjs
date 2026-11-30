@@ -19,7 +19,7 @@ test('date range accepts open bounds without injecting month defaults and reject
 
 test('new search clears old filters, includes completed tasks and supports subsequent narrowing',async()=>{
  const {filterDispatchTasks,countDispatchTaskStatuses}=await import('../server/domain/dispatchTaskFilters.mjs');
- const actor={id:'a',role:'inspector',shopId:'s'};
+ const actor={id:'a',role:'advisor',shopId:'s'};
  const tasks=[
   {orderId:'o1',plate:'鲁B12345',dispatchNo:'A1',stage:'维修中',orderStatus:'维修中',items:[],urgent:true},
   {orderId:'o2',plate:'鲁B12345',dispatchNo:'A2',stage:'维修完成',orderStatus:'完成',items:[],completedAt:'2025-01-01T00:00:00Z'},

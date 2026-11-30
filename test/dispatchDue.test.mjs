@@ -10,7 +10,7 @@ const input=(extra={})=>({action:'update-due',expectedVersion:task.version,reque
 const apply=(user,patch={},body=input())=>applyDispatchAction({...structuredClone(task),...patch},body,user,[],now);
 
 test('advisors, managers and inspectors can change only the due date',()=>{
-  for(const role of ['advisor','manager','inspector']) {
+  for(const role of ['advisor','manager','advisor']) {
     const result=apply(actor(role));
     assert.equal(canEditDispatchDue(task,actor(role)),true);
     assert.deepEqual(result,{...task,dueAt:'2026-10-23T10:00:00.000Z',version:8});
@@ -24,22 +24,22 @@ test('worker, warehouse and outsourcing roles cannot change the due date',()=>{
   }
 });
 test('cross-shop and inactive users are rejected; secondary inspector roles work',()=>{
-  for(const user of [{...actor('inspector'),active:false},{...actor('manager'),shopId:'elsewhere'}]) {
+  for(const user of [{...actor('advisor'),active:false},{...actor('manager'),shopId:'elsewhere'}]) {
     assert.equal(canEditDispatchDue(task,user),false);
     assert.throws(()=>apply(user),error=>error.status===403);
   }
-  const user={...actor('technician'),roles:['technician','inspector']};
+  const user={...actor('technician'),roles:['technician','advisor']};
   assert.equal(canEditDispatchDue(task,user),true);
   assert.equal(apply(user).version,8);
 });
 test('unsigned and unreconciled tasks cannot be edited',()=>{
   for(const patch of [{orderStatus:'草稿'},{orderStatus:'待客户签字'},{orderStatus:'待处理纸质委托书'},{needsReview:true}]) {
-    assert.equal(canEditDispatchDue({...task,...patch},actor('inspector')),false);
-    assert.throws(()=>apply(actor('inspector'),patch),error=>error.status===409);
+    assert.equal(canEditDispatchDue({...task,...patch},actor('advisor')),false);
+    assert.throws(()=>apply(actor('advisor'),patch),error=>error.status===409);
   }
   for(const stage of ['待派工','待接单','待开工','维修中','暂停','待检验','回审']) {
     const items=stage==='待检验'?task.items.map(item=>({...item,status:'待检验'})):task.items;
-    assert.equal(apply(actor('inspector'),{stage,items}).stage,stage);
+    assert.equal(apply(actor('advisor'),{stage,items}).stage,stage);
   }
 });
 test('missing, invalid and timezone-free dates or unrelated changes are rejected',()=>{
@@ -47,11 +47,11 @@ test('missing, invalid and timezone-free dates or unrelated changes are rejected
     assert.throws(()=>validateDispatchRequest(input({dueAt})),error=>error.status===400);
   }
   for(const extra of [{urgent:false},{note:'篡改备注'},{technicianId:'other'},{repairItems:[]}]) {
-    assert.throws(()=>apply(actor('inspector'),{},input(extra)),error=>error.status===400);
+    assert.throws(()=>apply(actor('advisor'),{},input(extra)),error=>error.status===400);
   }
 });
 test('inspectors do not gain general dispatch update privileges and stale versions fail',()=>{
-  assert.throws(()=>apply(actor('inspector'),{},input({action:'update',urgent:false})),error=>error.status===403);
+  assert.throws(()=>apply(actor('frontdesk'),{},input({action:'update',urgent:false})),error=>error.status===403);
   assert.throws(()=>apply(actor('manager'),{},input({expectedVersion:6})),error=>error.status===409);
 });
 test('new due time is used by overdue metrics, including Beijing day boundaries',()=>{
@@ -62,7 +62,7 @@ test('new due time is used by overdue metrics, including Beijing day boundaries'
 });
 
 test('completed and settled repairs allow due-date edits without changing completion history',()=>{
- for(const role of ['advisor','manager','inspector'])for(const orderStatus of ['待结算','完成']){
+ for(const role of ['advisor','manager','advisor'])for(const orderStatus of ['待结算','完成']){
   const original={...structuredClone(task),orderStatus,stage:'维修完成',completedAt:'2026-10-21T08:00:00Z',completedBy:'inspector',workHours:3,items:[{...task.items[0],status:'已完工',finishAt:'2026-10-21T07:00:00Z',inspectedBy:'inspector'}]};
   const next=applyDispatchAction(original,input(),actor(role),[],now);
   assert.equal(canEditDispatchDue(original,actor(role)),true);

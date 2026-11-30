@@ -4,7 +4,7 @@ import {applyDispatchAction,validateDispatchRequest} from '../server/domain/disp
 import {reconcileInspectionDeferred,cancelInspectionDeferred} from '../server/domain/inspectionDeferred.mjs';
 import {mergePendingWriteback} from '../server/domain/pendingRepairs.mjs';
 import {validateWritebackSnapshot} from '../server/domain/repairWriteback.mjs';
-const tech={id:'t',name:'甲',shopId:'s',role:'technician',active:true},other={...tech,id:'u',name:'乙'},inspector={...tech,id:'i',name:'检验员',role:'inspector'};
+const tech={id:'t',name:'甲',shopId:'s',role:'technician',active:true},other={...tech,id:'u',name:'乙'},inspector={...tech,id:'i',name:'检验员',role:'advisor'};
 const people=[tech,other,inspector];
 const task=()=>({orderId:'o',shopId:'s',stage:'待检验',version:1,technicianIds:['t','u'],technicianId:'t',inspectorId:'i',items:[{id:1,name:'项目一',status:'待检验',responsibleId:'t',startAt:'start',finishAt:'finish'},{id:2,name:'项目二',status:'待检验',responsibleId:'u'}]});
 const input=(patch={})=>({action:'inspect',expectedVersion:1,requestId:'inspection-deferred-test',deferredItemIds:[1],deferredReason:'暂缓处理',...patch});
@@ -26,7 +26,7 @@ test('deferred and returned projects remain separate and deferred workers do not
 });
 test('inspection validates disjoint results, submitted IDs, reason and independent inspector',()=>{
  for(const patch of [{deferredReason:''},{deferredItemIds:[1,1]},{deferredItemIds:[99]},{rejectedItemIds:[1]}])assert.throws(()=>applyDispatchAction(task(),input(patch),inspector,people));
- assert.throws(()=>applyDispatchAction(task(),input(),{...tech,role:'inspector'},people),e=>e.status===403);
+ assert.throws(()=>applyDispatchAction(task(),input(),{...tech,role:'advisor'},people),e=>e.status===403);
  assert.throws(()=>validateDispatchRequest(input({action:'accept'})),e=>e.status===400);
  assert.throws(()=>validateDispatchRequest(null),e=>e.status===400);
 });

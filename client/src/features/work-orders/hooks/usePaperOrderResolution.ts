@@ -1,5 +1,5 @@
 import { useActionFeedback } from "../../../shared/ui/useActionFeedback";
-import { hasRole, hasAnyRole } from "../../../../../shared/roles.mjs";
+import { hasRole, hasAnyRole, orderCreatorRoles } from "../../../../../shared/roles.mjs";
 import { isOrderAdvisor } from "../../../../../shared/orderOwnership.mjs";
 import { useEffect, useRef, useState } from "react";
 import type { WorkOrder, UserProfile } from "../../../../../shared/types";
@@ -21,7 +21,7 @@ export function usePaperOrderResolution(order: WorkOrder, user: UserProfile | un
   }, [order.id, order.paperOrder?.mode, user?.id]);
   const isDingTalkDraft = order.status === "草稿" && order.paperOrder?.mode === "dingtalk";
   const canChoose = order.status === "待处理纸质委托书" && order.paperOrder?.mode === "pending" || isDingTalkDraft;
-  const canProcess = Boolean(user?.active && (hasAnyRole(user, ["advisor", "manager"]) || isOrderAdvisor(order.advisorUserId, order.advisor, user)) && user.shopId === order.shop.id
+  const canProcess = Boolean(user?.active && hasAnyRole(user, orderCreatorRoles) && (hasAnyRole(user, ["advisor", "manager"]) || isOrderAdvisor(order.advisorUserId, order.advisor, user)) && user.shopId === order.shop.id
     && (!isDingTalkDraft || hasRole(user, 'manager') || isOrderAdvisor(order.advisorUserId, order.advisor, user)));
   async function resolve() {
     if (running.current || !canProcess || !canChoose) return;

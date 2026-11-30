@@ -1,10 +1,13 @@
-import { RoleKey, WorkOrder } from "../../../../../shared/types";
+import { RoleKey, UserProfile, WorkOrder } from "../../../../../shared/types";
 
-export function canCreateOrder(role: RoleKey) {
-  return ["employee", "advisor", "manager", "technician", "inspector", "warehouse", "outsourcing"].includes(role);
+import { hasAnyRole, orderCreatorRoles } from "../../../../../shared/roles.mjs";
+type OrderActor = Pick<UserProfile, 'role' | 'roles'> | RoleKey | undefined;
+
+export function canCreateOrder(actor: OrderActor) {
+  return hasAnyRole(typeof actor === 'string' ? {role:actor} : actor, orderCreatorRoles);
 }
 
-export function canSendSignature(role: RoleKey, order?: WorkOrder) {
+export function canSendSignature(role: OrderActor, order?: WorkOrder) {
   return Boolean(order && canCreateOrder(role) && order.status === "草稿");
 }
 

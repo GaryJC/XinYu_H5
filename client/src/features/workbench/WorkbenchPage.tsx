@@ -4,7 +4,7 @@ import { lazy } from "../../shared/ui/recoverableLazy";
 import { TodoOverview } from "./TodoOverview";
 import { LoadingState } from "../../shared/ui/LoadingState";
 import { userRoles } from "../../../../shared/roles.mjs";
-import { hasRole, hasAnyRole } from "../../../../shared/roles.mjs";
+import { hasRole, hasAnyRole, orderCreatorRoles } from "../../../../shared/roles.mjs";
 import { EmployeeBindingGate } from "../employee-binding/EmployeeBindingGate";
 import { Suspense, useEffect, useState } from "react";
 import { ArrowLeft, ArrowUp, ClipboardCheck, Menu, ChevronRight, RefreshCcw, UserRound } from "lucide-react";
@@ -114,12 +114,12 @@ export function WorkbenchPage() {
                 }}
                 options={[
                   { value: "advisor", label: "张三｜服务顾问" },
-                  { value: "manager", label: "Gary｜门店管理员" },
+                  { value: "manager", label: "Gary｜公司管理员" },
+                  { value: "frontdesk", label: "前台业务员｜测试" },
                   ...(dispatchEnabled ? [
                     { value: "warehouse", label: "仓管｜测试" },
                     { value: "technician", label: "李富强｜维修工（测试）" },
                     { value: "technician-peer", label: "维修工乙｜多人测试" },
-                    { value: "inspector", label: "检验员｜测试" }
                   ] : []),
                   { value: "employee", label: "普通员工｜出车申请" },
                   { value: "unassigned", label: "未分配岗位员工｜出车申请" },
@@ -144,7 +144,7 @@ export function WorkbenchPage() {
 
         {apiError ? <Alert className="error-box" type="warning" showIcon title="无法完成登录或加载数据" description={apiError} /> : null}
 
-        {!dispatchEnabled && ["technician", "inspector", "warehouse"].includes(role) ? <Alert type="info" showIcon title="维修与检验功能暂未开放" /> : null}
+        {!dispatchEnabled && ["technician", "advisor", "warehouse"].includes(role) ? <Alert type="info" showIcon title="维修与检验功能暂未开放" /> : null}
 
         {controller.todoEntry?.nav===activeNav?<Button icon={<ArrowLeft size={16} aria-hidden="true" />} onClick={controller.returnFromTodo}>返回工作台</Button>:null}
         {!bindingRequired && currentUser && activeNav === "工作台" && hasAnyRole(currentUser,["manager","advisor"]) ? (
@@ -164,7 +164,7 @@ export function WorkbenchPage() {
 
         {!bindingRequired && activeNav === "工单全览" && currentUser && hasAnyRole(currentUser, ["advisor", "manager"]) ? <Suspense fallback={<LoadingState label="正在加载工单…" />}><OrdersArchive key={currentUser.id} controller={controller} overview/></Suspense> : null}
 
-        {!bindingRequired && currentUser && activeNav === "委托开单" ? (
+        {!bindingRequired && currentUser && hasAnyRole(currentUser, orderCreatorRoles) && activeNav === "委托开单" ? (
           <Suspense fallback={<LoadingState label="正在加载委托开单…" />}>
             <WorkOrderEditor controller={controller} />
           </Suspense>

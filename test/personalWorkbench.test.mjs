@@ -11,10 +11,10 @@ test('personal todos isolate handler, shop, inactive and deduplicate multi-role 
 });
 test('inspection membership and current claim determine personal todo eligibility',()=>{
  const t={...task,stage:'待检验',technicianIds:['worker'],participantIds:['previous'],items:[{id:1,status:'待检验',responsibleId:'worker'}]};
- assert.equal(personalOrderTodos(t,person('worker',['technician','inspector'])).length,1);
- assert.equal(personalOrderTodos(t,person('previous',['inspector'])).length,1);
- assert.equal(personalOrderTodos(t,person('inspect',['inspector']))[0].category,'待检验');
- assert.equal(personalOrderTodos({...t,inspectorId:'another'},person('inspect',['inspector'])).length,0);
+ assert.equal(personalOrderTodos(t,person('worker',['technician','advisor'])).length,1);
+ assert.equal(personalOrderTodos(t,person('previous',['advisor'])).length,1);
+ assert.equal(personalOrderTodos(t,person('inspect',['advisor']))[0].category,'待检验');
+ assert.equal(personalOrderTodos({...t,inspectorId:'another'},person('inspect',['advisor'])).length,0);
  assert.equal(personalOrderTodos(t,person('admin',['manager'])).length,0);
 });
 test('own completed projects disappear even when teammates are still repairing',()=>{

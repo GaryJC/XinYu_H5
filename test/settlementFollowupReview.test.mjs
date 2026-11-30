@@ -8,7 +8,7 @@ import {cancelInspectionDeferred,reconcileInspectionDeferred} from '../server/do
 import {allWorkersHaveItems} from '../shared/repairProgress.mjs';
 
 const a={id:'a',name:'甲',role:'technician',shopId:'shop-hq',active:true};
-const b={...a,id:'b',name:'乙'},inspector={...a,id:'i',name:'检验员',role:'inspector'};
+const b={...a,id:'b',name:'乙'},inspector={...a,id:'i',name:'检验员',role:'advisor'};
 const people=[a,b,inspector];
 const base=()=>({orderId:'o',shopId:'shop-hq',orderStatus:'维修中',stage:'维修中',version:1,technicianIds:['a','b'],technicianId:'a',inspectorId:'i',items:[1,2].map(id=>({id,name:`甲项目${id}`,responsibleId:'a',responsibleName:'甲',status:'待检验',startedBy:'a',finishedBy:'a'}))});
 const act=(task,actor,action,extra={})=>applyDispatchAction(task,{action,expectedVersion:task.version,requestId:'settlement-followup',...extra},actor,people);

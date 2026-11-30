@@ -13,11 +13,11 @@ import {Alert,Button,Input,Select,Tag,Form,Collapse} from 'antd';
 import {FormDialog} from '../../shared/ui/BusinessForm';
 import {usePendingRepairs} from './usePendingRepairs';
 import type {PendingRepair,PendingRepairCommand,UserProfile,DispatchExecution} from '../../../../shared/types';
-import {hasAnyRole} from '../../../../shared/roles.mjs';
+import { hasInspectionRole, hasAnyRole } from '../../../../shared/roles.mjs';
 const labels={pending:'待客户确认',approved:'同意维修',declined:'本次暂不维修'};
 export function PendingRepairsPanel({orderId,user,onChanged,stage,refreshVersion,onOpenRepair}:{orderId:string;user?:UserProfile;onChanged?:()=>void;stage?:string;refreshVersion?:number;onOpenRepair?:(item:PendingRepair)=>void}) {
  const c=usePendingRepairs(orderId,onChanged,refreshVersion);
- const inspectionEditable=!!user&&hasAnyRole(user,['manager','inspector']);
+ const inspectionEditable=!!user&&hasInspectionRole(user);
  const editable=canManagePendingRepair(user);
  const canRegister=canRegisterPendingRepair(user);
  const [dialog,setDialog]=useState<{action:PendingRepairCommand['action'];item?:PendingRepair}>();

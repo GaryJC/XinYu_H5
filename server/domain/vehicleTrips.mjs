@@ -8,7 +8,7 @@ export function requireTripUser(user) {
 }
 export function requireVehicleManager(user) {
   requireTripUser(user);
-  if (!hasRole(user, 'manager')) throw new HttpError(403, '仅门店管理员可管理车辆或审批');
+  if (!hasRole(user, 'manager')) throw new HttpError(403, '仅公司管理员可管理车辆或审批');
 }
 export function tripText(value, label, max = 500, optional = false) {
   const text = typeof value === 'string' ? value.trim() : '';

@@ -283,7 +283,7 @@ export async function signWorkOrderByToken(token, signature, signatureFileId, cr
 
     const supplemental = tokenRow.purpose === "supplement";
     if (!createSignatureFile && onsiteActor && (!onsiteActor.active || onsiteActor.shopId !== order.shop.id
-      || !hasAnyRole(onsiteActor, ["employee", "advisor", "manager", "technician", "inspector", "warehouse", "outsourcing"])
+      || !hasAnyRole(onsiteActor, ["employee", "advisor", "manager", "technician", "frontdesk", "warehouse", "outsourcing"])
       || !hasRole(onsiteActor,'manager') && !isOrderAdvisor(order.advisorUserId, order.advisor, onsiteActor))) {
       throw new HttpError(403,'仅负责此单的服务顾问或本店管理员可以提交现场签字');
     }

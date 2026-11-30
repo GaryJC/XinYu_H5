@@ -22,7 +22,7 @@ export function purchaseApproval(tender,user,input,now=new Date().toISOString())
    partName:tender.data.partName,specification:tender.data.specification,quantity:tender.data.quantity,unit:tender.data.unit,
    unitPriceFen:quote.unitPriceFen,freightFen:quote.freightFen,totalFen:quote.totalFen,...(customerAmountFen===undefined?{}:{customerAmountFen})}};
  }
- if(!hasRole(user,'manager'))fail('仅门店管理员可审批',403);
+ if(!hasRole(user,'manager'))fail('仅公司管理员可审批',403);
  if(previous?.status!=='pending')fail('申请不在待审批状态');
  if(previous.submittedBy===user.id)fail('不能审批本人提报的申请',403);
  if(!['approve-purchase','reject-purchase'].includes(input.action))fail('审批操作无效',400);

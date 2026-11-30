@@ -6,7 +6,7 @@ process.env.DATABASE_URL ||= "postgresql://test:test@127.0.0.1:5432/test";
 const { assertFileAccess, assertFileReadAccess, attachFileToOrder } = await import("../server/repositories/fileRepository.mjs");
 
 test('independent inspectors can preview a pending personal batch while coworkers are still waiting',async()=>{
- const user={id:'i',role:'inspector',active:true,shopId:'s'};
+ const user={id:'i',role:'advisor',active:true,shopId:'s'};
  const file={shop_id:'s',stage:'维修中',kind:'repair_completed_photo',technician_ids:['a','b'],items:[{responsibleId:'a',status:'待检验'},{responsibleId:'b',status:'待开工'}]};
  const db=value=>({query:async()=>({rows:[value]})});
  for(const stage of ['维修中','待检验','暂停'])await assertFileReadAccess('photo',user,db({...file,stage}));

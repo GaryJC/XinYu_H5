@@ -5,7 +5,7 @@ import {personalRepairStage} from '../shared/repairProgress.mjs';
 
 const a={id:'a',name:'甲',role:'technician',shopId:'s',active:true};
 const b={...a,id:'b',name:'乙'};
-const inspector={...a,id:'i',name:'检验员',role:'inspector'};
+const inspector={...a,id:'i',name:'检验员',role:'advisor'};
 const people=[a,b,inspector];
 const base=()=>({orderId:'o',shopId:'s',orderStatus:'维修中',stage:'维修中',version:1,acceptedAt:'accepted',technicianIds:['a','b'],technicianId:'a',items:[
   {id:1,name:'甲项目',responsibleId:'a',status:'维修中',startedBy:'a',startAt:'started'},

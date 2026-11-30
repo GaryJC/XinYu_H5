@@ -16,7 +16,7 @@ export async function removeRepairPhotos(client, actor, orderId, fileIds) {
   const task = await getDispatchTask(client, orderId, actor, true);
   const { rows: users } = await client.query('select role,active,shop_id from users where id=$1', [actor.id]);
   const owner = task.executionMode==='outsourced'
-    ? hasAnyRole(actor,['manager','advisor'])||actor.id===task.assignedBy&&hasAnyRole(actor,['inspector'])
+    ? hasAnyRole(actor,['manager','advisor'])
     : hasAnyRole(actor,['technician'])&&technicianIds(task).includes(actor.id);
   if (!users[0]?.active || users[0].role !== actor.role || users[0].shop_id !== task.shopId || !owner || task.needsReview)
     throw new HttpError(403, '仅当前维修工可删除维修照片');

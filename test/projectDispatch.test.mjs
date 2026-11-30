@@ -36,7 +36,7 @@ test('scheduler inline editing preserves progress and gives new work no fabricat
 });
 
 test('inspection rejection preserves valid owners in an unchanged multi-person team',()=>{
-  const inspector={...advisor,id:'inspector',name:'检验员',role:'inspector'};
+  const inspector={...advisor,id:'inspector',name:'检验员',role:'advisor'};
   const original={...task(),stage:'待检验',inspectorId:inspector.id,items:task().items.map(item=>item.status==='已完工'?item:{...item,status:'待检验',finishAt:now,finishedBy:item.responsibleId})};
   const next=applyDispatchAction(original,{action:'inspect',expectedVersion:original.version,requestId:'reject-team-owners',rejectedItemIds:[1,2],reason:'重新检查'},inspector,[...people,inspector],now);
   assert.equal(next.stage,'维修中');

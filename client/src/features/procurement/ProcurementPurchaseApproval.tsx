@@ -19,7 +19,7 @@ export function ProcurementPurchaseApproval({tender:t,user,controller:c}:{tender
  const sheet=a?<PurchaseApprovalSheet approval={a}/>:null;
  return <Card title="购买配件审批" extra={<Tag color={a?.status==='approved'?'green':a?.status==='rejected'?'red':'orange'}>{status}</Tag>}>
   {!a||a.status==='rejected'?<>{a?.reason?<Alert type="warning" title={`驳回原因：${a.reason}`}/>:null}{warehouse?<Form form={form} layout="vertical" initialValues={{paymentMethod:s?.paymentMethod||'银行转账',recipientUnit:s?.recipientUnit,contactName:s?.contactName,phone:s?.phone,handlerPhone:s?.handlerPhone,invoice:s?.invoice,note:s?.note||'',customerAmount:s?.customerAmountFen===undefined?undefined:s.customerAmountFen/100}}
-   onFinish={values=>Modal.confirm({title:'向门店管理员提报采购审批？',content:'提报后将固定本次明细，等待管理员批准或驳回。',onOk:()=>c.action({...values,action:'submit-approval',expectedVersion:t.version,customerAmountFen:values.customerAmount==null?undefined:Math.round(values.customerAmount*100)})})}>
+   onFinish={values=>Modal.confirm({title:'向公司管理员提报采购审批？',content:'提报后将固定本次明细，等待管理员批准或驳回。',onOk:()=>c.action({...values,action:'submit-approval',expectedVersion:t.version,customerAmountFen:values.customerAmount==null?undefined:Math.round(values.customerAmount*100)})})}>
    <p>中标供应商、配件数量和采购金额由系统带入。</p>
    <Form.Item name="paymentMethod" label="付款方式" rules={[{required:true}]}><Select options={['现金','微信','银行转账'].map(value=>({value,label:value}))}/></Form.Item>
    {([['recipientUnit','接收单位'],['contactName','供货联系人'],['phone','供货联系电话'],['handlerPhone','经办人联系电话'],['invoice','发票情况']] as const).map(([name,label])=><Form.Item key={name} name={name} label={label} rules={[{required:true,whitespace:true,message:`请填写${label}`}]}><Input maxLength={500}/></Form.Item>)}
@@ -32,7 +32,7 @@ export function ProcurementPurchaseApproval({tender:t,user,controller:c}:{tender
    <Input.TextArea aria-label="采购审批意见" placeholder="审批意见（驳回必填）" maxLength={1000} value={reason} onChange={e=>setReason(e.target.value)}/>
    <Space><Button type="primary" loading={c.busy} onClick={()=>Modal.confirm({title:'批准本次采购？',content:`${s?.supplierName}，总金额 ${money(s?.totalFen)}`,onOk:()=>c.action({action:'approve-purchase',expectedVersion:t.version,reason})})}>批准采购</Button><Button danger disabled={!reason.trim()} loading={c.busy} onClick={()=>Modal.confirm({title:'驳回本次采购？',content:reason,onOk:()=>c.action({action:'reject-purchase',expectedVersion:t.version,reason})})}>驳回</Button></Space>
   </Space>:null}
-  {a?.status==='pending'&&manager&&a.submittedBy===user.id?<p>本人提报的申请须由另一位门店管理员审批。</p>:null}
+  {a?.status==='pending'&&manager&&a.submittedBy===user.id?<p>本人提报的申请须由另一位公司管理员审批。</p>:null}
   {printing?createPortal(<div className="procurement-approval-print">{sheet}</div>,document.body):null}
  </Card>;
 }

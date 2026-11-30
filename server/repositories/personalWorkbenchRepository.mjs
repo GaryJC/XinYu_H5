@@ -17,7 +17,7 @@ export async function readPersonalWorkbench(user,db=pool,{includeTodos=true}={})
   coalesce((select id from personal_inbox where recipient_id=$1 and shop_id=$2 order by id desc limit 1),0)::text as "latestId"`,[user.id,user.shopId]);
  if(!includeTodos)return {...summary,todos:[],updatedAt:new Date().toISOString()};
  const todos=[];
- if(hasAnyRole(user,['manager','advisor','technician','outsourcing','inspector','warehouse'])) {
+ if(hasAnyRole(user,['manager','advisor','technician','outsourcing','warehouse'])) {
   const {rows}=await db.query(`select w.id as order_id,w.shop_id,w.advisor,w.advisor_user_id,w.status as order_status,w.vehicle_plate,w.dispatch_no,
     w.customer_signature_review,w.pending_repairs,d.stage,d.technician_id,d.inspector_id,d.data,
     '[]'::jsonb as repair_items from work_orders w left join dispatch_tasks d on d.order_id=w.id

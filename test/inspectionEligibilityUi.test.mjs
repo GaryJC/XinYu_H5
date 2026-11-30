@@ -60,7 +60,7 @@ function setup(user,claimedBy) {
 function find(tree,predicate){if(!tree)return [];if(Array.isArray(tree))return tree.flatMap(node=>find(node,predicate));if(typeof tree!=='object')return [];return [...(predicate(tree)?[tree]:[]),...find(tree.props?.children,predicate)];}
 const buttons=tree=>find(tree,node=>node.type==='Button');
 const person=role=>({id:'operator',name:'原外包经办人',role,roles:[role],active:true,shopId:'s'});
-for(const role of ['inspector','manager'])test(`${role} with historical participation can claim and choose inspection results`,async()=>{
+for(const role of ['advisor','manager'])test(`${role} with historical participation can claim and choose inspection results`,async()=>{
   const unclaimed=setup(person(role));let tree=unclaimed.render();
   const claim=buttons(tree).find(button=>button.props.children==='开始检验');assert.ok(claim);
   assert.equal(find(tree,node=>node.type==='InspectionItems')[0].props.disabled,true);
@@ -72,13 +72,13 @@ for(const role of ['inspector','manager'])test(`${role} with historical particip
   submit.props.onClick();tree=claimed.render();
   const dialog=find(tree,node=>node.type==='DispatchActionDialog')[0];assert.equal(dialog.props.action,'inspect');assert.equal(dialog.props.inspectionReview.choices[1],'pass');
 });
-for(const role of ['advisor','technician'])test(`${role} without inspection permission has no claim or result submission`,()=>{
+for(const role of ['frontdesk','technician','inspector'])test(`${role} without inspection permission has no claim or result submission`,()=>{
   const {render}=setup(person(role));const tree=render();
   assert.ok(!buttons(tree).some(button=>button.props.children==='开始检验'||String(button.props.children).startsWith('提交检验结果')));
   assert.equal(find(tree,node=>node.type==='InspectionItems')[0].props.disabled,true);
 });
 test('ordinary inspector cannot submit another inspector claim or use revoked membership',()=>{
-  for(const [user,claim] of [[person('inspector'),'someone-else'],[{...person('inspector'),inspectorRoleMember:false},undefined]]){
+  for(const [user,claim] of [[person('advisor'),'someone-else'],[{...person('advisor'),inspectorRoleMember:false},undefined]]){
     const tree=setup(user,claim).render();assert.equal(find(tree,node=>node.type==='InspectionItems')[0].props.disabled,true);
     assert.ok(!buttons(tree).some(button=>button.props.children==='开始检验'||String(button.props.children).startsWith('提交检验结果')));
   }

@@ -4,7 +4,7 @@ import { useActionFeedback } from "../../shared/ui/useActionFeedback";
 import {useVehicleLicenseHistory} from '../vehicle-license-history/useVehicleLicenseHistory';
 import {isUnsignedOrderEditable} from '../../../../shared/workOrderEditPolicy.mjs';
 import { useArchiveFilters } from "./useArchiveFilters";
-import { hasRole, hasAnyRole } from "../../../../shared/roles.mjs";
+import { hasRole, hasAnyRole, hasInspectionRole } from "../../../../shared/roles.mjs";
 import { isOrderAdvisor } from "../../../../shared/orderOwnership.mjs";
 import { usePaperOrderPhotos } from "../work-orders/hooks/usePaperOrderPhotos";
 import {isCurrentVehicleLicenseException} from '../work-orders/domain/vehicleLicenseException';
@@ -85,12 +85,12 @@ export function useWorkbenchController() {
     useVehicleLicenseOcr({ actor, draft, setDraft, onRecognized: lookupVehicleLicense });
   const visibleNavItems = useMemo(() => {
     const user = currentUser || { role };
-    const items = navItems.filter(item => hasAnyRole(user, item.roles) && (dispatchEnabled || !isDispatchNavigation(item.label)));
+    const items = navItems.filter(item => hasAnyRole(user, item.roles) && (item.label !== "检验任务" || hasInspectionRole(user)) && (dispatchEnabled || !isDispatchNavigation(item.label)));
     const primaryIndex = items.findIndex(item => item.label === primaryNavByRole[user.role]);
     if (primaryIndex > 0) items.unshift(...items.splice(primaryIndex, 1));
     return items;
   }, [role, currentUser]);
-  const canEditForm = canCreateOrder(role) && (
+  const canEditForm = canCreateOrder(currentUser) && (
     !selectedOrder || (
       isUnsignedOrderEditable(selectedOrder) && selectedOrder.shop.id === currentUser?.shopId
       && (role === "manager" || isOrderAdvisor(selectedOrder.advisorUserId, selectedOrder.advisor, currentUser))
@@ -105,7 +105,7 @@ export function useWorkbenchController() {
     }});
   const totalLabor = useMemo(() => sumLabor(draft.repairItems), [draft.repairItems]);
   const technicianOptions = useMemo(() => users.filter((user) => user.active && hasRole(user, 'technician')).map((user) => user.name), [users]);
-  const inspectorOptions = useMemo(() => users.filter((user) => user.active && hasRole(user, 'inspector')).map((user) => user.name), [users]);
+  const inspectorOptions = useMemo(() => users.filter((user) => user.active && hasRole(user, 'advisor')).map((user) => user.name), [users]);
 
   const searchTerm = archive.filters.search;
   const setSearchTerm = (search: string) => archive.setFilters({ ...defaultArchiveFilters(), sort:archive.filters.sort, search:search.trim() });
@@ -127,7 +127,7 @@ export function useWorkbenchController() {
   const counters=['待客户签字','待派工','维修中','待检验'].map(label=>({label,value:label==='待客户签字'?dashboard?.statusCounts['待客户签字'] ?? 0:dispatchEnabled?todoCounts[label]:orders.filter(item=>workOrderDisplayStatus(item)===label).length}));
   function openTodo(stage:string) {
     homeScroll.current=window.scrollY;
-    const nav=stage==='待客户签字'||!dispatchEnabled?'工单全览':stage==='待检验'&&hasAnyRole(currentUser,['manager','inspector'])?'检验任务':'派工台';
+    const nav=stage==='待客户签字'||!dispatchEnabled?'工单全览':stage==='待检验'&&hasAnyRole(currentUser,['manager','advisor'])?'检验任务':'派工台';
     const url=new URL(location.href);for(const key of ['dispatchOrder','dispatchSection','partsOwnerId','workOrder','paperOrder'])url.searchParams.delete(key);history.replaceState(null,'',url);
     setLinkedOrderDetail(undefined);
     if(nav==='工单全览')archive.setFilters({...defaultArchiveFilters(),statuses:[stage]});
@@ -303,7 +303,7 @@ export function useWorkbenchController() {
     const paperLink=params.has('paperOrder'),orderLink=params.has('workOrder'),dispatchLink=params.has('dispatchOrder');
     const procurementLink=params.has('procurementTender')||params.has('procurementReport');
     const partsLink=dispatchLink&&params.has('partsOwnerId')&&hasRole(user,'warehouse');
-    const landing=params.has('vehicleTrip')?'出车申请':partsLink?'配件申请':nextRole==='employee'||(hasRole(user,'technician')&&!user.legacyEmployeeCode)?'出车申请':procurementLink&&hasAnyRole(user,['manager','warehouse'])?'配件竞价':(paperLink||orderLink)&&['advisor','manager'].includes(nextRole)?'工作台':nextRole==='warehouse'?'配件申请':nextRole==='technician'?'我的维修':nextRole==='inspector'?'检验任务':dispatchLink&&['advisor','manager'].includes(nextRole)?'派工台':user.homeRoute==='order-create'?'委托开单':'工作台';
+    const landing=params.has('vehicleTrip')?'出车申请':partsLink?'配件申请':nextRole==='employee'||(hasRole(user,'technician')&&!user.legacyEmployeeCode)?'出车申请':procurementLink&&hasAnyRole(user,['manager','warehouse'])?'配件竞价':(paperLink||orderLink)&&['advisor','manager'].includes(nextRole)?'工作台':nextRole==='warehouse'?'配件申请':nextRole==='technician'?'我的维修':nextRole==='frontdesk'?'委托开单':dispatchLink&&['advisor','manager'].includes(nextRole)?'派工台':(user.homeRoute==='order-create'||nextRole==='advisor')&&canCreateOrder(user)?'委托开单':'工作台';
     if (!preserveEditor) setActiveNav(!dispatchEnabled && isDispatchNavigation(landing) ? "工作台" : landing);
     setDraft((current) => ({ ...current, advisor: user.name }));
     return true;
@@ -364,7 +364,7 @@ export function useWorkbenchController() {
     paperPhotos.reset();
     resetOcr(order.ocrRecords.filter(record => !order.inspection.replacedPhotoIds?.includes(record.fileId)), order.inspection.vehicleLicenseFileId || order.files?.find(file => file.kind === "vehicle_license" && !order.inspection.replacedPhotoIds?.includes(file.id))?.id);
     resetVehicleIdentityRecognition();
-    if (isUnsignedOrderEditable(order) && canCreateOrder(role) && order.shop.id === currentUser?.shopId
+    if (isUnsignedOrderEditable(order) && canCreateOrder(currentUser) && order.shop.id === currentUser?.shopId
       && (role === "manager" || isOrderAdvisor(order.advisorUserId, order.advisor, currentUser)) && order.paperOrder?.mode !== "pending") {
       void lookupDraftVehicle(order.vehicle, order.customer.legacyCode, order.vehicle.modelLegacyCode);
     }
@@ -392,7 +392,7 @@ export function useWorkbenchController() {
   async function saveDraft() {
     if (vehicleLookupIssue) { showFormErrors([vehicleLookupIssue]); return; }
     if (licenseHistory.busy || preRepairPhotos.isUploading() || paperPhotos.isUploading() || isVehicleLicenseUploading()) { showFormErrors(["照片正在上传，请等待上传完成"]); return; }
-    if (!canCreateOrder(role)) {
+    if (!canCreateOrder(currentUser)) {
       showFormErrors(["当前角色不能创建或编辑委托单"]);
       return;
     }

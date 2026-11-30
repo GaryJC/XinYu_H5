@@ -58,7 +58,7 @@ export function ActionPanel({
           {[
             ["提交派工池", canSubmitDispatch(role, order)],
             ["指派维修技师", canDispatch(role, order)],
-            [role === "inspector" ? "检验通过" : "维修完成提报", canCompleteRepair(role, order) || (role === "inspector" && order.status === "维修中")],
+            [role === "advisor" ? "检验通过" : "维修完成提报", canCompleteRepair(role, order) || (role === "advisor" && order.status === "维修中")],
             ["确认结算归档", canSettle(role, order)]
           ]
             .filter(([label, allowed]) => !allowed && (dispatchEnabled || label === "确认结算归档"))

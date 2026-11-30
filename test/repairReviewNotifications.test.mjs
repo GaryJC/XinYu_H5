@@ -8,7 +8,7 @@ const {processNotification}=await import('../server/workers/dispatchNotification
 const {applyDispatchAction}=await import('../server/domain/dispatchPolicy.mjs');
 const tech={id:'t',name:'技师',role:'technician',shopId:'s',active:true};
 const tech2={...tech,id:'t2',name:'技师二'};
-const inspector={...tech,id:'i',name:'检验员',role:'inspector'};
+const inspector={...tech,id:'i',name:'检验员',role:'advisor'};
 const people=[tech,tech2,inspector];
 function database(task,{photo=true,members=people}={}) {
  const calls=[];
@@ -52,21 +52,21 @@ test('each personal review submission queues only inspector notifications',async
  assert.equal(queued(missingPhoto,'dispatch_inspection_notifications').length,0);
 });
 for(const action of ['submit','reassign-inspection'])test(`${action}: only assigned inspectors are notified without changing manager inspection permissions`,async()=>{
- for(const roles of [['manager'],['manager','inspector']]) {
-  const target={...inspector,id:'manager',role:'manager',roles,inspectorRoleMember:roles.includes('inspector')};
+ for(const roles of [['manager'],['manager','advisor']]) {
+  const target={...inspector,id:'manager',role:'manager',roles,inspectorRoleMember:roles.includes('advisor')};
   const task={...initial(),stage:action==='submit'?'维修中':'待检验',technicianIds:['t'],items:[{id:1,name:'项目',responsibleId:'t',status:'待检验'}]};
   const db=database(task,{members:[...people,target]});
   await executeDispatchActionInTransaction(db,action==='submit'?tech:target,'o',{...input(task,action),inspectorId:target.id,reason:'检验交接'});
   assert.equal(queued(db,'dispatch_scheduler_notifications').length,0);
   const notices=queued(db,'dispatch_notifications').filter(n=>n.params[4]==='待检验');
-  assert.deepEqual(notices.map(n=>n.params[3]),roles.includes('inspector')?[target.id]:[]);
+  assert.deepEqual(notices.map(n=>n.params[3]),roles.includes('advisor')?[target.id]:[]);
  }
 });
 for(const action of ['submit-order','submit-review'])for(const multi of [false,true])test(`${action}: ${multi?'multiple':'single'} worker submission retains only eligible claims and notifications`,async()=>{
  for(const [target,retained,notified] of [
   [{...inspector},true,true],
   [{...inspector,role:'manager',roles:['manager'],inspectorRoleMember:false},true,false],
-  [{...inspector,role:'manager',roles:['manager','inspector'],inspectorRoleMember:true},true,true],
+  [{...inspector,role:'manager',roles:['manager','advisor'],inspectorRoleMember:true},true,true],
   [{...inspector,inspectorRoleMember:false},false,false],
   [{...inspector,roles:['technician']},false,false],
   [{...inspector,active:false},false,false],
@@ -97,7 +97,7 @@ for(const action of ['submit-order','submit-review'])for(const multi of [false,t
 for(const mode of ['mock','dingtalk']) test(`inspection worker requires an active same-shop inspector role in ${mode} mode`,async()=>{
  const task=initial();const calls=[];
  const manager={...inspector,id:'manager',role:'manager',inspectorRoleMember:false};
- const dual={...manager,id:'dual',roles:['manager','inspector'],inspectorRoleMember:true};
+ const dual={...manager,id:'dual',roles:['manager','advisor'],inspectorRoleMember:true};
  const audience=[...people,manager,dual,{...dual,id:'disabled',active:false},{...dual,id:'other',shopId:'other'},
   {...dual,id:'participant'},{...dual,id:'responsible'},{...dual,id:'revoked',inspectorRoleMember:false}];
  task.participantIds=['participant'];task.items.push({id:3,status:'待检验',responsibleId:'responsible'});

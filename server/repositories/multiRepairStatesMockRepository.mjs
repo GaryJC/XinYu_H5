@@ -6,7 +6,7 @@ import {partsStatus} from '../../shared/warehouseRequests.mjs';
 export async function seedMultiRepairStates(client,photos) {
   await client.query("select pg_advisory_xact_lock(hashtext('multi-repair-states-20261104'))");
   const ids=['u_dev_advisor','u_dev_technician','u_demo_parts_technician_b','u_dev_warehouse','u_dev_inspector','u_dev_manager'];
-  const roles=['advisor','technician','technician','warehouse','inspector','manager'];
+  const roles=['advisor','technician','technician','warehouse','advisor','manager'];
   const {rows}=await client.query('select id,name,role,active,shop_id as "shopId" from users where id=any($1)',[ids]);
   const people=ids.map((id,index)=>{
     const person=rows.find(row=>row.id===id);

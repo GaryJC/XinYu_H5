@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {randomUUID} from 'node:crypto';
 import {applyDispatchAction} from '../server/domain/dispatchPolicy.mjs';
 const a={id:'a',name:'甲',role:'technician',shopId:'s',active:true};
-const b={...a,id:'b',name:'乙'},inspector={...a,id:'i',role:'inspector'},advisor={...a,id:'d',role:'advisor'},manager={...a,id:'m',role:'manager'};
+const b={...a,id:'b',name:'乙'},inspector={...a,id:'i',role:'advisor'},advisor={...a,id:'d',role:'advisor'},manager={...a,id:'m',role:'manager'};
 const people=[a,b,inspector,advisor,manager];
 const run=(task,actor,action,extra={})=>applyDispatchAction(task,{action,expectedVersion:task.version,requestId:randomUUID(),...extra},actor,people);
 const base=status=>({orderId:'matrix',shopId:'s',orderStatus:'维修中',stage:'回审',version:4,technicianId:a.id,technicianIds:[a.id],acceptedAt:'old',partsRequirement:{mode:'none'},items:[{id:1,name:'原项目',responsibleId:a.id,responsibleName:a.name,status,startAt:'old',...(status==='已完工'?{inspectedBy:inspector.id,inspectedAt:'old'}:{})}]});

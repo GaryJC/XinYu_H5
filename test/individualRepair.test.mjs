@@ -120,7 +120,7 @@ test('unassigned worker can accept first, request parts and add personal project
  assert.ok(edited.items.some(i=>i.responsibleId==='b'));
 });
 test('inspection passes only submitted projects while coworker continues, then finishes the full team',()=>{
- const inspector={...a,id:'i',role:'inspector',name:'检验员'};
+ const inspector={...a,id:'i',role:'advisor',name:'检验员'};
  const inspectAct=(task,action,extra={})=>applyDispatchAction(task,{action,expectedVersion:task.version,requestId:'independent-inspection',...extra},inspector,[...people,inspector]);
  let task=act(base(),a,'submit-order');task=inspectAct(task,'claim-inspection');
  assert.throws(()=>inspectAct(task,'inspect',{workHours:2}),/全部项目检验通过/);
@@ -174,7 +174,7 @@ test('pending legacy parts block work but do not block personal pause, resume or
  assert.throws(()=>act(task,a,'submit-order'),/历史共同配件/);
 });
 test('last worker submission preserves an active inspection claim',()=>{
- const inspector={...a,id:'i',role:'inspector',name:'检验员'};
+ const inspector={...a,id:'i',role:'advisor',name:'检验员'};
  const roster=[...people,inspector];
  let task=act(base(),a,'submit-order');
  task=applyDispatchAction(task,{action:'claim-inspection',expectedVersion:task.version,requestId:'claim-team-test'},inspector,roster,'claimed');
@@ -212,7 +212,7 @@ test('a legacy team-wide pause can be resumed without clearing individual pauses
 
 for(const order of [[0,1,2],[0,2,1],[1,0,2],[1,2,0],[2,0,1],[2,1,0]]) {
  test(`three workers submit and inspect in order ${order.join('-')} without overwriting peers`,()=>{
-  const c={...a,id:'c',name:'维修丙'},inspector={...a,id:'i',role:'inspector'},roster=[a,b,c,inspector];
+  const c={...a,id:'c',name:'维修丙'},inspector={...a,id:'i',role:'advisor'},roster=[a,b,c,inspector];
   let task={...base(),technicianIds:['a','b','c'],items:[...base().items,{id:3,name:'喷漆',responsibleId:'c',status:'维修中'}]};
   const run=(actor,action)=>applyDispatchAction(task,{action,expectedVersion:task.version,requestId:'three-worker-matrix'},actor,roster);
   for(const [index,workerIndex] of order.entries()) {

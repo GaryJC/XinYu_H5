@@ -11,7 +11,7 @@ test('personal inbox commits independently, deduplicates and isolates read state
   for(const file of (await readdir('supabase/migrations')).filter(f=>f.endsWith('.sql')&&f!=='202608070005_remove_obsolete_runfeng_sync_role.sql').sort())await db.query(await readFile(`supabase/migrations/${file}`,'utf8'));
   ({pool}=await import('../server/database/pool.mjs'));
   const {readInbox,markInboxRead,readPersonalWorkbench}=await import('../server/repositories/personalWorkbenchRepository.mjs');
-  for(const [id,role] of [['a','advisor'],['b','manager'],['i','inspector'],['w','inspector'],['warehouse','warehouse']])await db.query('insert into users(id,name,role,roles,shop_id) values($1,$1,$2,array[$2],\'shop-hq\')',[id,role]);
+  for(const [id,role] of [['a','advisor'],['b','manager'],['i','advisor'],['w','advisor'],['warehouse','warehouse']])await db.query('insert into users(id,name,role,roles,shop_id) values($1,$1,$2,array[$2],\'shop-hq\')',[id,role]);
   await db.query("insert into work_orders(id,status,advisor,technician,inspector,shop_id,old_parts_handling,vehicle_plate) values('o','维修中','a','w','i','shop-hq','客户带走','鲁B测试')");
   await db.query(`insert into dispatch_tasks(order_id,shop_id,stage,technician_id,data) values('o','shop-hq','待检验','w',$1)`,[JSON.stringify({technicianIds:['w'],items:[{id:1,name:'维修项目',responsibleId:'w',status:'待检验'}]})]);
   const event=async action=>(await db.query("insert into dispatch_events(order_id,actor_id,actor_name,request_id,request_body,action,detail) values('o','a','a',$1,'{}',$2,'{}') returning id",[randomUUID(),action])).rows[0].id;
@@ -35,17 +35,17 @@ test('personal inbox commits independently, deduplicates and isolates read state
 
 
   // Previous outsourced progress operators remain eligible after an internal round.
-  await db.query("insert into users(id,name,role,roles,shop_id) values('former-operator','former-operator','manager',array['manager','inspector'],'shop-hq')");
+  await db.query("insert into users(id,name,role,roles,shop_id) values('former-operator','former-operator','manager',array['manager','advisor'],'shop-hq')");
   await db.query("update dispatch_tasks set data=data||$1::jsonb where order_id='o'",[JSON.stringify({repairRound:1,executionMode:'internal',participantIds:['former-operator','w'],items:[{id:1,name:'追加维修',status:'待检验',responsibleId:'w',startedBy:'w',finishedBy:'w'}]})]);
-  for(const [id,patch] of [['disabled',{active:false}],['revoked',{inspector_role_member:false}],['other-shop',{shop_id:'else'}],['stale-primary',{roles:['advisor']}]]) {
-   await db.query("insert into users(id,name,role,roles,shop_id,active,inspector_role_member) values($1,$1,'inspector',$2,$3,$4,$5)",[id,patch.roles||['inspector'],patch.shop_id||'shop-hq',patch.active!==false,patch.inspector_role_member!==false]);
+  for(const [id,patch] of [['disabled',{active:false}],['revoked',{inspector_role_member:false}],['other-shop',{shop_id:'else'}],['stale-primary',{roles:['frontdesk']}]]) {
+   await db.query("insert into users(id,name,role,roles,shop_id,active,inspector_role_member) values($1,$1,'advisor',$2,$3,$4,$5)",[id,patch.roles||['advisor'],patch.shop_id||'shop-hq',patch.active!==false,patch.inspector_role_member!==false]);
   }
   const enqueueInspection=async()=>{const id=await event('retry-inspection-notifications');await db.query("insert into dispatch_inspection_notifications(event_id,order_id) values($1,'o')",[id]);return id;};
   const recipients=async id=>(await db.query("select recipient_id from personal_inbox where event_key=$1 order by recipient_id",[`dispatch:${id}:待检验`])).rows.map(r=>r.recipient_id);
   const roundEvent=await enqueueInspection();
-  assert.deepEqual(await recipients(roundEvent),['former-operator','i','w'],'transactional inbox includes previous operators and current repair owners with inspector membership, but excludes invalid users');
+  assert.deepEqual(await recipients(roundEvent),['a','former-operator','i','w'],'transactional inbox includes previous operators and current repair owners with inspector membership, but excludes invalid users');
   await db.query("insert into dispatch_notifications(id,order_id,event_id,recipient_id,kind,payload) values($1,'o',$2,'former-operator','待检验','{}')",[randomUUID(),roundEvent]);
-  assert.deepEqual(await recipients(roundEvent),['former-operator','i','w'],'later delivery fanout does not duplicate the inbox event');
+  assert.deepEqual(await recipients(roundEvent),['a','former-operator','i','w'],'later delivery fanout does not duplicate the inbox event');
   await db.query("update dispatch_tasks set inspector_id='former-operator' where order_id='o'");
   assert.deepEqual(await recipients(await enqueueInspection()),['former-operator'],'current claim still restricts notification audience');
   await db.query("update dispatch_tasks set inspector_id=null where order_id='o'");
@@ -63,7 +63,7 @@ test('personal inbox commits independently, deduplicates and isolates read state
   await db.query('begin');await db.query("insert into dispatch_notifications(id,order_id,recipient_id,kind,payload) values($1,'o','a','人工催办','{}')",[randomUUID()]);await db.query('rollback');assert.equal((await readInbox(user('a'),{},db)).items.length,count);
   for(const kind of ['即将到期','检验项目待定','纸质委托书已创建','维修暂停'])await db.query("insert into dispatch_notifications(id,order_id,recipient_id,kind,payload) values($1,'o','a',$2,'{}')",[randomUUID(),kind]);
   assert.equal((await readInbox(user('a'),{},db)).items.length,count);
-  const inspectUser={...user('i'),role:'inspector',roles:['inspector']};
+  const inspectUser={...user('i'),role:'advisor',roles:['advisor']};
   const before=await readPersonalWorkbench(inspectUser,db);assert.equal(before.todos.length,1);
   await markInboxRead(inspectUser,{through:'999999'},db);assert.equal((await readPersonalWorkbench(inspectUser,db)).todos.length,1);
   for(const status of ['待结算','完成']){

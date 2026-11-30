@@ -81,7 +81,7 @@ export async function upsertUserFromDingTalk({ profile, mapping, existingUser })
       shopId,
       profile.phone || existingUser?.phone || null,
       mapping.roles || [role],
-      (mapping.roles || [role]).includes("inspector")
+      (mapping.roles || [role]).includes("advisor")
     ]
   );
   return {...rowToUser(rows[0]),outsourcingRoleMember:profile.roles.some(role=>role.name.trim()==='外包')};

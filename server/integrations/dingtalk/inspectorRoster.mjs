@@ -38,11 +38,11 @@ export async function listDingTalkRoleMembers(roleKeys,{fetcher=fetch,token=getD
   }
   return {ids:[...ids],accessToken};
 }
-export const listInspectorRoleMembers=options=>listDingTalkRoleMembers(['inspector'],options);
+export const listInspectorRoleMembers=options=>listDingTalkRoleMembers(['advisor'],options);
 export async function syncInspectorRoster(shopId,{list=()=>listInspectorRoleMembers({coalesce:true}),profile=getDingTalkUserProfile,find=findUserByDingTalkUserId,upsert=upsertUserFromDingTalk,snapshot=saveDingTalkUserSnapshot,database=pool}={}) {
   const {ids,accessToken}=await list();
   const eligible=[];
-  const inspectorNames=definitions.find(d=>d.role==='inspector').names;
+  const inspectorNames=definitions.find(d=>d.role==='advisor').names;
   // Never use a partially fetched roster as the notification audience.
   const profiles=[];
   for(const userId of ids) profiles.push(await profile({userId,accessToken,coalesce:true}));
@@ -51,7 +51,7 @@ export async function syncInspectorRoster(shopId,{list=()=>listInspectorRoleMemb
     const mapping=resolveDingTalkOrganizationMapping(p,{shopId:existing?.shopId||shopId});
     await snapshot(p);
     const user=await upsert({profile:p,mapping,existingUser:existing});
-    if(user?.active && user.shopId===shopId && hasRole(user, 'inspector') && p.roles.some(r=>inspectorNames.includes(r.name))) {
+    if(user?.active && user.shopId===shopId && hasRole(user, 'advisor') && p.roles.some(r=>inspectorNames.includes(r.name))) {
       eligible.push(user.id);
     }
   }

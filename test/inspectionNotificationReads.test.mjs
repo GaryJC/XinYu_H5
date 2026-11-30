@@ -15,7 +15,7 @@ function fixture({snapshot=pending(),current=snapshot,latest=99,snapshotLatest=l
     if(sql.includes('select * from dispatch_tasks'))return {rows:[current]};
     if(sql.includes('select lease_id'))return {rows:[{lease_id:currentLease?lease:'other'}]};
     if(sql.includes('select max(id)'))return {rows:[{id:latest}]};
-    if(sql.includes('select id,name,role,active,shop_id'))return {rows:[{id:'inspector',name:'检验员',role:'inspector',shop_id:'s',active:true}]};
+    if(sql.includes('select id,name,role,active,shop_id'))return {rows:[{id:'inspector',name:'检验员',role:'advisor',shop_id:'s',active:true}]};
     return {rows:[],rowCount:1};
   }};
   return {calls,get syncs(){return syncs;},get transactions(){return transactions;},async run() {

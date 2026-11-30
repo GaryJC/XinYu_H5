@@ -9,7 +9,7 @@ const worker={id:'a',name:'甲',role:'technician',shopId:'s',active:true};
 const peer={...worker,id:'b',name:'乙'};
 const manager={...worker,id:'m',name:'管理员',role:'manager'};
 const advisor={...manager,id:'d',name:'顾问',role:'advisor'};
-const inspector={...manager,id:'i',name:'检验员',role:'inspector'};
+const inspector={...manager,id:'i',name:'检验员',role:'advisor'};
 const people=[worker,peer,manager,advisor,inspector];
 const task=()=>({orderId:'o',shopId:'s',plate:'鲁B12345',dispatchNo:'123',orderStatus:'维修中',stage:'维修中',version:1,executionMode:'field',assignedAt:'2026-11-10T00:00:00Z',technicianId:'a',technicianIds:['a','b'],items:[{id:1,name:'检修',status:'维修中',responsibleId:'a'},{id:2,name:'保养',status:'维修中',responsibleId:'b'}]});
 const body=(t,action,extra={})=>({action,expectedVersion:t.version,requestId:'request-1234',...extra});
@@ -33,7 +33,7 @@ test('manager/advisor can approve another current worker; pending and rejection 
 });
 test('approval authorization rejects self, wrong role, cross-shop, disabled and stale versions',()=>{
  const requested=request();
- for(const actor of [{...worker,roles:['technician','manager']},inspector,peer,{...manager,shopId:'other'},{...manager,active:false}])assert.throws(()=>decide(requested,actor),e=>e.status===403);
+ for(const actor of [{...worker,roles:['technician','manager']},{...inspector,role:'frontdesk'},peer,{...manager,shopId:'other'},{...manager,active:false}])assert.throws(()=>decide(requested,actor),e=>e.status===403);
  assert.throws(()=>applyDispatchAction(requested,body(task(),'approve-photo-waiver',{waiverId:request().repairPhotoWaivers[0].id}),advisor,people),e=>e.status===409);
  for(const applicant of [{...worker,active:false},{...worker,role:'employee'},{...worker,shopId:'elsewhere'}])assert.throws(()=>applyDispatchAction(requested,body(requested,'approve-photo-waiver',{waiverId:request().repairPhotoWaivers[0].id}),advisor,[applicant,advisor]),e=>e.status===409);
  for(const actor of [peer,manager,advisor,inspector])if(actor.id!=='b')assert.equal(canRequestPhotoWaiver(task(),actor),false);

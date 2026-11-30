@@ -41,7 +41,7 @@ test('editor uses Beijing time, disables unchanged values and sends only the dat
   assert.equal(h.find('FormDialog').props.open,false);
 });
 test('stale versions require an explicit reload and do not submit against a refreshed task',async()=>{
-  const h=setup('inspector');h.begin();
+  const h=setup('advisor');h.begin();
   h.find('Input').props.onChange({target:{value:'2026-10-23T09:00'}});
   h.c.detail.task={...h.c.detail.task,version:2,dueAt:'2026-10-24T00:00:00Z'};
   assert.equal(h.find('FormDialog').props.okButtonProps.disabled,true);

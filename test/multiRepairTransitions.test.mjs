@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {applyDispatchAction} from '../server/domain/dispatchPolicy.mjs';
 const a={id:'a',name:'甲',role:'technician',shopId:'s',active:true};
 const b={...a,id:'b',name:'乙'},c={...a,id:'c',name:'丙'};
-const inspector={...a,id:'i',role:'inspector'},otherInspector={...inspector,id:'j'};
+const inspector={...a,id:'i',role:'advisor'},otherInspector={...inspector,id:'j'};
 const manager={...a,id:'m',role:'manager'};
 const people=[a,b,c,inspector,otherInspector,manager];
 const base=()=>({orderId:'o',shopId:'s',orderStatus:'维修中',stage:'维修中',version:1,acceptedAt:'accepted',technicianIds:['a','b'],technicianId:'a',items:[{id:1,name:'甲项目',responsibleId:'a',status:'维修中',startedBy:'a',startAt:'started'},{id:2,name:'乙项目',responsibleId:'b',status:'维修中',startedBy:'b',startAt:'started'}]});

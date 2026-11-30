@@ -10,7 +10,7 @@ export async function seedTechnicianMocks(client) {
   const people=[
     {id:'u_dev_technician',name:'李富强',role:'technician',active:true,shopId},
     {id:'u_dev_advisor',name:'张三（测试）',role:'advisor',active:true,shopId},
-    {id:'u_dev_inspector',name:'检验员（测试）',role:'inspector',active:true,shopId},
+    {id:'u_dev_inspector',name:'服务顾问（检验测试）',role:'advisor',active:true,shopId},
     {id:'u_dev_manager',name:'Gary（测试）',role:'manager',active:true,shopId}
   ];
   for(const person of people) {

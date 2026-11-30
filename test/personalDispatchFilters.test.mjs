@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {filterDispatchTasks,countDispatchTaskStatuses} from '../server/domain/dispatchTaskFilters.mjs';
 import {warehouseRequests,matchesPartsStatus} from '../shared/warehouseRequests.mjs';
 
-const a={id:'a',role:'technician',active:true},b={...a,id:'b'},inspector={...a,id:'i',role:'inspector'},warehouse={...a,id:'w',role:'warehouse'};
+const a={id:'a',role:'technician',active:true},b={...a,id:'b'},inspector={...a,id:'i',role:'advisor'},warehouse={...a,id:'w',role:'warehouse'};
 const now='2026-11-04T04:00:00Z';
 const task=(aStatus='待检验')=>({orderId:'mixed',dispatchNo:'mixed',plate:'鲁B测试',orderStatus:'维修中',stage:'维修中',technicianIds:['a','b'],acceptedAt:now,
  items:[{id:1,responsibleId:'a',status:aStatus,inspectedAt:aStatus==='已完工'?now:undefined},{id:2,responsibleId:'b',status:'待开工'}],workerSubmissions:{a:{at:now}},

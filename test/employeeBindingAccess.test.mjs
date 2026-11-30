@@ -20,16 +20,17 @@ test("unbound authenticated technicians can read identity but cannot reach repai
   }
 });
 
-test('ordinary employees and unbound technicians reach draft validation through the real HTTP router',async t=>{
+test('only advisors and front desk employees reach draft validation through the real HTTP router',async t=>{
   const {Readable}=await import('node:stream');
-  let role='employee';
+  let role='employee',roles;
   t.mock.method(pool,'query',async sql=>{
-    if(sql.includes('from users join auth_sessions'))return {rows:[{id:'u',name:'开单员工',role,active:true,shop_id:'shop-hq'}]};
+    if(sql.includes('from users join auth_sessions'))return {rows:[{id:'u',name:'开单员工',role,roles,active:true,shop_id:'shop-hq'}]};
     assert.fail(`Unexpected query: ${sql}`);
   });
-  for(role of ['employee','technician','inspector','warehouse','outsourcing']){
+  for(const memberships of [['advisor'],['frontdesk'],['manager','frontdesk'],['technician','advisor'],['manager'],['employee'],['technician'],['inspector'],['warehouse'],['outsourcing']]){
+    roles=memberships;role=roles[0];
     const req=Readable.from([Buffer.from(JSON.stringify({draft:{paperOrder:{photoIds:[]}}}))]);
     req.method='POST';req.headers={authorization:`Bearer ${createTokenForUser('u')}`};
-    await assert.rejects(()=>handleApiRequest(req,{setHeader(){},end(){}},new URL('http://local/api/work-orders')),e=>e.status===400&&e.message.includes('纸质委托书照片'));
+    await assert.rejects(()=>handleApiRequest(req,{setHeader(){},end(){}},new URL('http://local/api/work-orders')),e=>roles.some(r=>['advisor','frontdesk'].includes(r))?e.status===400&&e.message.includes('纸质委托书照片'):e.status===403);
   }
 });

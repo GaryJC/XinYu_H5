@@ -2,7 +2,7 @@
   {
     "role": "manager",
     "names": [
-      "门店管理员"
+      "公司管理员"
     ],
     "homeRoute": "workbench",
     "page": "工作台、配件竞价",
@@ -14,7 +14,7 @@
       "服务顾问"
     ],
     "homeRoute": "order-create",
-    "page": "委托开单（可进入派工台）",
+    "page": "委托开单、派工台、检验任务",
     "priority": 80
   },
   {
@@ -28,13 +28,13 @@
     "priority": 20
   },
   {
-    "role": "inspector",
+    "role": "frontdesk",
     "names": [
-      "检验员"
+      "前台业务员"
     ],
-    "homeRoute": "workbench",
-    "page": "检验任务",
-    "priority": 40
+    "homeRoute": "order-create",
+    "page": "委托开单",
+    "priority": 60
   },
   {
     "role": "warehouse",

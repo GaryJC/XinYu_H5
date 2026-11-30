@@ -10,7 +10,7 @@ export type ActionInput=Omit<DispatchActionRequest,'expectedVersion'|'requestId'
 export function useDispatchController(user:UserProfile,view:string,initialOrderId?:string,initialStage?:string,mode:'list'|'detail'='list') {
   const feedback = useActionFeedback();
   const manager=hasAnyRole(user, ['manager','advisor']);
-  const inspectionLead=manager || view==='检验任务' && hasRole(user, 'inspector');
+  const inspectionLead=manager;
   const [filters,setFilters]=useState<DispatchFilters>({...(view==='配件申请'?{partsStatus:'待备料',partsSort:'newest'}:{}),stage:initialStage ?? (view==='检验任务'?'待检验':view==='我的维修'?'回审&维修中':undefined)});
   const [taskCounts,setTaskCounts]=useState<RepairTaskCounts>();
   const mobile=!Grid.useBreakpoint().md;

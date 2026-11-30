@@ -33,7 +33,7 @@ export async function currentPartsNotification(row,user,database) {
     return row.kind==='配件申请已更新'||parts.mode!=='none'&&!parts.preparedAt&&!parts.issuedAt?row:undefined;
   }
   const handler=user.id===row.recipient_id&&(data.executionMode==='outsourced'
-    ? user.id===data.assignedBy&&hasAnyRole(user,['manager','advisor','inspector'])
+    ? user.id===data.assignedBy&&hasAnyRole(user,['manager','advisor'])
     : hasAnyRole(user,['technician'])&&(data.technicianIds??[task.technician_id]).includes(user.id));
   if(!handler)return false;
   if(row.kind==='配件可领取'&&row.payload.preparationGroups){

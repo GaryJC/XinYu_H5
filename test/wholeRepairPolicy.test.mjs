@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {randomUUID} from 'node:crypto';
 import {applyDispatchAction,assertDispatchAccess} from '../server/domain/dispatchPolicy.mjs';
 const tech={id:'t',role:'technician',name:'维修工',active:true,shopId:'s'};
-const inspector={id:'i',role:'inspector',name:'检验员',active:true,shopId:'s'};
+const inspector={id:'i',role:'advisor',name:'检验员',active:true,shopId:'s'};
 const second={...inspector,id:'i2'};
 const manager={...inspector,id:'m',role:'manager'};
 const people=[tech,inspector,second,manager];
@@ -23,7 +23,7 @@ test('ownership, current role, version, self-inspection and administrative reass
  assert.throws(()=>action(task(),'start-order',inspector),e=>e.status===403);
  let t=action(action(task(),'start-order'),'submit-order');
  assert.throws(()=>action(t,'claim-inspection',{...inspector,shopId:'else'}),e=>e.status===403);
- assert.equal(action(t,'claim-inspection',{...tech,role:'inspector'}).inspectorId,tech.id);
+ assert.equal(action(t,'claim-inspection',{...tech,role:'advisor'}).inspectorId,tech.id);
  const stale=t.version;t=action(t,'claim-inspection',inspector);
  assert.throws(()=>applyDispatchAction(t,{action:'claim-inspection',expectedVersion:stale,requestId:randomUUID()},second,people),e=>[403,409].includes(e.status));
  assert.throws(()=>action(t,'reassign-inspection',manager,{inspectorId:'i2'}),e=>e.status===400);

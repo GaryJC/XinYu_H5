@@ -12,7 +12,7 @@ const input=(patch={})=>({action:'update-technicians',requestId:randomUUID(),exp
 const apply=(task=original,actor=manager,people=[tech,spare,added],body=input())=>applyDispatchAction(task,body,actor,people);
 
 test('roster correction removes only unused workers and preserves completed repairs',()=>{
-  for(const role of ['manager','advisor','inspector']) {
+  for(const role of ['manager','advisor']) {
     const next=apply(original,{...manager,role});
     assert.deepEqual(next,{...original,version:3,technicianIds:['t','added'],technicianId:'t',technicianName:'原维修工、新增员工'});
     assert.deepEqual(next.items,original.items);assert.equal(original.technicianIds[1],'spare');
@@ -26,7 +26,7 @@ test('assigned and submitting workers cannot be removed, including an older subm
   }
 });
 test('only active local technicians can be added; historical inactive owners can remain',()=>{
-  for(const person of [{...added,active:false},{...added,shopId:'other'},{...added,role:'inspector'}])assert.throws(()=>apply(original,manager,[tech,spare,person]),/本店有效维修工/);
+  for(const person of [{...added,active:false},{...added,shopId:'other'},{...added,role:'advisor'}])assert.throws(()=>apply(original,manager,[tech,spare,person]),/本店有效维修工/);
   assert.equal(apply(original,manager,[{...tech,active:false},added]).technicianIds[0],'t');
 });
 test('unprivileged actors, other shops, unsettled stages and closed orders cannot edit the roster',()=>{

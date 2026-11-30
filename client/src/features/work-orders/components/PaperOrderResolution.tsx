@@ -14,7 +14,7 @@ export function PaperOrderResolution({order,user,onUpdated,onEdit}:{order:WorkOr
     {canChoose ? <>
       <Alert type="info" showIcon title={isDingTalkDraft ? "尚未提交，可重新选择开单方式" : "请选择纸质委托书的开单方式"}
         description={isDingTalkDraft ? "可继续补全钉钉委托单，或改为关联润丰派工单。关联后将以润丰资料替换草稿信息，保留纸质照片。" : "关联润丰已有派工单，或在钉钉补全开单信息。委托书照片已保存，无需电子签字。"} style={{marginBottom:12}}/>
-      {!canProcess && <p>{isDingTalkDraft ? "请由本单负责顾问或所属门店管理员处理。" : "请由委托单所属门店的服务顾问或管理员处理。"}</p>}
+      {!canProcess && <p>{isDingTalkDraft ? "请由本单有开单权限的负责人处理。" : "请由所属门店有开单权限的负责人或服务顾问处理。"}</p>}
       {canProcess && <Space orientation="vertical" style={{width:"100%"}}>
         <Radio.Group aria-label="纸质委托书开单方式" value={mode} disabled={busy} onChange={event=>setMode(event.target.value)}>
           <Radio value="runfeng">已在润丰创建</Radio><Radio value="dingtalk">在钉钉创建</Radio>

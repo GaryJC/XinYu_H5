@@ -115,7 +115,7 @@ test('pending repairs persist, enforce ownership, schedule once, and preserve cl
 
 
   {
-   const inspector={...manager,id:'p-inspector',role:'inspector',name:'检验员'};
+   const inspector={...manager,id:'p-inspector',role:'advisor',name:'检验员'};
    await pool.query("insert into users(id,name,role,shop_id,active) values($1,$2,$3,$4,true)",[inspector.id,inspector.name,inspector.role,inspector.shopId]);
    const before=await s.pendingRepairList(inspector,'p-order');
    const input={action:'add',name:'检验发现待确认项目',reason:'等待客户回复',expectedVersion:before.version,requestId:randomUUID()};
@@ -126,7 +126,7 @@ test('pending repairs persist, enforce ownership, schedule once, and preserve cl
    assert.equal(item.history[0].actor,inspector.name);
    await s.pendingRepairCommand(inspector,'p-order',input);
    assert.equal((await s.pendingRepairList(inspector,'p-order')).version,added.version);
-   for(const action of ['approve','decline','schedule','approve-and-schedule'])await assert.rejects(()=>s.pendingRepairCommand(inspector,'p-order',{action,id:item.id,expectedVersion:added.version,requestId:randomUUID()}),e=>e.status===403);
+   for(const action of ['approve','decline','schedule','approve-and-schedule'])await assert.rejects(()=>s.pendingRepairCommand({...inspector,role:'frontdesk'},'p-order',{action,id:item.id,expectedVersion:added.version,requestId:randomUUID()}),e=>e.status===403);
    const confirmed=await call({action:'decline',id:item.id,expectedVersion:added.version});
    assert.equal(confirmed.items.at(-1).state,'declined');
   }

@@ -219,7 +219,7 @@ test('a new token for the same verified identity preserves an unfinished editor 
 
 test('renewal with changed permissions clears the previous editing context',async()=>{
   const h=workbench();await h.h.flush();h.h.value.updateCustomer('name','客户甲');await h.h.flush();
-  h.setRestoredUser({id:'user-a',name:'顾问甲',role:'advisor',shopId:'shop-hq',roles:['advisor','inspector']});
+  h.setRestoredUser({id:'user-a',name:'顾问甲',role:'advisor',shopId:'shop-hq',roles:['frontdesk','advisor']});
   h.setToken('changed-role-token');h.storage();await h.h.flush();
   assert.equal(h.h.value.currentUser.id,'user-a');assert.equal(h.h.value.draft.customer.name,'');
 });

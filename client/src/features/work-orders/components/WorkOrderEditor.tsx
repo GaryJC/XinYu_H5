@@ -67,7 +67,7 @@ export function WorkOrderEditor({ controller }: { controller: WorkbenchControlle
   const fieldError = (...phrases: string[]) => inputErrors.find((error) => phrases.some((phrase) => error.includes(phrase)));
   const hasValidationError = formErrors.some((error) => ["车牌号码", "必填", "VIN", "里程", "维修项目", "编码", "选择已有"].some((phrase) => error.includes(phrase)));
   const canResumeSignature = Boolean(selectedOrder?.status === "待客户签字" && !selectedOrder.signatures.customer);
-  const signatureDisabled = Boolean(actionLoading) || Boolean(controller.preRepairPhotos.uploading) || !canResumeSignature && (!canEditForm || (Boolean(selectedOrder) && !canSendSignature(role, selectedOrder)));
+  const signatureDisabled = Boolean(actionLoading) || Boolean(controller.preRepairPhotos.uploading) || !canResumeSignature && (!canEditForm || (Boolean(selectedOrder) && !canSendSignature(controller.currentUser, selectedOrder)));
   const signatureDisabledReason = selectedOrder && !["草稿", "待客户签字"].includes(selectedOrder.status) ? `当前状态“${selectedOrder.status}”不能再次发起签字` : "";
   const signatureUploaded = Boolean(selectedOrder?.signatures.customer);
   const signatureUploadDescription = selectedOrder?.status === "待客户签字" ? "客户签名已保存，等待服务顾问确认；确认后才进入润丰拉取队列。" : selectedOrder?.legacySyncStatus === "synced"
@@ -101,7 +101,7 @@ export function WorkOrderEditor({ controller }: { controller: WorkbenchControlle
                 <h2>{selectedOrder ? "委托开单" : "新建委托开单"}</h2>
               </div>
               <div className="button-row">
-                <Button className="new-order-button" color="primary" variant="outlined" icon={<Plus size={16} />} onClick={startNewOrder} disabled={!canCreateOrder(role) || Boolean(actionLoading)}>新建委托</Button>
+                <Button className="new-order-button" color="primary" variant="outlined" icon={<Plus size={16} />} onClick={startNewOrder} disabled={!canCreateOrder(controller.currentUser) || Boolean(actionLoading)}>新建委托</Button>
               </div>
             </div>
 

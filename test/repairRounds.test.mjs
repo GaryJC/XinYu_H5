@@ -4,7 +4,7 @@ import {randomUUID} from 'node:crypto';
 import {applyDispatchAction,canInspect} from '../server/domain/dispatchPolicy.mjs';
 const manager={id:'m',name:'管理员',role:'manager',active:true,shopId:'s'};
 const tech={id:'t',name:'技师',role:'technician',active:true,shopId:'s'};
-const advisor={...manager,id:'a',role:'advisor'},inspector={...manager,id:'i',role:'inspector'};
+const advisor={...manager,id:'a',role:'advisor'},inspector={...manager,id:'i',role:'advisor'};
 const people=[manager,advisor,tech,inspector,{id:'external',name:'外包维修厂',role:'outsourcing',active:true,shopId:'s'}],now='2026-10-15T10:00:00Z';
 const completed=()=>({orderId:'wo',shopId:'s',orderStatus:'完成',stage:'维修完成',version:4,technicianId:'t',technicianIds:['t'],firstStartedAt:'2026-10-01T10:00:00Z',completedAt:'2026-10-02T10:00:00Z',workHours:3,participantIds:['t'],items:[{id:1,name:'原项目一',status:'已完工',startedBy:'t',inspectedBy:'i',inspectedAt:'2026-10-02T10:00:00Z'},{id:2,name:'原项目二',status:'已完工'}]});
 const input=()=>({action:'reopen-repair',expectedVersion:4,requestId:randomUUID(),reworkItemIds:[1],additionalItems:['补充项目'],reason:'客户反馈仍有异响',technicianIds:['t'],dueAt:'2026-10-17T10:00:00Z'});
@@ -15,7 +15,7 @@ test('completed repair reopens selected projects only, with independent fresh pr
  assert.deepEqual(task.items.map(i=>[i.id,i.status]),[[1,'待开工'],[-1,'待开工']]);
  assert.throws(()=>act(task,'reopen-repair',manager,{...input(),expectedVersion:task.version}),/仅维修完成/);
  task=act(task,'accept');assert.equal(task.stage,'维修中');task=act(task,'pause',tech,{pauseReason:'待配件'});task=act(task,'resume');task=act(task,'submit-order');
- assert.equal(canInspect(task,{...tech,role:'inspector'}),true);
+ assert.equal(canInspect(task,{...tech,role:'advisor'}),true);
  task=act(task,'claim-inspection',inspector);task=act(task,'inspect',inspector,{rejectedItemIds:[-1],reason:'仍有渗漏'});
  assert.equal(task.repairRound,1);assert.equal(task.items[0].status,'已完工');task=act(task,'start-order');assert.equal(task.items[0].status,'已完工');task=act(task,'submit-order');task=act(task,'claim-inspection',inspector);task=act(task,'inspect',inspector);
  assert.equal(task.stage,'维修完成');assert.ok(task.items.every(i=>i.status==='已完工'));

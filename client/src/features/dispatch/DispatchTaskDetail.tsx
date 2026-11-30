@@ -8,7 +8,7 @@ import {hasPendingInspection,hasUnpreparedParts,hasDeclinedWork,declinedWorkOffe
 import {TaskTechniciansEditor} from './TaskTechniciansEditor';
 import { PendingRepairsPanel } from '../pending-repairs/PendingRepairsPanel';
 import { TaskDueDateEditor } from './TaskDueDateEditor';
-import { hasRole, hasAnyRole } from "../../../../shared/roles.mjs";
+import { hasInspectionRole, hasRole, hasAnyRole } from "../../../../shared/roles.mjs";
 import {RepairWritebackStatus} from './RepairWritebackStatus';
 import {DispatchProjectsEditor} from './DispatchProjectsEditor';
 import {DispatchItemProgressActions} from './DispatchItemProgressActions';
@@ -54,8 +54,8 @@ export function DispatchTaskDetail({controller,user,readyForFocus=true}:{control
   const workers=task.technicianIds??(task.technicianId?[task.technicianId]:[]);
   const outsourced=task.executionMode==='outsourced';
   const owner=outsourced?controller.manager:workers.includes(user.id)&&hasRole(user,'technician');
-  const partsApplicant=outsourced?task.assignedBy===user.id&&hasAnyRole(user,['manager','advisor','inspector']):owner;
-  const inspect=hasPendingInspection(task) && (hasRole(user,'manager')||task.inspectorId===user.id) && hasAnyRole(user, ['manager','inspector']) && allowsInspectionParticipation(task,user);
+  const partsApplicant=outsourced?task.assignedBy===user.id&&hasAnyRole(user,['manager','advisor']):owner;
+  const inspect=hasPendingInspection(task) && (hasRole(user,'manager')||task.inspectorId===user.id) && hasInspectionRole(user) && allowsInspectionParticipation(task,user);
   const waitingForParts=hasUnpreparedParts(task);
   const actions:DispatchActionName[]=[];
   if(controller.manager&&!unsigned) {
@@ -67,7 +67,7 @@ export function DispatchTaskDetail({controller,user,readyForFocus=true}:{control
     }
     if(!['待派工','维修完成'].includes(task.stage)) actions.push('remind');
   }
-  if(task.stage==='维修完成'&&!unsigned&&!task.needsReview&&hasAnyRole(user, ['manager','advisor','inspector'])) actions.push('reopen-repair');
+  if(task.stage==='维修完成'&&!unsigned&&!task.needsReview&&hasAnyRole(user, ['manager','advisor'])) actions.push('reopen-repair');
   if(owner&&!unsigned&&!task.needsReview&&!personalWorkOffer(task,user.id)) {
     if(task.stage==='待接单'&&!task.feedback&&(!outsourced||partsApplicant)) actions.push('accept','decline');
     if(['待开工','维修中'].includes(task.stage)) actions.push('pause');
@@ -78,9 +78,9 @@ export function DispatchTaskDetail({controller,user,readyForFocus=true}:{control
     if(!outsourced&&!waitingForParts&&task.stage==='维修中'&&task.items.length&&task.items.every(i=>['待检验','已完工'].includes(i.status))) actions.push('submit');
   }
   const independent=allowsInspectionParticipation(task,user);
-  if(!outsourced&&['待检验','维修完成'].includes(task.stage)&&(task.orderStatus!=='完成'||Boolean(task.repairRound))&&independent&&hasAnyRole(user,['inspector','manager'])&&!task.needsReview) actions.push('send-review');
-  if(hasPendingInspection(task)&&!task.inspectorId&&independent&&hasAnyRole(user, ['inspector','manager'])&&!task.needsReview) actions.push('claim-inspection');
-  if(hasPendingInspection(task)&&task.inspectorId&&hasAnyRole(user, ['manager','inspector'])) actions.push('reassign-inspection');
+  if(!outsourced&&['待检验','维修完成'].includes(task.stage)&&(task.orderStatus!=='完成'||Boolean(task.repairRound))&&independent&&hasInspectionRole(user)&&!task.needsReview) actions.push('send-review');
+  if(hasPendingInspection(task)&&!task.inspectorId&&independent&&hasInspectionRole(user)&&!task.needsReview) actions.push('claim-inspection');
+  if(hasPendingInspection(task)&&task.inspectorId&&hasInspectionRole(user)) actions.push('reassign-inspection');
   if(inspect&&task.inspectorId&&!unsigned&&!task.needsReview) actions.push('inspect');
   if(controller.inspectionLead&&hasPendingInspection(task)&&!task.inspectorId&&detail.inspectionNotification?.error) actions.push('retry-inspection-notifications');
   async function openFile(id:string,name:string) {
@@ -103,7 +103,7 @@ export function DispatchTaskDetail({controller,user,readyForFocus=true}:{control
     {task.feedback?<Alert type="warning" title="无法接单 · 待服务顾问处理" description={task.feedback}/>:null}
     {declinedWorkOffers(task).map(([id,offer])=><Alert key={id} type="warning" title={`${offer.name}无法接单 · 待服务顾问处理`} description={offer.reason}/>)}
     {task.stage==='暂停'?<Alert type="warning" title={`暂停：${task.pauseReason}`} description={`${task.pauseNote||''} · 自 ${displayTime(task.pausedAt)}，已暂停 ${Math.max(0,Math.floor((Date.now()-Date.parse(task.pausedAt||''))/60000))} 分钟`}/>:null}
-    {hasPendingInspection(task)?<Alert type="info" title={task.inspectorName?`已由 ${task.inspectorName} 接手检验`:'等待检验员领取'}/>:null}
+    {hasPendingInspection(task)?<Alert type="info" title={task.inspectorName?`已由 ${task.inspectorName} 接手检验`:'等待检验人领取'}/>:null}
     {controller.error?<Alert type="error" showIcon title={controller.error}/>:null}
     <div ref={projectsRef} tabIndex={-1} role="region" aria-label="派工单维修项目" className="dispatch-projects-anchor">
     {hasPendingInspection(task)?<section className="task-projects">

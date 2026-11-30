@@ -37,7 +37,7 @@ const accounts=[
 for(const [label,user,allowed] of accounts)test(`${label}: paper drafts, legacy refresh, contact editing and signature confirmation agree`,async()=>{
  const draft={...order,status:'草稿',paperOrder:{mode:'dingtalk'}};
  const paper=load('work-orders/hooks/usePaperOrderResolution.ts').usePaperOrderResolution(draft,user,()=>{},()=>{});
- assert.equal(paper.canProcess,allowed);
+ assert.equal(paper.canProcess,allowed && user.role!=='manager');
  const calls=[],refresh=load('workbench/useArchiveLegacyRefresh.ts',{refreshFromRunfeng:async id=>{calls.push(id);return order;}}).useArchiveLegacyRefresh(user,()=>{});
  assert.equal(refresh.canRefresh(order),allowed);await refresh.refresh([order]);assert.equal(calls.length,allowed?1:0);
  assert.equal(load('customer-vehicle-update/useCustomerVehicleEditor.ts').useCustomerVehicleEditor(order,user,()=>{}).canEdit,allowed);
@@ -51,7 +51,8 @@ test('legacy orders retain name ownership and pending paper intake retains its s
  assert.equal(load('customer-vehicle-update/useCustomerVehicleEditor.ts').useCustomerVehicleEditor(legacy,namesake,()=>{}).canEdit,true);
  const pending={...order,status:'待处理纸质委托书',paperOrder:{mode:'pending'}};
  const paper=load('work-orders/hooks/usePaperOrderResolution.ts');
+ assert.equal(paper.usePaperOrderResolution(pending,{...owner,role:'frontdesk'},()=>{},()=>{}).canProcess,true);
  assert.equal(paper.usePaperOrderResolution(pending,namesake,()=>{},()=>{}).canProcess,true);
  assert.equal(paper.usePaperOrderResolution(pending,{...namesake,role:'technician'},()=>{},()=>{}).canProcess,false);
- assert.equal(paper.usePaperOrderResolution(pending,{...owner,role:'technician',name:'新姓名'},()=>{},()=>{}).canProcess,true);
+ assert.equal(paper.usePaperOrderResolution(pending,{...owner,role:'technician',name:'新姓名'},()=>{},()=>{}).canProcess,false);
 });
