@@ -1,10 +1,13 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import {openTaskProjects} from '../server/domain/operationsDashboard.mjs';
+import {technicianCompletedProjects} from '../server/domain/technicianCompletedProjects.mjs';
+import {pendingPhotoWaivers} from '../shared/repairPhotoWaiver.mjs';
 import {applyDispatchAction} from '../server/domain/dispatchPolicy.mjs';
 import {enqueueRepairWriteback} from '../server/repositories/repairWritebackRepository.mjs';
 
 process.env.DATABASE_URL ||= "postgres://unused:unused@127.0.0.1:1/unused";
-const {mapTask}=await import("../server/repositories/dispatchRepository.mjs");
+const {mapTask,assertRepairPhotoRecorded}=await import("../server/repositories/dispatchRepository.mjs");
 const person=(id,role)=>({id,name:id,role,active:true,shopId:'shop'});
 const advisor=person('advisor','advisor'), inspector=person('inspector','manager'), worker=person('worker','technician'), warehouse=person('warehouse','warehouse');
 const dueAt='2026-12-01T08:00:00Z', now='2026-11-30T08:00:00Z';
@@ -13,7 +16,7 @@ const rows=[
   {id:2,name:'驻点检测',executionMode:'field',responsibleId:worker.id},
   {id:3,name:'钣金喷漆',executionMode:'outsourced'}
 ];
-const task={orderId:'order',shopId:'shop',stage:'待派工',orderStatus:'待派工',version:0,items:rows.map(({id,name})=>({id,name,status:'待派工'}))};
+const task={plate:'鲁B12345',orderId:'order',shopId:'shop',stage:'待派工',orderStatus:'待派工',version:0,items:rows.map(({id,name})=>({id,name,status:'待派工'}))};
 const dispatch={action:'assign',dueAt,technicianIds:[worker.id],repairItems:rows,
   projectExecutions:{field:{serviceUnit:'车队',serviceAddress:'车队库房'},outsourced:{contractor:'维修厂',outsourcingMode:'offsite'}}};
 const act=(task,input,actor=advisor)=>applyDispatchAction(task,
@@ -87,4 +90,93 @@ test('schedule updates preserve project methods and validate each external hando
   assert.equal(updated.projectExecutions.outsourced.handedOverAt,now);
   assert.throws(()=>act(assigned,{action:'update',projectExecutions:{outsourced:{contractor:'另一家'}}}),/承包方/);
   assert.throws(()=>act(assigned,{action:'update',projectExecutions:{outsourced:{receivedAt:dueAt}}}),/交车时间/);
+});
+
+const outsourcedParts={mode:'list',items:[{name:'喷漆材料',quantity:1,unit:'桶'}],photoIds:[]};
+
+test('mixed outsourced completion honors a separately approved photo waiver for the operator',async()=>{
+  const started=act(act(task,dispatch),{action:'start',itemId:3});
+  const noPhotos={query:async()=>({rows:[]})};
+  await assert.rejects(()=>assertRepairPhotoRecorded(noPhotos,started,advisor.id,advisor.id,started,true),{status:409});
+  const requested=act(started,{action:'request-photo-waiver',reason:'现场禁止拍照'});
+  const [waiver]=pendingPhotoWaivers(requested);
+  assert.equal(waiver.applicantId,advisor.id);
+  assert.equal(waiver.includesOutsourced,true);
+  const approval={action:'approve-photo-waiver',waiverId:waiver.id};
+  assert.throws(()=>act(requested,approval),{status:403});
+  const approved=act(requested,approval,inspector);
+  const completed=act(approved,{action:'complete-outsourced'});
+  await assertRepairPhotoRecorded(noPhotos,approved,advisor.id,advisor.id,completed,true);
+  await assert.rejects(()=>assertRepairPhotoRecorded(noPhotos,approved,inspector.id,inspector.id,completed,true),{status:409});
+  const renamed=act(approved,{action:'edit-repair-items',repairItems:rows.map(({id,name})=>({id,name:id===3?'底漆修复':name}))});
+  await assert.rejects(()=>assertRepairPhotoRecorded(noPhotos,renamed,advisor.id,advisor.id,renamed,true),{status:409});
+  const workerStarted=act(started,{action:'accept',partsRequirement:none},worker);
+  const workerRequest=act(workerStarted,{action:'request-photo-waiver',reason:'镜头故障'},worker);
+  const workerApproval=act(workerRequest,{action:'approve-photo-waiver',waiverId:pendingPhotoWaivers(workerRequest)[0].id},inspector);
+  await assertRepairPhotoRecorded(noPhotos,workerApproval,worker.id);
+  await assert.rejects(()=>assertRepairPhotoRecorded(noPhotos,workerApproval,worker.id,worker.id,workerApproval,true),{status:409});
+});
+
+test('cancelled mixed outsourced parts cannot block a fresh internal assignment',()=>{
+  const assigned=act(task,dispatch);
+  const requested=act(assigned,{action:'record-parts',partsRequirement:outsourcedParts});
+  const cancelled=act(requested,{action:'cancel',reason:'改为店内维修'});
+  assert.equal(cancelled.partsRequirement,undefined);
+  const internalDispatch={action:'assign',dueAt,technicianIds:[worker.id],repairItems:rows.map(({id,name})=>({id,name,responsibleId:worker.id}))};
+  for(const awaitingDispatch of [cancelled,{...cancelled,partsRequirement:requested.partsRequirement}]){
+    const reassigned=act(awaitingDispatch,internalDispatch);
+    const accepted=act(reassigned,{action:'accept',partsRequirement:none},worker);
+    assert.equal(accepted.stage,'维修中');
+    assert.equal(accepted.partsRequirement.mode,'none');
+    assert.deepEqual(statuses(accepted),['维修中','维修中','维修中']);
+  }
+});
+
+test('mixed project workload keeps contractor assignment and parts waiting in their respective groups',()=>{
+  const assigned=act(task,dispatch);
+  const requested=act(assigned,{action:'record-parts',partsRequirement:outsourcedParts});
+  const projects=value=>openTaskProjects(value,new Map([[worker.id,worker]]),new Date(now));
+  assert.deepEqual(projects(requested).map(p=>[p.ownerId,p.ownerName,p.flags.includes('parts')]),[
+    [worker.id,worker.name,false],[worker.id,worker.name,false],[undefined,'外包 · 维修厂',true]
+  ]);
+  const prepared=act(requested,{action:'confirm-parts',partsPreparation:[{index:0,recipientId:advisor.id}]},warehouse);
+  const waiting=act(prepared,{action:'accept',partsRequirement:{...outsourcedParts,items:[{name:'机油',quantity:1,unit:'桶'}]}},worker);
+  assert.deepEqual(projects(waiting).map(p=>[p.flags.includes('parts'),p.flags.includes('pickup')]),[
+    [true,false],[true,false],[false,true]
+  ]);
+});
+
+test('single technician completion history omits contractor work in mixed orders',()=>{
+  let current=act(act(task,dispatch),{action:'start',itemId:3});
+  current=act(current,{action:'complete-outsourced'});
+  current=act(current,{action:'accept',partsRequirement:none},worker);
+  current=act(current,{action:'submit-order'},worker);
+  current=act(current,{action:'inspect'},inspector);
+  const projects=technicianCompletedProjects([{snapshot:current,order_id:task.orderId,round_no:0}],worker.id,'2026-11');
+  assert.deepEqual(projects.map(p=>p.itemId).sort(),[1,2]);
+});
+
+test('deleting the last unstarted contractor project restores automatic writeback',async()=>{
+  const requested=act(act(task,dispatch),{action:'record-parts',partsRequirement:outsourcedParts});
+  const remaining=rows.slice(0,2).map(({id,name,responsibleId})=>({id,name,responsibleId}));
+  let current=act(requested,{action:'edit-repair-items',repairItems:remaining});
+  assert.deepEqual(Object.keys(current.projectExecutions),['field']);
+  assert.equal(current.partsRequirement,undefined);
+  current=act(current,{action:'accept',partsRequirement:none},worker);
+  current=act(current,{action:'submit-order'},worker);
+  current=act(current,{action:'inspect'},inspector);
+  let writes=0;
+  const client={query:async(sql,params)=>{
+    if(sql.startsWith('insert into repair_writebacks')){
+      writes++;
+      assert.equal(params[3],'pending');
+      assert.deepEqual(JSON.parse(params[2]).items.map(item=>item.id),[1,2]);
+      return {rows:[]};
+    }
+    if(sql.includes('legacy_employee_code'))return {rows:[{id:worker.id,legacy_employee_code:'T01',legacy_employee_name:'维修工'}]};
+    return {rows:sql.includes('select pending_repairs')?[{items:[]}]:[]};
+  }};
+  await enqueueRepairWriteback(client,current,42);
+  await enqueueRepairWriteback(client,{...current,projectExecutions:requested.projectExecutions},43);
+  assert.equal(writes,2);
 });

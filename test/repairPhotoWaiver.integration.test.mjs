@@ -38,6 +38,26 @@ test('photo waiver PostgreSQL permissions, atomic decisions and completion enfor
    const task=(await detail(id)).task;
    return command(id,actor,'approve-photo-waiver',{waiverId:task.repairPhotoWaivers.find(row=>row.applicantId===applicant.id).id});
   }
+  await t.test('approved mixed outsourced waiver survives reload and only completes the contractor project',async()=>{
+   const id=await seed({
+    executionMode:'internal',assignedBy:advisor.id,
+    projectExecutions:{outsourced:{contractor:'维修厂',outsourcingMode:'onsite'}},
+    items:[
+     {id:1,name:'店内维修',responsibleId:worker.id,status:'维修中',startAt:'2026-11-10T00:01:00Z'},
+     {id:2,name:'外修',executionMode:'field',responsibleId:peer.id,status:'维修中',startAt:'2026-11-10T00:01:00Z'},
+     {id:3,name:'外包维修',executionMode:'outsourced',status:'维修中',startAt:'2026-11-10T00:01:00Z'}
+    ]
+   });
+   await assert.rejects(()=>command(id,advisor,'complete-outsourced'),e=>e.status===409&&/照片/.test(e.message));
+   await apply(id,advisor);
+   await approve(id,manager,advisor);
+   const completed=await command(id,advisor,'complete-outsourced');
+   assert.equal(completed.task.stage,'维修中');
+   assert.deepEqual(completed.task.items.map(item=>item.status),['维修中','维修中','已完工']);
+   assert.equal(completed.task.items[2].finishedBy,advisor.id);
+   assert.equal(completed.task.items[2].responsibleId,undefined);
+   await assert.rejects(()=>command(id,worker,'submit-order'),e=>e.status===409&&/照片/.test(e.message));
+  });
   await t.test('pending/rejected cannot submit, approved worker can submit while peer still needs evidence',async()=>{
    const id=await seed();await apply(id);
    await assert.rejects(()=>command(id,worker,'submit-order'),e=>e.status===409&&/照片/.test(e.message));

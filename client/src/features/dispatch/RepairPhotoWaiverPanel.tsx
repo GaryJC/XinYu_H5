@@ -2,7 +2,7 @@ import {useState} from 'react';
 import {Alert,Button,Input,Space,Tag} from 'antd';
 import type {RepairPhotoWaiver,UserProfile} from '../../../../shared/types';
 import {hasAnyRole} from '../../../../shared/roles.mjs';
-import {canRequestPhotoWaiver,currentPhotoWaiver,pendingPhotoWaivers} from '../../../../shared/repairPhotoWaiver.mjs';
+import {canRequestMixedOutsourcedWaiver,canRequestPhotoWaiver,currentPhotoWaiver,pendingPhotoWaivers} from '../../../../shared/repairPhotoWaiver.mjs';
 import {FormDialog} from '../../shared/ui/BusinessForm';
 import type {DispatchController} from './useDispatchController';
 import {displayTime} from './dispatchLabels';
@@ -21,7 +21,7 @@ export function RepairPhotoWaiverPanel({controller:c,user,blocked=false}:{contro
  const approver=hasAnyRole(user,['manager','advisor']);
  const entries=(task.repairPhotoWaivers||[]).filter(entry=>currentPhotoWaiver(task,entry.applicantId)===entry&&(approver||entry.applicantId===user.id));
  const pending=pendingPhotoWaivers(task);
- const canApply=canRequestPhotoWaiver(task,user)&&(!mine||mine.status==='rejected');
+ const canApply=canRequestPhotoWaiver(task,user)&&(!mine||mine.status==='rejected'||!mine.includesOutsourced&&canRequestMixedOutsourcedWaiver(task,user));
  const busy=c.busy||blocked;
  if(!entries.length&&!canApply)return null;
  const title=dialog?.action==='request-photo-waiver'?'申请无维修照片审批':dialog?.action==='approve-photo-waiver'?'通过无维修照片审批？':'驳回无维修照片申请';

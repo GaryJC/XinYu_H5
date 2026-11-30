@@ -50,11 +50,13 @@ test('review regressions: employee opening, scoped capabilities and immutable si
     const foreign = await db.createWorkOrder({ shop: { id: 'foreign-shop' }, advisor: users[1].name }, 'test');
     const taskOrder = await db.createWorkOrder({ shop: { id: 'review-shop' }, advisor: 'someone else' }, 'test');
     await pool.query("insert into dispatch_tasks(order_id,shop_id,technician_id,inspector_id,stage,data) values($1,'review-shop',$2,$3,'维修中',$4)",
-      [taskOrder.id, users[1].id, users[2].id, JSON.stringify({ technicianIds: [users[1].id] })]);
+      [taskOrder.id, users[1].id, users[5].id, JSON.stringify({ technicianIds: [users[1].id] })]);
 
     await t.test('every employee can reload their own draft while assignment and shop restrictions hold', async () => {
       for (const user of users.slice(0, 5)) {
-        const expected = [orders.get(user.role).id, ...(user.role === 'technician' ? [taskOrder.id] : [])].sort();
+        const expected = (user.role === 'frontdesk'
+          ? [...orders.values()].map(order => order.id).concat(taskOrder.id)
+          : [orders.get(user.role).id, ...(user.role === 'technician' ? [taskOrder.id] : [])]).sort();
         assert.deepEqual((await db.listWorkOrders(user.role, user)).map(o => o.id).sort(), expected);
         assert.deepEqual((await db.listWorkOrders(user.role, user, { page: '1', pageSize: '50' })).items.map(o => o.id).sort(), expected);
       }
@@ -63,14 +65,14 @@ test('review regressions: employee opening, scoped capabilities and immutable si
       assert.ok(!(await db.listWorkOrders(dual.role, dual)).some(o => o.id === foreign.id));
     });
 
-    await t.test('assigned technicians and inspectors can open the same details as their archive without edit rights', async () => {
+    await t.test('assigned technicians, inspecting advisors and front desk employees can open the same details as their archive without edit rights', async () => {
       const { assertWorkOrderAccess } = await import('../server/repositories/accessRepository.mjs');
-      for (const user of [users[1], users[5]]) {
+      for (const user of [users[1], users[5], users[2]]) {
         assert.equal((await db.getWorkOrderDetail(taskOrder.id, user)).id, taskOrder.id);
         await assert.rejects(() => assertWorkOrderAccess(taskOrder.id, user), e => e.status === 403);
         await assert.rejects(() => db.getWorkOrderDetail(foreign.id, user), e => e.status === 403);
       }
-      await assert.rejects(() => db.getWorkOrderDetail(taskOrder.id, { ...users[2], inspectorRoleMember: false }), e => e.status === 403);
+      await assert.rejects(() => db.getWorkOrderDetail(taskOrder.id, { ...users[2], role:'employee', roles:['employee'] }), e => e.status === 403);
     });
 
     await t.test('work-order uploads accept opening photos and reserve task photos for the repair workflow', async () => {

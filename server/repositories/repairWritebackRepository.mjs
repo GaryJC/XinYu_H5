@@ -9,8 +9,8 @@ import {repairWritebackSimulationEnabled} from '../domain/repairWritebackSimulat
 import {readRepairWritebackSimulation,retryRepairWritebackSimulation} from './repairWritebackSimulationRepository.mjs';
 export async function enqueueRepairWriteback(client,task,eventId,{deferValidation=false}={}) {
  const rounds=await readRepairRounds(client,task.orderId);
- const mixed=Boolean(task.projectExecutions?.outsourced);
- const manual=task.executionMode==='outsourced'||mixed;
+ const manual=hasOutsourcedProjects(task);
+ const mixed=manual&&task.executionMode!=='outsourced';
  const roundOnly=!manual&&hasEarlierOutsourcedRound(rounds,task.repairRound);
  const {rows:users}=await client.query('select id,legacy_employee_code,legacy_employee_name from users where shop_id=$1',[task.shopId]);
  let snapshot;
@@ -51,7 +51,7 @@ function hasEarlierOutsourcedRound(rounds,currentRound) {
 // or renumber the remaining legacy rows. FIFO execution orders this after its baseline.
 export async function enqueueRepairRemoval(client,task,eventId,entry) {
  // A reviewed item may already have a mapped row from its first inspection.
- if(!task.projectExecutions?.outsourced&&task.repairRound&&hasEarlierOutsourcedRound(await readRepairRounds(client,task.orderId),task.repairRound)) {
+ if(!hasOutsourcedProjects(task)&&task.repairRound&&hasEarlierOutsourcedRound(await readRepairRounds(client,task.orderId),task.repairRound)) {
   await enqueueRoundWithdrawals(client,task,eventId,[entry.itemId],entry.sourceRound??task.repairRound);
   return;
  }

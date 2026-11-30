@@ -1,6 +1,6 @@
 import {createHash} from 'node:crypto';
 import {hasAnyRole} from '../../shared/roles.mjs';
-import {canRequestPhotoWaiver,currentPhotoWaiver,repairPhotoWaiverScope} from '../../shared/repairPhotoWaiver.mjs';
+import {canRequestMixedOutsourcedWaiver,canRequestPhotoWaiver,currentPhotoWaiver,repairPhotoWaiverScope} from '../../shared/repairPhotoWaiver.mjs';
 import {HttpError} from '../http/HttpError.mjs';
 export const photoWaiverActions=['request-photo-waiver','approve-photo-waiver','reject-photo-waiver'];
 export function validatePhotoWaiverRequest(input) {
@@ -19,10 +19,12 @@ export function applyPhotoWaiver(task,input,actor,people,now) {
  if(input.action==='request-photo-waiver') {
   if(!canRequestPhotoWaiver(task,actor))throw new HttpError(403,'仅当前维修经办人可在提交完工前申请');
   const previous=currentPhotoWaiver(task,actor.id);
-  if(previous&&['pending','approved'].includes(previous.status))throw new HttpError(409,'本次申请已提交，请查看审批结果');
+  const includesOutsourced=canRequestMixedOutsourcedWaiver(task,actor);
+  if(previous&&['pending','approved'].includes(previous.status)&&(!includesOutsourced||previous.includesOutsourced))
+    throw new HttpError(409,'本次申请已提交，请查看审批结果');
   const id=createHash('sha256').update(JSON.stringify([task.orderId,actor.id,input.requestId])).digest('hex');
   const entry={id,applicantId:actor.id,applicantName:actor.name,reason:input.reason.trim(),requestedAt:now,
-   repairRound:task.repairRound||0,scope:repairPhotoWaiverScope(task,actor.id),status:'pending'};
+   repairRound:task.repairRound||0,includesOutsourced,scope:repairPhotoWaiverScope(task,actor.id,includesOutsourced),status:'pending'};
   next.repairPhotoWaivers=[...entries.filter(row=>row.applicantId!==actor.id),entry];
  } else {
   if(!hasAnyRole(actor,['manager','advisor']))throw new HttpError(403,'仅本店管理员或服务顾问可审批');
@@ -34,7 +36,7 @@ export function applyPhotoWaiver(task,input,actor,people,now) {
   if(entry.status!=='pending'||currentPhotoWaiver(task,entry.applicantId)?.id!==entry.id)throw new HttpError(409,'申请已处理或项目、轮次已变化，请刷新');
   // Revoked/disabled applicants cannot be approved, but an approver can still
   // reject their obsolete request instead of leaving it permanently pending.
-  if(input.action==='approve-photo-waiver'&&!canRequestPhotoWaiver(task,applicant))throw new HttpError(409,'申请人已提交完工或权限已变化，不能通过审批');
+  if(input.action==='approve-photo-waiver'&&(!canRequestPhotoWaiver(task,applicant)||entry.includesOutsourced&&!canRequestMixedOutsourcedWaiver(task,applicant)))throw new HttpError(409,'申请人已提交完工或权限已变化，不能通过审批');
   Object.assign(entry,{status:input.action==='approve-photo-waiver'?'approved':'rejected',decidedBy:actor.id,decidedName:actor.name,decidedAt:now,decisionReason:input.reason?.trim()||''});
   next.repairPhotoWaivers=entries;
  }

@@ -134,8 +134,9 @@ export async function executeDispatchActionInTransaction(client,actor,id,raw,pen
     }
 
     if(['complete-outsourced','submit-review','submit-order','submit'].includes(input.action)) {
-      const personalPhoto=input.action==='complete-outsourced'?Boolean(task.projectExecutions?.outsourced):individualRepair(task);
-      await assertRepairPhotoRecorded(client,task,personalPhoto?actor.id:undefined,actor.id,next);
+      const mixedOutsourced=input.action==='complete-outsourced'&&Boolean(task.projectExecutions?.outsourced);
+      const personalPhoto=input.action==='complete-outsourced'?mixedOutsourced:individualRepair(task);
+      await assertRepairPhotoRecorded(client,task,personalPhoto?actor.id:undefined,actor.id,next,mixedOutsourced);
     }
     const parts=actionParts(next,input,actor);
     const preparationGroups=input.preparationGroups?.map(group=>({...group,partsRequirement:actionParts(next,{partsOwnerId:group.partsOwnerId},actor)}));

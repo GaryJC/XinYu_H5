@@ -203,7 +203,11 @@ export function applyDispatchAction(task, input, actor, people, now = new Date()
       next.participantIds=[...new Set([...(task.participantIds||[]),...task.items.flatMap(i=>[i.startedBy,i.finishedBy,...(['待检验','已完工'].includes(i.status)?[i.responsibleId]:[])]).filter(Boolean)])];
     }
     Object.assign(next,execution,{technicianIds:ids});
-    if(action==='assign')next.projectExecutions=projectExecutions;
+    if(action==='assign') {
+      // A pending assignment can still carry a cancelled mixed assignment's materials.
+      if(task.projectExecutions?.outsourced)delete next.partsRequirement;
+      next.projectExecutions=projectExecutions;
+    }
     delete next.workerOffers;
     if(action==='reassign') {
       transferUnfinishedResponsibilities(next);
@@ -243,6 +247,7 @@ export function applyDispatchAction(task, input, actor, people, now = new Date()
     requireSchedule(); stage('待接单','待开工'); reason();
     if(task.firstStartedAt || task.startHistoryUnknown || task.items.some(i=>i.startAt || ['维修中','待检验','已完工'].includes(i.status))) fail('已开工任务只能改派，不能撤销');
     Object.assign(next,{stage:'待派工',technicianIds:[],technicianId:undefined,technicianName:undefined,acceptedAt:undefined,assignedBy:undefined,assignedAt:undefined,feedback:undefined,workerOffers:undefined});
+    if(task.projectExecutions?.outsourced)delete next.partsRequirement;
     next.items.forEach(i=>i.status='待派工');
   } else if(action==='reoffer') {
     requireSchedule();
@@ -353,6 +358,11 @@ export function applyDispatchAction(task, input, actor, people, now = new Date()
     else {requireOwner();stage('待开工','维修中','暂停');}
     if(scheduler&&task.stage==='待派工')transferUnfinishedResponsibilities(next);
     editRepairItems(next,input.repairItems,actor,now,{startNewItems:!scheduler&&canStartRepairWithParts(task,actor.id,sharedPartsRequirement),allowRemoval:scheduler});
+    if(scheduler&&next.projectExecutions?.outsourced&&!next.items.some(item=>item.executionMode==='outsourced')) {
+      delete next.projectExecutions.outsourced;
+      if(!Object.keys(next.projectExecutions).length)delete next.projectExecutions;
+      delete next.partsRequirement;
+    }
     if(scheduler&&task.stage==='待派工'&&next.items.some(i=>i.responsibleId)) fail('请在指派维修工时分配项目负责人',400);
     if(scheduler&&task.stage!=='待派工'&&task.executionMode!=='outsourced') {
       for(const item of task.items) {

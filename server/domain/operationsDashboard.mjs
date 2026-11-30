@@ -17,13 +17,15 @@ export function openTaskProjects(task,peopleById,now) {
   const ids=task.technicianIds??(task.technicianId?[task.technicianId]:[]);
   for(const item of task.items){
    if(item.status==='已完工')continue;
-   const external=task.executionMode==='outsourced';
+   const wholeOrderOutsourced=task.executionMode==='outsourced';
+   const external=wholeOrderOutsourced||item.executionMode==='outsourced';
+   const contractor=wholeOrderOutsourced?task.contractor:task.projectExecutions?.outsourced?.contractor;
    const ownerId=external?undefined:item.responsibleId||(ids.length===1?ids[0]:undefined);
    const person=peopleById.get(ownerId);
-   const ownerName=external?`外包 · ${task.contractor||'未记录'}`:person?.name||item.responsibleName||(ids.length===1&&ids[0]===ownerId&&task.technicianName)||'待指定';
+   const ownerName=external?`外包 · ${contractor||'未记录'}`:person?.name||item.responsibleName||(ids.length===1&&ids[0]===ownerId&&task.technicianName)||'待指定';
    const pause=ownerId&&task.workerPauses?.[ownerId];
-   const parts=(task.partsRequests||[]).filter(p=>external||p.ownerId===ownerId).map(p=>({...materialProgress(p,ownerId),recordedAt:p.recordedAt}));
-   if(task.partsRequirement)parts.push({...materialProgress(task.partsRequirement,ownerId,!external),recordedAt:task.partsRequirement.recordedAt});
+   const parts=(task.partsRequests||[]).filter(p=>wholeOrderOutsourced||(!external&&p.ownerId===ownerId)).map(p=>({...materialProgress(p,ownerId),recordedAt:p.recordedAt}));
+   if(task.partsRequirement&&(external||!task.projectExecutions?.outsourced))parts.push({...materialProgress(task.partsRequirement,ownerId,!external),recordedAt:task.partsRequirement.recordedAt});
    const waitingParts=parts.filter(p=>p.waiting),pickup=parts.some(p=>p.pickup);
    const inspection=item.status==='待检验';
    const flags=['unfinished'];

@@ -16,6 +16,7 @@ export function technicianCompletedProjects(rows, userId, month) {
     const task = row.snapshot;
     const owners = task.technicianIds ?? (task.technicianId ? [task.technicianId] : []);
     for (const item of task.items || []) {
+      if (item.executionMode === 'outsourced') continue;
       const owner = item.responsibleId || (owners.length === 1 ? owners[0] : undefined);
       if (owner !== userId || item.status !== '已完工') continue;
       // Legacy records may only have the order's inspection completion timestamp.

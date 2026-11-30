@@ -167,7 +167,7 @@ export async function assertInspectionCompleted(client,orderId) {
   if(rows[0]?.stage!=='维修完成') throw new HttpError(409,'请先完成维修检验再完结工单');
 }
 
-export async function assertRepairPhotoRecorded(client,task,ownerId,applicantId=ownerId,completionTask=task) {
+export async function assertRepairPhotoRecorded(client,task,ownerId,applicantId=ownerId,completionTask=task,requiresOutsourced=false) {
   const {rows}=await client.query("select 1 from files where order_id=$1 and kind in ('repair_progress_photo','repair_completed_photo') and coalesce(repair_round,0)=$2 and ($3::text is null or uploaded_by=$3) limit 1",[task.orderId,task.repairRound||0,ownerId||null]);
-  if(!rows.length&&!hasApprovedPhotoWaiver(completionTask,applicantId)) throw new HttpError(409,'请先上传至少一张本轮维修照片，或取得本人的无维修照片审批，再提交完工');
+  if(!rows.length&&!hasApprovedPhotoWaiver(completionTask,applicantId,requiresOutsourced)) throw new HttpError(409,'请先上传至少一张本轮维修照片，或取得本人的无维修照片审批，再提交完工');
 }
