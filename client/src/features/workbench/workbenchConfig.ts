@@ -13,14 +13,14 @@ export const primaryNavByRole: Record<RoleKey, string> = {
 };
 
 export const navItems: Array<{ label: string; icon: typeof LayoutDashboard; roles: RoleKey[] }> = [
-  { label: "工作台", icon: LayoutDashboard, roles: ["advisor", "manager"] },
+  { label: "工作台", icon: LayoutDashboard, roles: ["advisor", "manager", "frontdesk"] },
   { label: "完工核对", icon: ListChecks, roles: ["technician", "outsourcing"] },
   { label: "委托开单", icon: FilePenLine, roles: orderCreatorRoles },
   { label: "派工台", icon: Network, roles: ["advisor", "manager"] },
   { label: "检验任务", icon: ClipboardCheck, roles: ["advisor", "manager"] },
-  { label: "工单全览", icon: Files, roles: ["advisor", "manager"] },
+  { label: "工单全览", icon: Files, roles: ["advisor", "manager", "frontdesk"] },
   { label: "配件申请", icon: PackagePlus, roles: ["warehouse"] },
-  { label: "进货单生成", icon: Files, roles: ["advisor", "manager"] },
+  { label: "进货单生成", icon: Files, roles: ["advisor", "manager", "frontdesk"] },
   { label: "配件竞价", icon: Gavel, roles: ["warehouse", "manager"] },
   { label: "我的维修", icon: Wrench, roles: ["technician", "outsourcing"] },
   { label: "出车申请", icon: Route, roles: ["employee", "advisor", "manager", "technician", "frontdesk", "warehouse", "outsourcing"] },

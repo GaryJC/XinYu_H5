@@ -9,8 +9,8 @@ function setup(mode='internal') {
   let cursor=0;
   const state=[],calls=[],people=[{id:'one',name:'员工一'},{id:'two',name:'员工二'}];
   const react={useState(initial){const index=cursor++;if(!(index in state))state[index]=initial;return [state[index],next=>{state[index]=typeof next==='function'?next(state[index]):next;}];}};
-  const rows=[{id:1,name:'检查'},{id:2,name:'维修'}];
-  const task={version:1,stage:'待派工',executionMode:mode,items:rows,technicianIds:['old-team-member']};
+  const rows=[{id:1,name:'检查',executionMode:mode},{id:2,name:'维修',executionMode:mode}];
+  const task={version:1,stage:'待派工',executionMode:mode,contractor:'测试承包方',items:rows,technicianIds:['old-team-member']};
   const draft={rows,change(next){draft.rows=next;},stale:false};
   const modules={
     react,'react/jsx-runtime':jsx,
@@ -24,13 +24,19 @@ function setup(mode='internal') {
     './InspectionItems':{InspectionItems:'InspectionItems'},
     './RepairItemsEditor':{RepairItemsEditor:'RepairItemsEditor'},
     './ProjectReassignmentFields':{ProjectReassignmentFields:'ProjectReassignmentFields'},
+    './ProjectExecutionFields':{ProjectExecutionFields:'ProjectExecutionFields'},
     './DispatchExecutionFields':{DispatchExecutionFields:'DispatchExecutionFields'},
     './dispatch.css':{}
   };
-  const exports={};
-  const source=readFileSync(new URL('../client/src/features/dispatch/DispatchActionDialog.tsx',import.meta.url),'utf8');
-  const compiled=ts.transpileModule(source,{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022,jsx:ts.JsxEmit.ReactJSX}}).outputText;
-  vm.runInNewContext(compiled,{exports,require:name=>{assert.ok(name in modules,name);return modules[name];}});
+  function load(name) {
+    const exports={};
+    const source=readFileSync(new URL(`../client/src/features/dispatch/${name}`,import.meta.url),'utf8');
+    const compiled=ts.transpileModule(source,{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022,jsx:ts.JsxEmit.ReactJSX}}).outputText;
+    vm.runInNewContext(compiled,{exports,require:name=>{assert.ok(name in modules,name);return modules[name];}});
+    return exports;
+  }
+  modules['./useInlineDispatch']=load('useInlineDispatch.ts');
+  const exports=load('DispatchActionDialog.tsx');
   const controller={people:{technicians:people,contractors:[],inspectors:[]},summaries:[],act:async input=>{calls.push(input);return true;}};
   function render(){cursor=0;return exports.DispatchActionDialog({action:'assign',task,controller,onClose(){}});}
   function find(tree,predicate){if(!tree)return [];if(Array.isArray(tree))return tree.flatMap(n=>find(n,predicate));if(typeof tree!=='object')return [];return [...(predicate(tree)?[tree]:[]),...find(tree.props?.children,predicate)];}
@@ -52,11 +58,11 @@ test('initial assignment directly offers all technicians and submits only unique
 });
 test('initial assignment rejects a missing project owner without using the old team',()=>{
   const h=setup();h.render().props.onOk();assert.equal(h.calls.length,0);
-  assert.ok(h.find(h.render(),n=>n.type==='Alert'&&n.props.title.includes('逐项选择负责人')).length);
+  assert.ok(h.find(h.render(),n=>n.type==='Alert'&&n.props.title.includes('负责人')).length);
 });
 test('outsourced initial assignment does not require internal project owners',()=>{
   const h=setup('outsourced');const tree=h.render();
-  assert.equal(h.find(tree,n=>n.type==='RepairItemsEditor')[0].props.showResponsibilities,false);
+  assert.equal(h.find(tree,n=>n.type==='RepairItemsEditor')[0].props.selectExecution,true);
   tree.props.onOk();assert.equal(h.calls.length,1);
   assert.equal(h.calls[0].technicianIds.length,0);
 });

@@ -32,9 +32,10 @@ export async function currentPartsNotification(row,user,database) {
       ||parts.recordedAt!==row.payload.partsRecordedAt||parts.revision!==row.payload.partsRevision)return false;
     return row.kind==='配件申请已更新'||parts.mode!=='none'&&!parts.preparedAt&&!parts.issuedAt?row:undefined;
   }
-  const handler=user.id===row.recipient_id&&(data.executionMode==='outsourced'
-    ? user.id===data.assignedBy&&hasAnyRole(user,['manager','advisor'])
-    : hasAnyRole(user,['technician'])&&(data.technicianIds??[task.technician_id]).includes(user.id));
+  const externalHandler=user.id===data.assignedBy&&hasAnyRole(user,['manager','advisor'])
+    &&(data.executionMode==='outsourced'||data.projectExecutions?.outsourced&&(!row.payload.partsOwnerId||row.payload.preparationGroups?.some(group=>!group.partsOwnerId)));
+  const handler=user.id===row.recipient_id&&(externalHandler||data.executionMode!=='outsourced'
+    &&hasAnyRole(user,['technician'])&&(data.technicianIds??[task.technician_id]).includes(user.id));
   if(!handler)return false;
   if(row.kind==='配件可领取'&&row.payload.preparationGroups){
     if(!task||(data.repairRound||0)!==(row.payload.repairRound||0))return false;

@@ -2,7 +2,7 @@ import {hasAnyRole,hasRole} from './roles.mjs';
 import {isIndividualRepair,personalWorkOffer} from './repairProgress.mjs';
 
 const workers=task=>task.technicianIds??(task.technicianId?[task.technicianId]:[]);
-const ownItems=(task,id)=>task.executionMode==='outsourced'?task.items:task.items.filter(item=>item.responsibleId===id||!item.responsibleId&&workers(task).length===1&&workers(task)[0]===id);
+const ownItems=(task,id)=>task.executionMode==='outsourced'?task.items:task.items.filter(item=>item.executionMode!=='outsourced'&&(item.responsibleId===id||!item.responsibleId&&workers(task).length===1&&workers(task)[0]===id));
 // Status/timestamps change during normal repair. Assignment, projects and rework
 // define the approved scope; inspection returns explicitly remove approvals
 // for affected owners so one worker's rework does not invalidate a peer.

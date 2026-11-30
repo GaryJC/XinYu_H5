@@ -439,9 +439,11 @@ export type DispatchExecution = {
   handedOverAt?: string;
   receivedAt?: string;
 };
+export type ProjectExecutions = Partial<Record<"field" | "outsourced", DispatchExecution>>;
 export type DispatchStage = "回审" | "草稿" | "待客户签字" | "待派工" | "待接单" | "待开工" | "维修中" | "暂停" | "待检验" | "维修完成";
 export type DispatchItem = {
   id: number; name: string; status: RepairItemStatus;
+  executionMode?: DispatchExecution["executionMode"];
   responsibleId?: string; responsibleName?: string;
   startAt?: string; finishAt?: string; startedBy?: string; finishedBy?: string;
   inspectorName?: string; inspectedBy?: string; inspectedAt?: string; completionRecordedAt?: string; pickedAt?: string; rejectionReason?: string;
@@ -453,6 +455,7 @@ export type VehicleNameplateEnsureRequest = {requestId:string;repairRound:number
 export type PartsRequirement = { referencePhotoIds?:string[]; preparationOnly?:boolean; applicantId?:string; applicantName?:string; ownerId?:string; ownerName?:string; sourcePhotoIds?:string[]; revision?:number; batch?:number; preparedBy?:string; preparedName?:string; preparedAt?:string; issuedBy?:string; issuedName?:string; issuedAt?:string; recipientIds?:string[]; recipientName?:string; confirmedBy?:string; confirmedName?:string; confirmedAt?:string; mode:"none"|"list"|"photo"; items:Array<{name:string;quantity:number;unit:string;recipientId?:string;recipientName?:string;issuedAt?:string;issuedBy?:string;issuedName?:string;preparedAt?:string;preparedBy?:string;preparedName?:string}>; photoIds:string[]; recordedBy?:string; recordedName?:string; recordedAt?:string };
 export type RepairPhotoWaiver = {id:string;applicantId:string;applicantName:string;reason:string;requestedAt:string;repairRound:number;scope:string;status:"pending"|"approved"|"rejected";decidedBy?:string;decidedName?:string;decidedAt?:string;decisionReason?:string};
 export type DispatchTask = DispatchExecution & {
+  projectExecutions?: ProjectExecutions;
   repairPhotoWaivers?:RepairPhotoWaiver[];
   createdAt?: string;
   vehicleNameplateFileId?: string;
@@ -484,10 +487,11 @@ export type DispatchTask = DispatchExecution & {
   plate: string; dispatchNo: string; arrivalDate: string; orderStatus: WorkOrderStatus;
   faultDescription: string; overdue: boolean;
 };
-export type RepairItemEdit = {id?:number;name:string;responsibleId?:string;responsibleName?:string};
+export type RepairItemEdit = {id?:number;name:string;responsibleId?:string;responsibleName?:string;executionMode?:DispatchExecution["executionMode"]};
 export type PartsPreparationGroup = {partsOwnerId?:string;items:Array<{index:number;recipientId:string}>};
 export type DispatchActionName = "request-photo-waiver" | "approve-photo-waiver" | "reject-photo-waiver" | "complete-outsourced" | "update-technicians" | "update-due" | "send-review" | "submit-review" | "edit-repair-items" | "edit-parts" | "issue-parts" | "confirm-parts" | "record-parts" | "reopen-repair" | "retry-scheduler-notifications" | "start-order" | "submit-order" | "claim-inspection" | "reassign-inspection" | "retry-inspection-notifications" | "record-hours" | "assign" | "reassign" | "reoffer" | "cancel" | "accept" | "decline" | "start" | "finish" | "pick" | "pause" | "resume" | "submit" | "inspect" | "update" | "remind" | "retry-notification" | "reconcile";
 export type DispatchActionRequest = DispatchExecution & {
+  projectExecutions?: ProjectExecutions;
   waiverId?:string;
   deferredItemIds?:number[]; deferredReason?:string;
   preparationGroups?:PartsPreparationGroup[];

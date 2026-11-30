@@ -11,6 +11,7 @@ export function hasSubmittedPersonalWork(task,ownerId) {
 }
 export function personalParts(task,ownerId) {return task.partsRequests?.find(p=>p.ownerId===ownerId);}
 export function actionParts(task,input,actor) {
+  if(input.action==='record-parts'&&task.projectExecutions?.outsourced&&actor.id===task.assignedBy&&hasAnyRole(actor,['manager','advisor'])&&!input.partsOwnerId)return task.partsRequirement;
   const owner=input.partsOwnerId??(['accept','record-parts'].includes(input.action)&&individualRepair(task)?actor.id:undefined);
   return owner?personalParts(task,owner):task.partsRequirement;
 }
@@ -52,10 +53,10 @@ export function applyIndividualAction(task,input,actor,people,now,apply,{persona
   if(input.repairItems?.some(row=>row.id!==undefined&&!own.some(i=>i.id===row.id)||row.responsibleId&&row.responsibleId!==ownerId))throw new HttpError(403,'只能编辑和提交本人负责的项目');
   if(input.itemId!==undefined&&!own.some(i=>i.id===input.itemId))throw new HttpError(403,'只能操作本人负责的项目');
   const owner=people.find(p=>p.id===ownerId);
-  const scoped={...task,items:own,repairCatalog:task.repairCatalog||task.items,technicianIds:[ownerId],technicianId:ownerId,technicianName:owner?.name||own[0]?.responsibleName||ownerId,partsRequirement:requirement,partsRequests:undefined,workerPauses:undefined,workerOffers:warehouse&&personalWorkOffer(task,ownerId)?{[ownerId]:task.workerOffers[ownerId]}:undefined};
+  const scoped={...task,projectExecutions:undefined,items:own,repairCatalog:task.repairCatalog||task.items,technicianIds:[ownerId],technicianId:ownerId,technicianName:owner?.name||own[0]?.responsibleName||ownerId,partsRequirement:requirement,partsRequests:undefined,workerPauses:undefined,workerOffers:warehouse&&personalWorkOffer(task,ownerId)?{[ownerId]:task.workerOffers[ownerId]}:undefined};
   if(task.executionMode!=='outsourced')scoped.rework=isReworkTask(task,ownerId);
   if(task.workerPauses?.[ownerId])Object.assign(scoped,{stage:'暂停',...task.workerPauses[ownerId]});
-  if(scopedParts&&!task.workerPauses?.[ownerId]&&task.stage==='维修中'&&own.length&&own.every(i=>['待开工','待派工','待领料'].includes(i.status)))scoped.stage='待开工';
+  if((scopedParts||task.projectExecutions?.outsourced&&input.action==='start-order')&&!task.workerPauses?.[ownerId]&&task.stage==='维修中'&&own.length&&own.every(i=>['待开工','待派工','待领料'].includes(i.status)))scoped.stage='待开工';
   if(scopedParts&&input.action==='accept') {
     if(task.stage!=='待接单'&&offer?.status!=='pending')throw new HttpError(409,'任务已接单，请登记本人配件');
     scoped.stage='待接单';

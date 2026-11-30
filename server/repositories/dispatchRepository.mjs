@@ -28,16 +28,18 @@ export function mapTask(row) {
     version:row.version || 0, plate:row.vehicle_plate, dispatchNo:row.dispatch_no || '', arrivalDate:row.arrival_date, createdAt:row.created_at ? new Date(row.created_at).toISOString() : undefined,
     pendingRepairCount:row.pending_repair_count||0, inspectionDeferredCount:row.inspection_deferred_count||0, orderStatus:row.order_status, faultDescription:row.fault_description };
   const ids=task.technicianIds??(task.technicianId?[task.technicianId]:[]);
-  if(ids.length===1)task.items=task.items.map(item=>({...item,responsibleId:item.responsibleId||ids[0],responsibleName:item.responsibleName||(item.responsibleId&&item.responsibleId!==ids[0]?undefined:task.technicianName)}));
+  if(ids.length===1)task.items=task.items.map(item=>item.executionMode==='outsourced'?item:({...item,responsibleId:item.responsibleId||ids[0],responsibleName:item.responsibleName||(item.responsibleId&&item.responsibleId!==ids[0]?undefined:task.technicianName)}));
   task.overdue=dispatchMetric(task,'overdue');
   return task;
 }
-export async function getDispatchTask(client, id, actor, lock=false) {
+export async function getDispatchTask(client, id, actor, lock=false, {overview=false}={}) {
   // Always lock the parent first, including initial task creation and legacy endpoints.
   if(lock) await client.query('select id from work_orders where id=$1 for update',[id]);
   const {rows}=await client.query(`${projection} where wo.id=$1`,[id]);
   if(!rows[0]) throw new HttpError(404,'委托单不存在');
-  const task=mapTask(rows[0]); assertDispatchAccess(task,actor); return task;
+  const task=mapTask(rows[0]);
+  if (!(overview && actor.active && actor.shopId===task.shopId && hasRole(actor,'frontdesk'))) assertDispatchAccess(task,actor);
+  return task;
 }
 // Recheck queued inspection messages against the current task before delivery.
 export async function validateInspectionRecipient(notification, user, client=pool) {
@@ -78,7 +80,13 @@ export async function listDispatchTasks(actor, client=pool, query={}) {
       clauses.push(`(case when nullif(dt.data->'technicianIds','null'::jsonb) is null then dt.technician_id=${parameter}
         else dt.data->'technicianIds' @> jsonb_build_array(${parameter}::text) end)`);
     }
-    if(query.executionMode)clauses.push(`coalesce(nullif(dt.data->>'executionMode',''),'internal')=any(${bind(query.executionMode.split(','))}::text[])`);
+    if(query.executionMode) {
+      const modes=bind(query.executionMode.split(','));
+      clauses.push(`(case when dt.data->'projectExecutions' is not null then exists (
+        select 1 from jsonb_array_elements(coalesce(dt.data->'items','[]'::jsonb)) project
+        where coalesce(project->>'executionMode','internal')=any(${modes}::text[])
+      ) else coalesce(nullif(dt.data->>'executionMode',''),'internal')=any(${modes}::text[]) end)`);
+    }
     if(query.search) {
       const parameter=bind(query.search.toLowerCase());
       clauses.push(`(${['wo.id','wo.dispatch_no','wo.vehicle_plate'].map(column=>`strpos(lower(coalesce(${column},'')),${parameter})>0`).join(' or ')})`);
@@ -131,12 +139,12 @@ export async function saveDispatchTask(client, task, { metadataOnly = false, tec
     on conflict(order_id,client_item_id) do update set item_no=excluded.item_no,name=excluded.name,
       owner=excluded.owner,status=excluded.status,start_at=excluded.start_at,finish_at=excluded.finish_at,inspector=excluded.inspector`,
     [orderId,JSON.stringify(task.items.map((item,index)=>({id:item.id,position:index+1,name:item.name,
-      owner:item.responsibleName||task.technicianName||'待派工',status:item.status,start_at:item.startAt||'',finish_at:item.finishAt||'',
-      inspector:item.inspectorName||(task.executionMode==='outsourced'?'无需提检':'待检验')})))]);
+      owner:item.executionMode==='outsourced'?task.projectExecutions?.outsourced?.contractor:item.responsibleName||task.technicianName||'待派工',status:item.status,start_at:item.startAt||'',finish_at:item.finishAt||'',
+      inspector:item.inspectorName||(item.executionMode==='outsourced'||task.executionMode==='outsourced'?'无需提检':'待检验')})))]);
 
 }
-export async function dispatchDetail(actor,id,client=pool) {
-  const task=await getDispatchTask(client,id,actor);
+export async function dispatchDetail(actor,id,client=pool,options) {
+  const task=await getDispatchTask(client,id,actor,false,options);
   const {rows:events}=await client.query('select id,actor_name,action,detail,at from dispatch_events where order_id=$1 order by id desc',[id]);
   const {rows:notifications}=await client.query(`select n.id,n.kind,n.status,n.error,n.created_at,n.attempts,n.task_id,u.name
     from dispatch_notifications n join users u on u.id=n.recipient_id where n.order_id=$1

@@ -9,11 +9,12 @@ export function PartsPreparationDialog({controller:c,onClose}:{controller:Dispat
  const task=c.detail!.task;
  const [version]=useState(task.version);
  const groups=warehouseRequests([task]);
- const ids=task.executionMode==='outsourced'?[task.assignedBy].filter((id):id is string=>Boolean(id)):task.technicianIds??(task.technicianId?[task.technicianId]:[]);
- const people=[...c.people.technicians,...(c.people.dispatchers||[])].filter((p,index,all)=>p.active&&ids.includes(p.id)&&all.findIndex(o=>o.id===p.id)===index);
+ const recipientsFor=(task:typeof groups[number])=>task.executionMode==='outsourced'?[task.assignedBy].filter((id):id is string=>Boolean(id)):task.technicianIds??(task.technicianId?[task.technicianId]:[]);
+ const people=[...c.people.technicians,...(c.people.dispatchers||[])].filter((p,index,all)=>p.active&&all.findIndex(o=>o.id===p.id)===index);
  const key=(owner:string|undefined,index:number)=>JSON.stringify([owner||'',index]);
  const [recipients,setRecipients]=useState<Record<string,string>>(()=>Object.fromEntries(groups.flatMap(group=>{
   const parts=group.partsRequirement!,applicant=parts.ownerId||parts.applicantId||parts.recordedBy;
+  const ids=recipientsFor(group);
   const defaultId=ids.includes(applicant||'')?applicant:ids.length===1?ids[0]:'';
   return parts.items.map((_,index)=>[key(parts.ownerId,index),defaultId||'']);
  })));
@@ -48,7 +49,7 @@ export function PartsPreparationDialog({controller:c,onClose}:{controller:Dispat
      const row=key(parts.ownerId,index),prepared=Boolean(item.preparedAt||item.issuedAt||parts.preparedAt||parts.issuedAt);
      return <div className="parts-preparation-item" key={row}>
       <Checkbox disabled={disabled||!pendingKeys.includes(row)} checked={selected.includes(row)} onChange={e=>toggle([row],e.target.checked)}>{item.name} · {item.quantity} {item.unit}</Checkbox>
-      {prepared?<p><Tag color="green">已备齐</Tag>领料人：{item.recipientName||parts.recipientName||applicant}</p>:<label className="parts-preparation-recipient">领料人<Select aria-label={`${applicant}申请的${item.name}领料人`} placeholder="请选择领料人" value={recipients[row]||undefined} disabled={disabled||!pendingKeys.includes(row)} options={people.map(p=>({value:p.id,label:p.name}))} onChange={id=>setRecipients(rows=>({...rows,[row]:id}))}/></label>}
+      {prepared?<p><Tag color="green">已备齐</Tag>领料人：{item.recipientName||parts.recipientName||applicant}</p>:<label className="parts-preparation-recipient">领料人<Select aria-label={`${applicant}申请的${item.name}领料人`} placeholder="请选择领料人" value={recipients[row]||undefined} disabled={disabled||!pendingKeys.includes(row)} options={people.filter(p=>recipientsFor(group).includes(p.id)).map(p=>({value:p.id,label:p.name}))} onChange={id=>setRecipients(rows=>({...rows,[row]:id}))}/></label>}
      </div>;
     })}
    </section>;

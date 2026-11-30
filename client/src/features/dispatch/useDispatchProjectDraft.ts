@@ -2,7 +2,7 @@ import {useState} from 'react';
 import type {DispatchTask,RepairItemEdit} from '../../../../shared/types';
 
 export function projectRows(task:DispatchTask,ids=task.technicianIds??(task.technicianId?[task.technicianId]:[])):RepairItemEdit[] {
-  return task.items.map(item=>({id:item.id,name:item.name,responsibleId:task.stage==='待派工'?undefined:item.responsibleId??(ids.length===1?ids[0]:undefined),responsibleName:item.responsibleName}));
+  return task.items.map(item=>({id:item.id,name:item.name,responsibleId:task.stage==='待派工'||item.executionMode==='outsourced'?undefined:item.responsibleId??(ids.length===1?ids[0]:undefined),responsibleName:item.responsibleName,executionMode:task.stage==='待派工'?item.executionMode||task.executionMode:undefined}));
 }
 
 export function useDispatchProjectDraft(task:DispatchTask) {

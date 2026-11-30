@@ -133,7 +133,10 @@ export async function executeDispatchActionInTransaction(client,actor,id,raw,pen
       next.repairItemIdFloor=Math.min(next.repairItemIdFloor||0,added.id);
     }
 
-    if(['complete-outsourced','submit-review','submit-order','submit'].includes(input.action)) await assertRepairPhotoRecorded(client,task,task.executionMode!=='outsourced'&&individualRepair(task)?actor.id:undefined,actor.id,next);
+    if(['complete-outsourced','submit-review','submit-order','submit'].includes(input.action)) {
+      const personalPhoto=input.action==='complete-outsourced'?Boolean(task.projectExecutions?.outsourced):individualRepair(task);
+      await assertRepairPhotoRecorded(client,task,personalPhoto?actor.id:undefined,actor.id,next);
+    }
     const parts=actionParts(next,input,actor);
     const preparationGroups=input.preparationGroups?.map(group=>({...group,partsRequirement:actionParts(next,{partsOwnerId:group.partsOwnerId},actor)}));
     const preparedForRecipient=recipient=>preparationGroups?.map(group=>({...group,items:group.items.filter(item=>item.recipientId===recipient)})).filter(group=>group.items.length);
@@ -143,7 +146,7 @@ export async function executeDispatchActionInTransaction(client,actor,id,raw,pen
     if(input.action!=='update-technicians') await saveRepairRound(client,task,next,currentActor,input.action);
     await saveDispatchTask(client,next,{metadataOnly:input.action==='update-due'||photoWaiverActions.includes(input.action),techniciansOnly:input.action==='update-technicians'});
     if(input.action==='assign') await markDispatchPlan(client,id);
-    const detail={photoWaiver:photoWaiverActions.includes(input.action)?next.repairPhotoWaivers?.find(entry=>input.action==='request-photo-waiver'?entry.applicantId===actor.id:entry.id===input.waiverId):undefined,deferredItemIds:input.deferredItemIds,deferredReason:input.deferredReason,preparationGroups,partsPreparation:input.partsPreparation,partsIssue:input.partsIssue,reassignItemIds:input.reassignItemIds,previousItems:input.repairItems||['send-review','reassign','inspect'].includes(input.action)?task.items:undefined,partsRequirement:parts,roundKind:next.roundKind,repairRound:next.repairRound,items:next.items,reworkItemIds:input.reworkItemIds,additionalItems:input.additionalItems,workHours:next.workHours,previousWorkHours:task.workHours,executionMode:next.executionMode,contractor:next.contractor,outsourcingMode:next.outsourcingMode,stage:next.stage,note:input.note,reason:input.reason,pauseReason:input.pauseReason,itemId:input.itemId,rejectedItemIds:input.rejectedItemIds,
+    const detail={photoWaiver:photoWaiverActions.includes(input.action)?next.repairPhotoWaivers?.find(entry=>input.action==='request-photo-waiver'?entry.applicantId===actor.id:entry.id===input.waiverId):undefined,deferredItemIds:input.deferredItemIds,deferredReason:input.deferredReason,preparationGroups,partsPreparation:input.partsPreparation,partsIssue:input.partsIssue,reassignItemIds:input.reassignItemIds,previousItems:input.repairItems||['send-review','reassign','inspect'].includes(input.action)?task.items:undefined,partsRequirement:parts,roundKind:next.roundKind,repairRound:next.repairRound,items:next.items,reworkItemIds:input.reworkItemIds,additionalItems:input.additionalItems,workHours:next.workHours,previousWorkHours:task.workHours,executionMode:next.executionMode,projectExecutions:next.projectExecutions,contractor:next.contractor,outsourcingMode:next.outsourcingMode,stage:next.stage,note:input.note,reason:input.reason,pauseReason:input.pauseReason,itemId:input.itemId,rejectedItemIds:input.rejectedItemIds,
       technicianName:next.technicianName,previousTechnicianName:task.technicianName,inspectorName:next.inspectorName,dueAt:next.dueAt,urgent:next.urgent,previousDueAt:task.dueAt};
     if(removedConfirmations.length) detail.removedConfirmations=removedConfirmations;
     const {rows:[event]}=await client.query(`insert into dispatch_events(order_id,actor_id,actor_name,request_id,request_body,action,detail) values($1,$2,$3,$4,$5,$6,$7) returning id`,[id,actor.id,actor.name,input.requestId,JSON.stringify(input),input.action,JSON.stringify(detail)]);
@@ -178,6 +181,7 @@ export async function executeDispatchActionInTransaction(client,actor,id,raw,pen
     const add=(recipient,kind)=>{ if(recipient) recipients.push({recipient,kind}); };
     const handlers=t=>t.executionMode==='outsourced' ? people.filter(p=>p.active && p.id===t.assignedBy).map(p=>p.id) : technicianIds(t);
     const addHandlers=(t,kind)=>handlers(t).forEach(id=>add(id,kind));
+    const assignmentSummary=(t,recipient)=>t.items.filter(item=>!t.projectExecutions||item.responsibleId===recipient).map(item=>item.name).join('、').slice(0,200);
     const removedFor=recipient=>removedProjects.filter(item=>item.responsibleId?item.responsibleId===recipient:technicianIds(task).includes(recipient));
     const removedRecipients=new Set(removedProjects.flatMap(item=>item.responsibleId?[item.responsibleId]:technicianIds(task)));
     removedRecipients.forEach(recipient=>add(recipient,'维修项目已删除'));
@@ -197,6 +201,7 @@ export async function executeDispatchActionInTransaction(client,actor,id,raw,pen
       affected.forEach(id=>add(id,'项目改派'));
     } else {
       if(input.action==='reoffer'&&declinedWorkOffers(task).length&&!task.feedback)declinedWorkOffers(task).forEach(([id])=>recipients.push({recipient:id,kind:'新派工',payload:{summary:next.items.filter(item=>item.responsibleId===id).map(item=>item.name).join('、').slice(0,200),notice:'请重新确认本人接单。'}}));
+      else if(input.action==='assign'&&next.projectExecutions)handlers(next).forEach(recipient=>recipients.push({recipient,kind:'新派工',payload:{summary:assignmentSummary(next,recipient)}}));
       else if(['assign','reassign','reoffer','reconcile','reopen-repair'].includes(input.action) && next.stage!=='维修完成') addHandlers(next,input.action==='reopen-repair'?(next.roundKind==='additional'?'追加维修派工':'返工派工'):'新派工');
       if(['reassign','cancel'].includes(input.action)) addHandlers(task,input.action==='cancel'?'派工已撤销':'任务已改派');
     }
@@ -210,7 +215,7 @@ export async function executeDispatchActionInTransaction(client,actor,id,raw,pen
       await client.query(`insert into dispatch_inspection_notifications(event_id,order_id) values($1,$2) on conflict do nothing`,[event.id,id]);
     }
     recipients.push(...partsSubmissionNotifications(task,next,input,actor,people));
-    const addPartsHandlers=kind=>next.executionMode!=='outsourced'&&parts?.ownerId?add(parts.ownerId,kind):addHandlers(next,kind);
+    const addPartsHandlers=kind=>next.executionMode!=='outsourced'&&parts?.ownerId?add(parts.ownerId,kind):next.projectExecutions?.outsourced?add(next.assignedBy,kind):addHandlers(next,kind);
     if(input.action==='edit-parts') addPartsHandlers('配件需求已调整');
     if(input.action==='accept'&&parts?.preparedAt&&!parts?.issuedAt) addPartsHandlers('配件可领取');
     if(input.action==='confirm-parts') {if(input.preparationGroups)[...new Set(input.preparationGroups.flatMap(group=>group.items.map(row=>row.recipientId)))].forEach(id=>add(id,'配件可领取'));else if(input.partsPreparation)[...new Set(input.partsPreparation.map(row=>row.recipientId))].forEach(id=>add(id,'配件可领取'));else addPartsHandlers('配件可领取');}

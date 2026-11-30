@@ -15,9 +15,9 @@ export async function removeRepairPhotos(client, actor, orderId, fileIds) {
     throw new HttpError(400, '请选择要删除的维修照片（每次最多 100 张）');
   const task = await getDispatchTask(client, orderId, actor, true);
   const { rows: users } = await client.query('select role,active,shop_id from users where id=$1', [actor.id]);
-  const owner = task.executionMode==='outsourced'
+  const owner = task.projectExecutions?.outsourced&&hasAnyRole(actor,['manager','advisor']) || (task.executionMode==='outsourced'
     ? hasAnyRole(actor,['manager','advisor'])
-    : hasAnyRole(actor,['technician'])&&technicianIds(task).includes(actor.id);
+    : hasAnyRole(actor,['technician'])&&technicianIds(task).includes(actor.id));
   if (!users[0]?.active || users[0].role !== actor.role || users[0].shop_id !== task.shopId || !owner || task.needsReview)
     throw new HttpError(403, '仅当前维修工可删除维修照片');
   if (!['待开工','维修中','暂停','回审',...(task.executionMode==='outsourced'?['待检验']:[])].includes(task.stage)) throw new HttpError(409, '当前状态不能删除维修照片');

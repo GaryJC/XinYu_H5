@@ -13,7 +13,7 @@ function basePresentation(task:Pick<DispatchTask,'repairRound'|'stage'|'rejected
  };
  // A past success is not evidence that this round has passed inspection or been written.
  if(!job||historical||job.status==='synced'&&task.stage!=='维修完成')return;
- const title=job.status==='manual'?(job.error?.startsWith('管理员 ')?'润丰写回已确认人工登记':'外包任务 · 润丰需人工登记'):job.status==='synced'?'本轮维修项目已写入润丰':job.status==='failed'?'本轮润丰写回失败':job.enabled?'本轮维修项目待写入润丰':'本轮维修项目待写入润丰 · 直写尚未启用';
+ const title=job.status==='manual'?(job.error?.startsWith('管理员 ')?'润丰写回已确认人工登记':'润丰需人工登记'):job.status==='synced'?'本轮维修项目已写入润丰':job.status==='failed'?'本轮润丰写回失败':job.enabled?'本轮维修项目待写入润丰':'本轮维修项目待写入润丰 · 直写尚未启用';
  return {type:job.status==='synced'?'success':job.status==='failed'?'error':'info',title,description:job.error||undefined,canRetry:['failed','synced'].includes(job.status)};
 }
 

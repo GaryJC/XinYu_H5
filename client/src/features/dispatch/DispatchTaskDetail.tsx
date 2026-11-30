@@ -53,17 +53,23 @@ export function DispatchTaskDetail({controller,user,readyForFocus=true}:{control
   const unsigned=['草稿','待客户签字'].includes(task.orderStatus);
   const workers=task.technicianIds??(task.technicianId?[task.technicianId]:[]);
   const outsourced=task.executionMode==='outsourced';
+  const outsourcedItems=task.projectExecutions?.outsourced?task.items.filter(item=>item.executionMode==='outsourced'):[];
+  const externalOpen=outsourcedItems.some(item=>item.status!=='已完工');
+  const externalApplicant=externalOpen&&task.assignedBy===user.id&&controller.manager;
   const owner=outsourced?controller.manager:workers.includes(user.id)&&hasRole(user,'technician');
   const partsApplicant=outsourced?task.assignedBy===user.id&&hasAnyRole(user,['manager','advisor']):owner;
   const inspect=hasPendingInspection(task) && (hasRole(user,'manager')||task.inspectorId===user.id) && hasInspectionRole(user) && allowsInspectionParticipation(task,user);
   const waitingForParts=hasUnpreparedParts(task);
+  const mayRecordExternalParts=externalApplicant&&['待接单','待开工','维修中','暂停','回审'].includes(task.stage);
   const actions:DispatchActionName[]=[];
   if(controller.manager&&!unsigned) {
     if(task.needsReview) {if(hasRole(user, 'manager')) actions.push('reconcile');}
     else {
       if(['待接单','待开工'].includes(task.stage)&&!task.firstStartedAt&&!task.startHistoryUnknown&&!task.items.some(i=>i.startAt||['维修中','待检验','已完工'].includes(i.status))) actions.push('cancel');
       if(hasDeclinedWork(task)) actions.push('reoffer');
-      if(task.executionMode==='outsourced'&&task.stage!=='维修完成') actions.push('update');
+      if((task.executionMode==='outsourced'||task.projectExecutions)&&!['待派工','维修完成'].includes(task.stage)) actions.push('update');
+      if(externalOpen&&!waitingForParts&&['待接单','待开工','维修中','回审'].includes(task.stage)
+        &&outsourcedItems.every(item=>['维修中','已完工'].includes(item.status)))actions.push('complete-outsourced');
     }
     if(!['待派工','维修完成'].includes(task.stage)) actions.push('remind');
   }
@@ -75,7 +81,7 @@ export function DispatchTaskDetail({controller,user,readyForFocus=true}:{control
     if(outsourced&&!waitingForParts&&task.items.length&&['待开工','维修中','待检验','回审'].includes(task.stage)) {
       actions.push(task.items.some(item=>['待开工','待派工','待领料'].includes(item.status))?'start-order':'complete-outsourced');
     }
-    if(!outsourced&&!waitingForParts&&task.stage==='维修中'&&task.items.length&&task.items.every(i=>['待检验','已完工'].includes(i.status))) actions.push('submit');
+    if(!outsourced&&!task.projectExecutions?.outsourced&&!waitingForParts&&task.stage==='维修中'&&task.items.length&&task.items.every(i=>['待检验','已完工'].includes(i.status))) actions.push('submit');
   }
   const independent=allowsInspectionParticipation(task,user);
   if(!outsourced&&['待检验','维修完成'].includes(task.stage)&&(task.orderStatus!=='完成'||Boolean(task.repairRound))&&independent&&hasInspectionRole(user)&&!task.needsReview) actions.push('send-review');
@@ -114,9 +120,10 @@ export function DispatchTaskDetail({controller,user,readyForFocus=true}:{control
     {!hasPendingInspection(task)||task.items.some(item=>!['待检验','已完工'].includes(item.status))?<section className="task-projects">
     <h3>维修项目 · {task.items.filter(i=>['待检验','已完工'].includes(i.status)).length}/{task.items.length} {outsourced?'已完成':'已提报或通过'}</h3>
     {controller.manager&&!unsigned&&!task.needsReview&&(['待派工','待接单','待开工','维修中','暂停'].includes(task.stage)||task.stage==='回审'&&task.executionMode!=='outsourced'||task.stage==='维修完成'&&task.orderStatus==='待结算'&&task.executionMode!=='outsourced')?<DispatchProjectsEditor key={task.orderId} task={task} controller={controller} actionsTarget={projectActionsTarget}/>:task.items.map(item=><Card key={item.id} data-repair-item-id={item.id} tabIndex={-1} size="small" title={item.name} extra={<Tag>{item.status}</Tag>}>
-      <p>{outsourced?'承包方':'负责人'}：{outsourced?task.contractor:item.responsibleName||'待指定'}</p>
-      <div className="dispatch-item-times"><span>开工：{displayTime(item.startAt)}</span><span>完工提报：{displayTime(item.finishAt)}</span>{!outsourced?<span>检验：{item.inspectorName||'未检验'} · {displayTime(item.inspectedAt)}</span>:null}<span>领料确认：{displayTime(item.pickedAt)}</span></div>
-      <DispatchItemProgressActions task={task} item={item} controller={controller} enabled={owner&&!unsigned}/>
+      <p>{outsourced||item.executionMode==='outsourced'?'承包方':'负责人'}：{item.executionMode==='outsourced'?task.projectExecutions?.outsourced?.contractor:outsourced?task.contractor:item.responsibleName||'待指定'}</p>
+      {item.executionMode?<Tag>{executionLabels[item.executionMode]}</Tag>:null}
+      <div className="dispatch-item-times"><span>开工：{displayTime(item.startAt)}</span><span>完工提报：{displayTime(item.finishAt)}</span>{!outsourced&&item.executionMode!=='outsourced'?<span>检验：{item.inspectorName||'未检验'} · {displayTime(item.inspectedAt)}</span>:null}<span>领料确认：{displayTime(item.pickedAt)}</span></div>
+      <DispatchItemProgressActions task={task} item={item} controller={controller} enabled={(task.projectExecutions?.outsourced?controller.manager&&item.executionMode==='outsourced':owner)&&!unsigned}/>
     </Card>)}
     </section>:null}
     {hasPendingInspection(task)?<PassedInspectionItems items={task.items}/>:null}
@@ -124,16 +131,24 @@ export function DispatchTaskDetail({controller,user,readyForFocus=true}:{control
     <div ref={recordsRef} tabIndex={-1} className="task-section-anchor" role="region" aria-label="配件与处理记录">
     <RepairWritebackStatus controller={controller} admin={hasRole(user, 'manager')}/>
     <TaskPartsSummary task={task}/>
-    {outsourced&&waitingForParts?<Alert type="info" showIcon title="配件尚未全部备齐，请等待仓库确认后再开工或登记完工。"/>:null}
-    {owner||partsApplicant||controller.manager?<RepairPhotoPanel user={user} controller={controller} editable={(owner||partsApplicant)&&!unsigned&&!task.needsReview&&(['待开工','维修中','暂停','回审'].includes(task.stage)||outsourced&&task.stage==='待检验')} onBlocked={setPhotoBlocked}/>:null}
-    {partsApplicant&&!unsigned&&!task.needsReview&&['待开工','维修中','暂停','回审'].includes(task.stage)?<Button onClick={()=>setPartsDialog(true)} disabled={controller.busy}>{(task.partsRequirement?.issuedAt||task.partsRequirement?.preparedAt)?"追加配件申请":"补充／修改配件需求"}</Button>:null}
+    {(outsourced||externalOpen)&&waitingForParts?<Alert type="info" showIcon title="配件尚未全部备齐，请等待仓库确认后再开工或登记完工。"/>:null}
+    {owner||partsApplicant||controller.manager?<RepairPhotoPanel user={user} controller={controller} editable={(owner||partsApplicant||externalOpen&&controller.manager)&&!unsigned&&!task.needsReview&&(['待开工','维修中','暂停','回审'].includes(task.stage)||outsourced&&task.stage==='待检验')} onBlocked={setPhotoBlocked}/>:null}
+    {(mayRecordExternalParts||partsApplicant&&['待开工','维修中','暂停','回审'].includes(task.stage))&&!unsigned&&!task.needsReview?<Button onClick={()=>setPartsDialog(true)} disabled={controller.busy}>{(task.partsRequirement?.issuedAt||task.partsRequirement?.preparedAt)?(externalApplicant?"追加外包配件申请":"追加配件申请"):(externalApplicant?"外包配件需求":"补充／修改配件需求")}</Button>:null}
     {files.length?<><h3>维修附件</h3><Space wrap>{files.map(file=>file.mimeType.startsWith('image/')?<AuthenticatedImage key={file.id} fileId={file.id} alt={file.originalName} width={140} height={100}/>:<Button key={file.id} onClick={()=>void openFile(file.id,file.originalName)}>{file.originalName}</Button>)}</Space></>:null}
     {hasPendingInspection(task)&&!task.inspectorId&&controller.inspectionLead&&detail.inspectionNotification&&detail.inspectionNotification.status!=='ready'&&detail.inspectionNotification.status!=='obsolete'?<Alert type={detail.inspectionNotification.error?'warning':'info'} title={detail.inspectionNotification.error||'正在安排检验通知'} description="工单已进入待检验队列，可重试检验通知。"/>:null}
     {controller.manager?detail.schedulerNotifications?.filter(job=>job.error).map(job=><Alert key={job.eventId} type="warning" showIcon title={`${job.kind}通知未完成`} description={job.error} action={<Button loading={controller.busy} disabled={controller.busy} onClick={()=>void controller.act({action:'retry-scheduler-notifications',notificationJobId:job.eventId})}>重试</Button>}/>):null}
     <Collapse size="small" items={[{key:"info",label:"任务信息与关键时间",children:<Descriptions column={1} size="small" items={[
       {key:'number',label:'委托单',children:task.orderId},
       {key:'dispatch',label:'派工号',children:task.dispatchNo||'待业务平台回填'},
-      {key:'execution',label:'执行方式',children:executionLabels[task.executionMode||'internal']},
+      {key:'execution',label:'执行方式',children:task.projectExecutions?[...new Set(task.items.map(item=>executionLabels[item.executionMode||'internal']))].join('、'):executionLabels[task.executionMode||'internal']},
+      ...(['field','outsourced'] as const).flatMap(mode=>{
+        const group=task.projectExecutions?.[mode];
+        if(!group)return [];
+        return [...Object.entries(executionTextFields),...Object.entries(executionTimeFields)].flatMap(([key,label])=>{
+          const value=group[key as keyof (typeof executionTextFields & typeof executionTimeFields)];
+          return value?[{key:`${mode}-${key}`,label:`${executionLabels[mode]} · ${label}`,children:key in executionTimeFields?displayTime(value):value}]:[];
+        });
+      }),
       ...Object.entries(executionTextFields).filter(([key])=>task[key as keyof typeof executionTextFields]).map(([key,label])=>({key,label,children:task[key as keyof typeof executionTextFields]})),
       ...Object.entries(executionTimeFields).filter(([key])=>task[key as keyof typeof executionTimeFields]).map(([key,label])=>({key,label,children:displayTime(task[key as keyof typeof executionTimeFields])})),
       ...(task.executionMode==='outsourced'?[{key:'outsourcingMode',label:'外包施工方式',children:task.outsourcingMode==='offsite'?'车辆外送整包维修':'承包方到店施工'},{key:'fee',label:'约定费用',children:task.agreedFee==null?'未填写':`¥${task.agreedFee.toFixed(2)}`}]:[]),
@@ -174,7 +189,7 @@ export function DispatchTaskDetail({controller,user,readyForFocus=true}:{control
       if(action==='inspect'){if(!inspectionDraft.complete){controller.setError('请先为每个待检项目选择通过、退回或待定');return;}setInspectionReview({version:task.version,choices:{...inspectionDraft.choices}});setDialog(action);}
       else if(action==='accept')setPartsDialog(true);else if(['resume','reoffer','remind','claim-inspection','retry-inspection-notifications'].includes(action)) void controller.act({action});else setDialog(action);
     }}>{action==='inspect'?(inspectionDraft.complete?`提交检验结果（通过 ${inspectionDraft.pending.length-inspectionDraft.rejectedItemIds.length-inspectionDraft.deferredItemIds.length} · 退回 ${inspectionDraft.rejectedItemIds.length} · 待定 ${inspectionDraft.deferredItemIds.length}）`:`还剩 ${inspectionDraft.pending.filter(item=>!inspectionDraft.choices[item.id]).length} 项未确认`):actionLabels[action]}</Button>)}</Space></div>:null}
-    {partsDialog?<PartsRequirementDialog controller={controller} accepting={task.stage==='待接单'} onClose={()=>setPartsDialog(false)}/>:null}
+    {partsDialog?<PartsRequirementDialog controller={controller} accepting={task.stage==='待接单'&&!externalApplicant} onClose={()=>setPartsDialog(false)}/>:null}
     {dialog?<DispatchActionDialog key={`${task.orderId}-${dialog}`} action={dialog} task={task} controller={controller} inspectionReview={inspectionReview} onClose={()=>setDialog(undefined)}/>:null}
   </div>;
 }

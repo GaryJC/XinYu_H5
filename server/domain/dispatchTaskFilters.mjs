@@ -50,7 +50,7 @@ export function filterDispatchTasks(tasks, actor, query={}, projections=new Map(
     }
     if(workloadOrders&&!workloadOrders.has(t.orderId))return false;
     if(!workloadOrders && query.technicianId && !technicianIds(t).includes(query.technicianId)) return false;
-    if(executionModes.length && !executionModes.includes(t.executionMode||'internal')) return false;
+    if(executionModes.length && !(t.projectExecutions?t.items.some(item=>executionModes.includes(item.executionMode||'internal')):executionModes.includes(t.executionMode||'internal'))) return false;
     if(query.stage==='无照片待审批'&&(!hasAnyRole(actor,['manager','advisor'])||!pendingPhotoWaivers(original).some(entry=>entry.applicantId!==actor.id)))return false;
     if(query.stage==='返工' && !isReworkTask(original,personal?actor.id:undefined))return false;
     if(query.stage==='回审&维修中' && !['回审','维修中'].includes(t.stage)) return false;

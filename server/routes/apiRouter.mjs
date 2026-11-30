@@ -98,8 +98,11 @@ export async function handleApiRequest(req, res, url) {
 
   if (await handlePurchaseDocuments(req, res, url, currentUser)) return true;
   if (await handleVehicleTrips(req, res, url, currentUser)) return true;
+  const overviewRead = (req.method==="GET" && /^\/api\/work-orders\/[^/]+\/overview$/.test(url.pathname))
+    || (req.method==="POST" && /^\/api\/work-orders\/[^/]+\/photo-document$/.test(url.pathname));
   const orderEntry = isOrderEntryRequest(req.method, url.pathname);
   if (orderEntry) requireAnyRole(currentUser, applicationRoles);
+  else if(overviewRead) requireAnyRole(currentUser, ["advisor","manager","frontdesk"]);
   else requireAnyRole(currentUser, ["advisor", "manager", "technician", "warehouse", "outsourcing"]);
   if(await handleVehicleLicenseHistory(req,res,url,currentUser))return true;
 

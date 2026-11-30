@@ -64,7 +64,7 @@ test('worker preview and export preserve results; concurrent same user rejected'
  const input={files:[file(source())],rules:defaultRules};const pending=processPurchaseDocuments(user,input,'preview');
  await assert.rejects(processPurchaseDocuments(user,input,'preview'),e=>e.status===429);
  const result=await pending;assert.equal(result.summary.total,20);
- const out=await processPurchaseDocuments(user,input,'generate');assert.equal(out.name,'进货单.zip');assert.ok(Object.keys(unzipSync(Buffer.from(out.base64,'base64'))).some(n=>n==='核对清单.xlsx'));
+ const out=await processPurchaseDocuments({...user,role:'frontdesk'},input,'generate');assert.equal(out.name,'进货单.zip');assert.ok(Object.keys(unzipSync(Buffer.from(out.base64,'base64'))).some(n=>n==='核对清单.xlsx'));
 });
 test('labor line inside parts does not swallow following parts; ambiguous oils are flagged',()=>{
  const r=prepareDocuments(readDocuments([file(source([['工时费',1,100,100],['机油滤芯',1,20,20],['机油5W30',1,100,100]]))]),defaultRules,'s');

@@ -1,8 +1,9 @@
+export const hasOutsourcedProjects = task => task.executionMode==='outsourced' || Boolean(task.projectExecutions?.outsourced);
 export const hasPendingInspection = task => task.executionMode!=='outsourced' && !task.needsReview && ['维修中','回审','待检验','暂停'].includes(task.stage) && task.items.some(item=>item.status==='待检验');
 export const allWorkersHaveItems = task => (task.technicianIds ?? (task.technicianId?[task.technicianId]:[])).every(id=>[...task.items,...(task.deferredItems||[])].some(item=>item.responsibleId===id));
 
 // A personal pause survives team changes, including legacy tasks without personal parts requests.
-export const isIndividualRepair = task => task.executionMode!=='outsourced' && ((task.technicianIds??(task.technicianId?[task.technicianId]:[])).length>1||Boolean(task.partsRequests?.length)||Object.keys(task.workerPauses||{}).length>0||Object.keys(task.workerOffers||{}).length>0);
+export const isIndividualRepair = task => task.executionMode!=='outsourced' && (Boolean(task.projectExecutions?.outsourced)||(task.technicianIds??(task.technicianId?[task.technicianId]:[])).length>1||Boolean(task.partsRequests?.length)||Object.keys(task.workerPauses||{}).length>0||Object.keys(task.workerOffers||{}).length>0);
 
 // A declined/reopened personal offer must survive a coworker's acceptance.
 export function personalWorkOffer(task,ownerId) {
@@ -40,7 +41,7 @@ export const hasUnpreparedParts = task => [task.partsRequirement,...(task.execut
 
 // A satisfied personal request supersedes the legacy shared gate only for that worker.
 export function hasUnpreparedSharedParts(task,ownerId) {
- if(!isIndividualRepair(task))return false;
+ if(!isIndividualRepair(task)||task.projectExecutions?.outsourced)return false;
  const personal=task.partsRequests?.find(parts=>parts.ownerId===ownerId);
  if(personal&&!hasUnpreparedParts({partsRequirement:personal}))return false;
  return hasUnpreparedParts({partsRequirement:task.partsRequirement});
@@ -53,7 +54,7 @@ export function canStartRepairWithParts(task,ownerId=task.technicianId,sharedPar
  const individual=isIndividualRepair(task);
  const personal=individual?task.partsRequests?.find(parts=>parts.ownerId===ownerId):task.partsRequirement;
  if(personal?.mode==='none')return true;
- const shared=sharedPartsRequirement??(individual?task.partsRequirement:undefined);
+ const shared=sharedPartsRequirement??(individual&&!task.projectExecutions?.outsourced?task.partsRequirement:undefined);
  const needs=parts=>Boolean(parts&&parts.mode!=='none');
  const ready=parts=>Boolean(parts?.preparedAt||parts?.issuedAt||parts?.items?.some(item=>item.preparedAt||item.issuedAt));
  const sharedReady=explicit=>{

@@ -8,7 +8,7 @@ const stage = `case when wo.customer_signature_review->>'state'='pending'
   when wo.status in ('草稿','待客户签字','待处理纸质委托书') then wo.status
   else coalesce(dt.stage,case when wo.status in ('待结算','完成') then '维修完成'
     when wo.status='维修中' then '维修中' else '待派工' end) end`;
-const category = `case when (${stage}) in ('待结算','完成','维修完成') then '已完成' else (${stage}) end`;
+export const archiveStatusCategory = `case when (${stage}) in ('待结算','完成','维修完成') then '已完成' else (${stage}) end`;
 const person = column => `case when trim(coalesce(${column},'')) in ('','待派工','未分配') then '未分配' else trim(${column}) end`;
 const source = 'from work_orders wo left join dispatch_tasks dt on dt.order_id=wo.id';
 
@@ -31,7 +31,7 @@ export function archiveQuery(scope, query = {}) {
     try { values = JSON.parse(query[key]); } catch { throw new HttpError(400, '筛选参数无效'); }
     if (!Array.isArray(values) || values.length > 100 || values.some(v => typeof v !== 'string')) throw new HttpError(400, '筛选参数无效');
     if (!values.length) continue;
-    if (key === 'statuses') clauses.push(`(${category})=any(${bind(values.map(v => ['待结算','完成','维修完成'].includes(v)?'已完成':v))}::text[])`);
+    if (key === 'statuses') clauses.push(`(${archiveStatusCategory})=any(${bind(values.map(v => ['待结算','完成','维修完成'].includes(v)?'已完成':v))}::text[])`);
     if (key === 'advisors') clauses.push(`(${person('wo.advisor')})=any(${bind(values)}::text[])`);
     if (key === 'technicians') clauses.push(`exists(select 1 from regexp_split_to_table(coalesce(wo.technician,''),'[、,，;；]') name where (${person('name')})=any(${bind(values)}::text[]))`);
   }
@@ -61,7 +61,7 @@ export async function workOrderPageRows(scope, query, database = pool) {
 }
 
 export async function archiveMetadata(scope, database = pool) {
-  const { rows } = await database.query(`select distinct ${category} as status, ${person('wo.advisor')} as advisor, coalesce(wo.technician,'') as technician ${source} ${scope.where}`, scope.params);
+  const { rows } = await database.query(`select distinct ${archiveStatusCategory} as status, ${person('wo.advisor')} as advisor, coalesce(wo.technician,'') as technician ${source} ${scope.where}`, scope.params);
   const unique = values => [...new Set(values)].sort((a,b)=>a.localeCompare(b,'zh-CN')).map(value=>({value,label:value}));
   return { statuses: unique(rows.map(r=>r.status)), advisors: unique(['未分配',...rows.map(r=>r.advisor)]),
     technicians: unique(['未分配',...rows.flatMap(r=>r.technician.split(/[、,，;；]/).map(n=>!n.trim()||['待派工','未分配'].includes(n.trim())?'未分配':n.trim()))]) };

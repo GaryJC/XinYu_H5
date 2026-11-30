@@ -86,6 +86,7 @@ export async function assertFileReadAccess(fileId, user, database = pool) {
   if (!user.shopId || file.shop_id !== user.shopId) throw new HttpError(403, "无权访问其他门店文件");
   if (hasRole(user, 'manager')) return;
   if (user.id && file.uploaded_by === user.id || isOrderAdvisor(file.advisor_user_id, file.advisor, user)) return;
+  if (user.active && hasRole(user,'frontdesk') && file.order_id) return;
   if (hasRole(user, 'advisor') && file.advisor) return;
   if (user.active && hasRole(user, 'warehouse') && file.order_id && file.status && ["repair_parts_photo","vehicle_nameplate_photo"].includes(file.kind) && !["草稿","待客户签字","待处理纸质委托书"].includes(file.status)) return;
   if(user.active&&hasRole(user,'warehouse')&&file.order_id&&['vehicle_license','repair_order_photo','damage_photo','other','repair_progress_photo','repair_completed_photo'].includes(file.kind)) {

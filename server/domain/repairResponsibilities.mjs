@@ -5,6 +5,7 @@ export function resolveRepairResponsibilities(task,people,{required=false,reject
  if(task.executionMode==='outsourced')return task;
  const ids=task.technicianIds??(task.technicianId?[task.technicianId]:[]);
  for(const item of task.items) {
+  if(item.executionMode==='outsourced'){delete item.responsibleId;delete item.responsibleName;continue;}
   const locked=['待检验','已完工'].includes(item.status);
   // Submitted work keeps its server-recorded owner after handover, even if that
   // employee has since left the current team. Client edits cannot change locked owners.
@@ -24,6 +25,7 @@ export function transferUnfinishedResponsibilities(task) {
  for(const item of task.items) {
   if(['待检验','已完工'].includes(item.status))continue;
   delete item.responsibleId;delete item.responsibleName;
+  if(item.executionMode==='outsourced')continue;
   if((task.executionMode!=='outsourced'||task.contractorId)&&ids.length===1)item.responsibleId=ids[0];
  }
 }

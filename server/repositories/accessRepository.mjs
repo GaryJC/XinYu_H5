@@ -20,6 +20,8 @@ function archiveVisibility(role, user) {
     };
   }
 
+  if (roles.includes("frontdesk")) return { predicate: shop, params: [user.shopId] };
+
   const assignments = ["(nullif($2::text,'') is not null and (wo.advisor_user_id=$2 or (wo.advisor_user_id is null and nullif($3::text,'') is not null and wo.advisor=$3)))"];
   if (roles.includes("technician")) assignments.push("exists (select 1 from dispatch_tasks dt where dt.order_id=wo.id and (dt.technician_id=$2 or dt.data->'technicianIds' ? $2))");
   return { predicate: `${shop} and (${assignments.join(" or ")})`, params: [user.shopId, user.id, user.name] };

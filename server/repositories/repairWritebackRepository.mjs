@@ -1,3 +1,4 @@
+import {hasOutsourcedProjects} from '../../shared/repairProgress.mjs';
 import { mergePendingWriteback } from '../domain/pendingRepairs.mjs';
 import { readPendingRepairs } from './pendingRepairsRepository.mjs';
 import {validateLegacyRepairStrings} from './legacyRepairWritebackRepository.mjs';
@@ -8,15 +9,17 @@ import {repairWritebackSimulationEnabled} from '../domain/repairWritebackSimulat
 import {readRepairWritebackSimulation,retryRepairWritebackSimulation} from './repairWritebackSimulationRepository.mjs';
 export async function enqueueRepairWriteback(client,task,eventId,{deferValidation=false}={}) {
  const rounds=await readRepairRounds(client,task.orderId);
- const roundOnly=task.executionMode!=='outsourced'&&hasEarlierOutsourcedRound(rounds,task.repairRound);
+ const mixed=Boolean(task.projectExecutions?.outsourced);
+ const manual=task.executionMode==='outsourced'||mixed;
+ const roundOnly=!manual&&hasEarlierOutsourcedRound(rounds,task.repairRound);
  const {rows:users}=await client.query('select id,legacy_employee_code,legacy_employee_name from users where shop_id=$1',[task.shopId]);
  let snapshot;
  if(roundOnly) {
-  const completed=task.items.filter(item=>item.status==='已完工');
+  const completed=task.items.filter(item=>item.status==='已完工'&&item.executionMode!=='outsourced');
   const ids=new Set(completed.map(item=>item.id));
   const {rows:previous}=await client.query(`select distinct (item->>'id')::bigint::text as id from repair_writebacks j
    cross join lateral jsonb_array_elements(j.snapshot->'items') item
-   where j.order_id=$1 and j.snapshot->>'operation'='write-round' and j.snapshot->>'repairRound'=$2`,[task.orderId,String(task.repairRound)]);
+   where j.order_id=$1 and j.snapshot->>'operation'='write-round' and j.snapshot->>'repairRound'=$2`,[task.orderId,String(task.repairRound||0)]);
   const removed=previous.map(row=>Number(row.id)).filter(id=>!ids.has(id));
   if(!completed.length&&!removed.length)return;
   snapshot={...makeWritebackSnapshot(task,completed,users),operation:'write-round'};
@@ -35,20 +38,20 @@ export async function enqueueRepairWriteback(client,task,eventId,{deferValidatio
   if(deferValidation)snapshot.operation='replace';
  }
  let validationError='';
- if(task.executionMode!=='outsourced')try{validateWritebackSnapshot(snapshot);
+ if(!manual)try{validateWritebackSnapshot(snapshot);
   const {rows:orders}=await client.query('select dispatch_no from work_orders where id=$1',[task.orderId]);
   if(!deferValidation&&writebackAllowed(orders[0]?.dispatch_no))await validateLegacyRepairStrings(snapshot);
  }catch(error){if(!deferValidation)throw new HttpError(409,`润丰写回校验未通过：${error.message}`);validationError=String(error.message);}
- await client.query('insert into repair_writebacks(event_id,order_id,snapshot,status,error) values($1,$2,$3,$4,$5) on conflict(event_id) do nothing',[eventId,task.orderId,JSON.stringify(snapshot),task.executionMode==='outsourced'?'manual':validationError?'failed':'pending',task.executionMode==='outsourced'?'外包任务需人工在润丰登记维修项目及维修人':validationError]);
+ await client.query('insert into repair_writebacks(event_id,order_id,snapshot,status,error) values($1,$2,$3,$4,$5) on conflict(event_id) do nothing',[eventId,task.orderId,JSON.stringify(snapshot),manual?'manual':validationError?'failed':'pending',mixed?'本单包含外包项目，请在润丰人工核对并登记维修项目及维修人':manual?'外包任务需人工在润丰登记维修项目及维修人':validationError]);
 }
 function hasEarlierOutsourcedRound(rounds,currentRound) {
- return rounds.some(round=>round.round<currentRound&&round.task.executionMode==='outsourced');
+ return rounds.some(round=>round.round<currentRound&&hasOutsourcedProjects(round.task));
 }
 // Keep the last published positions: removing a row must never publish active work
 // or renumber the remaining legacy rows. FIFO execution orders this after its baseline.
 export async function enqueueRepairRemoval(client,task,eventId,entry) {
  // A reviewed item may already have a mapped row from its first inspection.
- if(task.repairRound&&hasEarlierOutsourcedRound(await readRepairRounds(client,task.orderId),task.repairRound)) {
+ if(!task.projectExecutions?.outsourced&&task.repairRound&&hasEarlierOutsourcedRound(await readRepairRounds(client,task.orderId),task.repairRound)) {
   await enqueueRoundWithdrawals(client,task,eventId,[entry.itemId],entry.sourceRound??task.repairRound);
   return;
  }
@@ -59,7 +62,7 @@ export async function enqueueRepairRemoval(client,task,eventId,entry) {
  if(baseline&&!baseline.baselineIncomplete&&!baseline.items.some(item=>item.id===entry.itemId))return;
  const snapshot=makeRemovalSnapshot(task,baseline,entry);
  validateWritebackSnapshot(snapshot);
- await client.query('insert into repair_writebacks(event_id,order_id,snapshot,status,error) values($1,$2,$3,$4,$5) on conflict(event_id) do nothing',[eventId,task.orderId,JSON.stringify(snapshot),task.executionMode==='outsourced'?'manual':'pending',task.executionMode==='outsourced'?'外包任务需人工在润丰移除对应维修项目':'']);
+ await client.query('insert into repair_writebacks(event_id,order_id,snapshot,status,error) values($1,$2,$3,$4,$5) on conflict(event_id) do nothing',[eventId,task.orderId,JSON.stringify(snapshot),hasOutsourcedProjects(task)?'manual':'pending',hasOutsourcedProjects(task)?'本单包含外包项目，请在润丰人工移除对应维修项目':'']);
 }
 // A deferred item may have been published before this inspection was reopened.
 export async function enqueueRoundWithdrawals(client,task,eventId,itemIds,round=task.repairRound) {
@@ -176,7 +179,7 @@ async function repairInvalidWritebackSnapshot(client,id,job,{checkLegacyStrings=
     const detail=events[0]?.detail;
     if(detail?.repairRound!==snapshot.repairRound||!Array.isArray(detail.items))throw new HttpError(409,'缺少本轮检验记录，请人工核对');
     const published=new Map(snapshot.items.map(item=>[item.id,item]));
-    const completed=detail.items.filter(item=>item.status==='已完工').map(item=>{
+    const completed=detail.items.filter(item=>item.status==='已完工'&&item.executionMode!=='outsourced').map(item=>{
      const original=published.get(item.id);
      if(!original||original.pendingConfirmation||original.name!==item.name)throw new HttpError(409,'本轮检验记录与写回项目不一致，请人工核对');
      return original;

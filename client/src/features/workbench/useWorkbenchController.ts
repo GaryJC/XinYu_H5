@@ -64,7 +64,7 @@ export function useWorkbenchController() {
   const authenticatedUser = useRef<UserProfile | undefined>(undefined);
   if (currentUser) authenticatedUser.current = currentUser;
 
-  const archive = useArchiveFilters(currentUser, activeNav === '工单全览', ['工作台','工单全览'].includes(activeNav)&&hasAnyRole(currentUser,['manager','advisor']));
+  const archive = useArchiveFilters(currentUser, activeNav === '工单全览', ['工作台','工单全览'].includes(activeNav)&&hasAnyRole(currentUser,['manager','advisor','frontdesk']));
   const orders = archive.items, setOrders = archive.setItems, ordersLoading = archive.loading;
   const selectedOrder = (selectedRecord?.id===selectedId?selectedRecord:undefined);
   const actor = currentUser?.name || roles[role].name;
@@ -124,10 +124,10 @@ export function useWorkbenchController() {
       .catch(()=>{if(active)setTodoError('待办数量加载失败，请刷新页面重试');});
     return()=>{active=false;};
   },[currentUser?.id,activeNav,dashboard]);
-  const counters=['待客户签字','待派工','维修中','待检验'].map(label=>({label,value:label==='待客户签字'?dashboard?.statusCounts['待客户签字'] ?? 0:dispatchEnabled?todoCounts[label]:orders.filter(item=>workOrderDisplayStatus(item)===label).length}));
+  const counters=['待客户签字','待派工','维修中','待检验'].map(label=>({label,value:label==='待客户签字'?dashboard?.statusCounts['待客户签字'] ?? 0:!hasAnyRole(currentUser,['manager','advisor'])?dashboard?.statusCounts[label]??0:dispatchEnabled?todoCounts[label]:orders.filter(item=>workOrderDisplayStatus(item)===label).length}));
   function openTodo(stage:string) {
     homeScroll.current=window.scrollY;
-    const nav=stage==='待客户签字'||!dispatchEnabled?'工单全览':stage==='待检验'&&hasAnyRole(currentUser,['manager','advisor'])?'检验任务':'派工台';
+    const nav=stage==='待客户签字'||!dispatchEnabled||!hasAnyRole(currentUser,['manager','advisor'])?'工单全览':stage==='待检验'&&hasAnyRole(currentUser,['manager','advisor'])?'检验任务':'派工台';
     const url=new URL(location.href);for(const key of ['dispatchOrder','dispatchSection','partsOwnerId','workOrder','paperOrder'])url.searchParams.delete(key);history.replaceState(null,'',url);
     setLinkedOrderDetail(undefined);
     if(nav==='工单全览')archive.setFilters({...defaultArchiveFilters(),statuses:[stage]});
@@ -175,7 +175,7 @@ export function useWorkbenchController() {
   useEffect(()=>{
     if(!currentUser)return;
     const generation=sessionGeneration.current;
-    if(['工作台','工单全览'].includes(activeNav)&&hasAnyRole(currentUser,['manager','advisor']))void loadDashboard(currentUser.role,generation);
+    if(['工作台','工单全览'].includes(activeNav)&&hasAnyRole(currentUser,['manager','advisor','frontdesk']))void loadDashboard(currentUser.role,generation);
     if(activeNav==='权限设置')void loadUsers(generation);
     if(activeNav==='委托开单')void loadDepartments(generation);
   },[currentUser?.id,currentUser?.legacyEmployeeCode,activeNav]);
@@ -282,7 +282,7 @@ export function useWorkbenchController() {
   useEffect(()=>{
     setLinkedOrderDetail(undefined);
     const id=new URLSearchParams(location.search).get('workOrder') || new URLSearchParams(location.search).get('paperOrder');
-    if(!currentUser || !id || !hasAnyRole(currentUser, ['manager','advisor']))return;
+    if(!currentUser || !id || !hasAnyRole(currentUser, ['manager','advisor','frontdesk']))return;
     let active=true;
     void workOrderApi.get(id).then(order=>{if(active){setLinkedOrderDetail(order);setActiveNav('工作台');}}).catch(e=>{if(active)setApiError(e instanceof Error?e.message:'无法查看通知中的委托单');});
     return()=>{active=false;};
@@ -303,7 +303,7 @@ export function useWorkbenchController() {
     const paperLink=params.has('paperOrder'),orderLink=params.has('workOrder'),dispatchLink=params.has('dispatchOrder');
     const procurementLink=params.has('procurementTender')||params.has('procurementReport');
     const partsLink=dispatchLink&&params.has('partsOwnerId')&&hasRole(user,'warehouse');
-    const landing=params.has('vehicleTrip')?'出车申请':partsLink?'配件申请':nextRole==='employee'||(hasRole(user,'technician')&&!user.legacyEmployeeCode)?'出车申请':procurementLink&&hasAnyRole(user,['manager','warehouse'])?'配件竞价':(paperLink||orderLink)&&['advisor','manager'].includes(nextRole)?'工作台':nextRole==='warehouse'?'配件申请':nextRole==='technician'?'我的维修':nextRole==='frontdesk'?'委托开单':dispatchLink&&['advisor','manager'].includes(nextRole)?'派工台':(user.homeRoute==='order-create'||nextRole==='advisor')&&canCreateOrder(user)?'委托开单':'工作台';
+    const landing=params.has('vehicleTrip')?'出车申请':partsLink?'配件申请':nextRole==='employee'||(hasRole(user,'technician')&&!user.legacyEmployeeCode)?'出车申请':procurementLink&&hasAnyRole(user,['manager','warehouse'])?'配件竞价':(paperLink||orderLink)&&hasAnyRole(user,['advisor','manager','frontdesk'])?'工作台':nextRole==='warehouse'?'配件申请':nextRole==='technician'?'我的维修':nextRole==='frontdesk'?'委托开单':dispatchLink&&['advisor','manager'].includes(nextRole)?'派工台':(user.homeRoute==='order-create'||nextRole==='advisor')&&canCreateOrder(user)?'委托开单':'工作台';
     if (!preserveEditor) setActiveNav(!dispatchEnabled && isDispatchNavigation(landing) ? "工作台" : landing);
     setDraft((current) => ({ ...current, advisor: user.name }));
     return true;

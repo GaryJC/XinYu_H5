@@ -3,7 +3,7 @@ import type {DispatchItem,RepairItemEdit} from '../../../../shared/types';
 
 export function useProjectBulkAssignment(rows:RepairItemEdit[],items:DispatchItem[],onChange:(rows:RepairItemEdit[])=>void) {
   const [selected,setSelected]=useState<number[]>([]);
-  const eligible=rows.flatMap((row,index)=>items.some(item=>item.id===row.id&&['待检验','已完工'].includes(item.status))?[]:[index]);
+  const eligible=rows.flatMap((row,index)=>(row.executionMode==='outsourced'||items.some(item=>item.id===row.id&&(item.executionMode==='outsourced'||['待检验','已完工'].includes(item.status))))?[]:[index]);
   const selectedRows=selected.filter(index=>eligible.includes(index));
   function changeRows(next:RepairItemEdit[]) {
     if(next.length!==rows.length)setSelected([]);

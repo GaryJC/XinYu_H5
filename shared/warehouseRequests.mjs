@@ -1,6 +1,6 @@
 import {compareDispatchNumbers} from './dispatchNumberSort.mjs';
 export function warehouseRequests(tasks) {
-  return tasks.flatMap(task => [...(task.partsRequirement ? [task] : []), ...(task.partsRequests || []).map(parts => ({...task, partsRequirement: parts}))]);
+  return tasks.flatMap(task => [...(task.partsRequirement ? [task.projectExecutions?.outsourced ? {...task,executionMode:'outsourced',acceptedAt:task.assignedAt} : task] : []), ...(task.partsRequests || []).map(parts => ({...task, partsRequirement: parts}))]);
 }
 export function partsStatus(parts) {
   return !parts?'历史申请':parts.mode==='none'?'无需配件':parts.issuedAt||parts.preparedAt?'备料完成':parts.items.some(i=>i.issuedAt||i.preparedAt)?'部分备齐':'待备料';

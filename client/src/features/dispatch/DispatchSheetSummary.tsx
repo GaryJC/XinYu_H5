@@ -15,6 +15,7 @@ export function DispatchSheetSummary({task,files=[]}:{task:DispatchTask;files?:D
   {key:'mileage',label:'里程数',children:task.vehicleMileage?`${task.vehicleMileage} km`:'未填写'},
   {key:'type',label:'工种',children:'未填写'},
   {key:'worker',label:task.executionMode==='outsourced'?'承包方':'主修人',children:task.technicianName||'待指派'},
+  ...(task.projectExecutions?.outsourced?[{key:'contractor',label:'承包方',children:task.projectExecutions.outsourced.contractor}]:[]),
   {key:'foreman',label:'班长',children:'未填写'},
   {key:'inspector',label:'质检人',children:task.inspectorName||'待检验'},
   {key:'complete',label:'竣工时间',children:task.completedAt?displayTime(task.completedAt):'尚未竣工'}

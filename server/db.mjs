@@ -1,3 +1,4 @@
+import {archiveStatusCategory} from './repositories/workOrderListRepository.mjs';
 import { archiveQuery, workOrderPageRows, archiveMetadata, refreshTargetIds } from './repositories/workOrderListRepository.mjs';
 import { saveDraftPendingRepairs } from './repositories/pendingRepairsRepository.mjs';
 import { hasRole, hasAnyRole } from "../shared/roles.mjs";
@@ -426,10 +427,11 @@ export async function createSettlementForOrder(orderId, actor) {
 
 export async function dashboardSummary(role = "manager", user) {
   const { where, params } = roleFilter(role, user);
+  const frontdeskSummary=hasRole(user,'frontdesk')&&!hasAnyRole(user,['manager','advisor']);
   // Dashboard needs counts and labels, never photos, signatures, OCR or audit history.
-  const { rows } = await pool.query(`select wo.status,wo.technician,wo.vehicle_mileage,wo.arrival_date,wo.created_at,
+  const { rows } = await pool.query(`select ${frontdeskSummary?archiveStatusCategory:"wo.status"} as status,wo.technician,wo.vehicle_mileage,wo.arrival_date,wo.created_at,
     coalesce((select jsonb_agg(jsonb_build_object('name',ri.name)) from repair_items ri where ri.order_id=wo.id),'[]'::jsonb) as items
-    from work_orders wo ${where}`, params);
+    from work_orders wo ${frontdeskSummary?"left join dispatch_tasks dt on dt.order_id=wo.id":""} ${where}`, params);
   const orders = rows.map(row => ({status:row.status,technician:row.technician,vehicle:{mileage:row.vehicle_mileage},
     arrivalDate:row.arrival_date,createdAt:new Date(row.created_at).toLocaleString('zh-CN',{hour12:false}),repairItems:row.items}));
   const statusCounts = countBy(orders, (order) => order.status);

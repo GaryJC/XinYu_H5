@@ -4,7 +4,7 @@ import { HttpError } from '../http/HttpError.mjs';
 import { defaultRules,templateNames } from './purchaseDocuments/rules.mjs';
 let running=0;
 const activeUsers=new Set();
-export function purchaseDocumentAccess(user){requireAnyRole(user,['advisor','manager']);if(!user.active||!user.shopId||!user.id)throw new HttpError(403,'账号已停用或未分配门店');}
+export function purchaseDocumentAccess(user){requireAnyRole(user,['advisor','manager','frontdesk']);if(!user.active||!user.shopId||!user.id)throw new HttpError(403,'账号已停用或未分配门店');}
 export function purchaseDocumentConfig(user){purchaseDocumentAccess(user);return {defaults:defaultRules,templates:templateNames,maxUploadBytes:8*1024*1024};}
 export async function processPurchaseDocuments(user,input,action){
  purchaseDocumentAccess(user);

@@ -34,6 +34,7 @@ export function reassignProjects(next,input,people) {
   for(const row of input.repairItems) {
     const item=next.items.find(item=>item.id===row.id);
     if(!item)throw new HttpError(409,'维修项目不存在，请刷新');
+    if(item.executionMode==='outsourced')throw new HttpError(409,'外包项目请由派工人员维护');
     if(['待检验','已完工'].includes(item.status))throw new HttpError(409,'已提检或检验通过的项目不可改派');
     if(row.name!==item.name)throw new HttpError(400,'请通过维修项目编辑入口修改名称');
     const person=people.find(p=>p.id===row.responsibleId&&p.active&&p.shopId===next.shopId&&hasRole(p, 'technician'));

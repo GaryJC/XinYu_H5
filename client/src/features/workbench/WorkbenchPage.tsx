@@ -140,14 +140,14 @@ export function WorkbenchPage() {
         {activeNav === '出车申请' && currentUser && <Suspense fallback={<LoadingState label="正在加载出车申请…" />}><VehicleTripsPage key={currentUser.id} user={currentUser} initialScope={tripScope} /></Suspense>}
         {activeNav === '车辆管理' && currentUser && hasRole(currentUser, 'manager') && <Suspense fallback={<LoadingState label="正在加载车辆管理…" />}><CompanyVehiclesPage key={currentUser.id} /></Suspense>}
 
-        {activeNav === "进货单生成" && currentUser && hasAnyRole(currentUser, ["advisor", "manager"]) && <Suspense fallback={<LoadingState label="正在加载进货单生成…" />}><PurchaseDocumentsPage key={currentUser.id}/></Suspense>}
+        {activeNav === "进货单生成" && currentUser && hasAnyRole(currentUser, ["advisor", "manager","frontdesk"]) && <Suspense fallback={<LoadingState label="正在加载进货单生成…" />}><PurchaseDocumentsPage key={currentUser.id}/></Suspense>}
 
         {apiError ? <Alert className="error-box" type="warning" showIcon title="无法完成登录或加载数据" description={apiError} /> : null}
 
         {!dispatchEnabled && ["technician", "advisor", "warehouse"].includes(role) ? <Alert type="info" showIcon title="维修与检验功能暂未开放" /> : null}
 
         {controller.todoEntry?.nav===activeNav?<Button icon={<ArrowLeft size={16} aria-hidden="true" />} onClick={controller.returnFromTodo}>返回工作台</Button>:null}
-        {!bindingRequired && currentUser && activeNav === "工作台" && hasAnyRole(currentUser,["manager","advisor"]) ? (
+        {!bindingRequired && currentUser && activeNav === "工作台" && hasAnyRole(currentUser,["manager","advisor","frontdesk"]) ? (
           <>
             {controller.todoError?<Alert type="warning" title={controller.todoError}/>:null}
             <TodoOverview key={currentUser?.id} counters={counters} canApprovePhotos={dispatchEnabled&&!!currentUser&&hasAnyRole(currentUser,['manager','advisor'])} photoApprovalCount={controller.photoApprovalCount} canApprove={!!currentUser&&hasRole(currentUser,'manager')} onTodo={controller.openTodo} onApprovals={()=>{setTripScope('pending');setActiveNav('出车申请');}}/>
@@ -158,11 +158,11 @@ export function WorkbenchPage() {
                 return <button type="button" key={item.label} onClick={() => setActiveNav(item.label)}><span className="shortcut-icon"><Icon size={21} aria-hidden="true" /></span><span className="shortcut-label">{item.label}</span><ChevronRight className="shortcut-arrow" size={16} aria-hidden="true" /></button>;
               })}</div>
             </section>
-            {hasAnyRole(currentUser,['manager','advisor'])&&<Suspense fallback={<LoadingState label="正在加载工单…" />}><OrdersArchive controller={controller} /></Suspense>}
+            {hasAnyRole(currentUser,['manager','advisor','frontdesk'])&&<Suspense fallback={<LoadingState label="正在加载工单…" />}><OrdersArchive controller={controller} /></Suspense>}
           </>
         ) : null}
 
-        {!bindingRequired && activeNav === "工单全览" && currentUser && hasAnyRole(currentUser, ["advisor", "manager"]) ? <Suspense fallback={<LoadingState label="正在加载工单…" />}><OrdersArchive key={currentUser.id} controller={controller} overview/></Suspense> : null}
+        {!bindingRequired && activeNav === "工单全览" && currentUser && hasAnyRole(currentUser, ["advisor", "manager","frontdesk"]) ? <Suspense fallback={<LoadingState label="正在加载工单…" />}><OrdersArchive key={currentUser.id} controller={controller} overview/></Suspense> : null}
 
         {!bindingRequired && currentUser && hasAnyRole(currentUser, orderCreatorRoles) && activeNav === "委托开单" ? (
           <Suspense fallback={<LoadingState label="正在加载委托开单…" />}>
