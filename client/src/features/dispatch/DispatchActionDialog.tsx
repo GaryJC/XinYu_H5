@@ -27,6 +27,13 @@ export function DispatchActionDialog({action,task,controller,onClose,inspectionR
   const [reworkItemIds,setReworkItemIds]=useState<number[]>([]);
   const [additionalItems,setAdditionalItems]=useState<string[]>([]);
   const [technicianIds,setTechnicianIds]=useState<string[]>(task.technicianIds??(task.technicianId?[task.technicianId]:[]));
+  const currentTechnicians=task.technicianIds??(task.technicianId?[task.technicianId]:[]);
+  const reviewWorkers=new Map<string,string>();
+  if(action==='send-review')for(const item of task.items){
+    const id=item.responsibleId||(currentTechnicians.length===1?currentTechnicians[0]:undefined);
+    if(id&&item.executionMode!=='outsourced')reviewWorkers.set(id,controller.people.technicians.find(person=>person.id===id)?.name||item.responsibleName||id);
+  }
+  const [reviewTechnicianIds,setReviewTechnicianIds]=useState<string[]>(()=>reviewWorkers.size===1?[...reviewWorkers.keys()]:[]);
   const [execution,setExecution]=useState<DispatchExecution>({executionMode:task.executionMode||'internal',serviceUnit:task.serviceUnit,serviceAddress:task.serviceAddress,serviceContact:task.serviceContact,departureAt:reopening?undefined:task.departureAt,expectedReturnAt:reopening?undefined:task.expectedReturnAt,returnedAt:reopening?undefined:task.returnedAt,contractor:task.contractor,contractorId:task.contractorId,outsourcingMode:task.outsourcingMode,agreedFee:reopening?undefined:task.agreedFee,handedOverAt:reopening?undefined:task.handedOverAt,receivedAt:reopening?undefined:task.receivedAt});
   const [projectExecutions,setProjectExecutions]=useState<ProjectExecutions>(task.projectExecutions||{});
   const [workHours,setWorkHours]=useState<number|null>(action==='inspect'?null:task.workHours??null);
@@ -45,7 +52,8 @@ export function DispatchActionDialog({action,task,controller,onClose,inspectionR
   const assignmentRows=projectDraft.rows;
   async function submit() {
     setError('');
-    if(action==='update'&&openedVersion.current!==task.version){setError('工单已更新，请关闭窗口后重新调整派工信息');return;}
+    if(['update','send-review'].includes(action)&&openedVersion.current!==task.version){setError('工单已更新，请关闭窗口后重新操作');return;}
+    if(action==='send-review'&&!reviewTechnicianIds.length){setError('请选择需要回审的维修工');return;}
     if(action==='assign') {
       if(projectDraft.stale||!projectAssignment.valid){setError('请核对项目名称、负责人、派工安排和预计完工时间');return;}
       if(await controller.act(projectAssignment.request()))onClose();
@@ -64,6 +72,7 @@ export function DispatchActionDialog({action,task,controller,onClose,inspectionR
     if((action==='record-hours') && (!workHours || workHours<=0)) {setError('请填写大于 0 的实际工时');return;}
     if(action==='record-hours' && task.workHours!==undefined && !reason.trim()) {setError('修改工时请填写原因');return;}
     const input:ActionInput={action,note};
+    if(action==='send-review') input.reviewTechnicianIds=reviewTechnicianIds;
     if(partialReassignment){input.reassignItemIds=reassignment.selected;input.repairItems=reassignment.rows;}
     if(reopening) {input.reworkItemIds=reworkItemIds;input.additionalItems=additionalItems.map(n=>n.trim());}
     if(action==='record-hours') input.workHours=workHours!;
@@ -89,7 +98,10 @@ export function DispatchActionDialog({action,task,controller,onClose,inspectionR
         <Button disabled={additionalItems.length>=50} onClick={()=>setAdditionalItems(items=>[...items,''])}>添加补充项目</Button>
       </FormSection>:null}
       {action==='complete-outsourced'?<Alert type="info" showIcon title="确认本单外包维修项目均已完成" description={task.projectExecutions?.outsourced?"登记后只完成外包项目，其他项目继续按各自流程处理。":"登记后本轮维修完成，无需提检。"}/>:null}
-      {action==='send-review'?<Alert type="info" showIcon title="发送后维修单进入回审，维修工可重新编辑维修项目" description="维修工提交回审后，工单重新进入待检验。原检验结果保留在操作记录中。"/>:null}
+      {action==='send-review'?<Form.Item label="回审维修工" required>
+        <Select mode="multiple" aria-label="回审维修工" value={reviewTechnicianIds} onChange={setReviewTechnicianIds} placeholder="选择需要回审的维修工"
+          disabled={controller.busy} options={[...reviewWorkers].map(([value,label])=>({value,label}))}/>
+      </Form.Item>:null}
       {action==='record-hours'?<><Alert type="info" title="检验通过时填写本轮维修的实际工时，并一并保存。"/><Form.Item label="实际工时（小时）" required><InputNumber aria-label="实际工时" min={0.01} max={10000} precision={2} value={workHours} onChange={value=>{setWorkHours(value);setError('');}}/></Form.Item></>:null}
       {error||controller.error?<Alert type="error" showIcon title={error||controller.error}/>:null}
       {action==='update'&&task.projectExecutions?<ProjectExecutionFields rows={task.items} value={projectExecutions} onChange={setProjectExecutions} disabled={controller.busy} hideFee={Boolean(task.repairRound)} editableArrangement={canChangeProjectContractor(task)}/>:null}

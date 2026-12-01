@@ -1,14 +1,10 @@
-import {hasPendingInspection,allWorkersHaveItems,isIndividualRepair,hasUnpreparedSharedParts,personalWorkOffer,personalFeedback,isReworkTask} from '../../shared/repairProgress.mjs';
+import {hasSubmittedPersonalWork,hasPendingInspection,allWorkersHaveItems,isIndividualRepair,hasUnpreparedSharedParts,personalWorkOffer,personalFeedback,isReworkTask} from '../../shared/repairProgress.mjs';
 import { hasRole,hasAnyRole } from "../../shared/roles.mjs";
 import {beginPendingItems} from './partsRequirement.mjs';
 import {HttpError} from '../http/HttpError.mjs';
 const workers=task=>task.technicianIds??(task.technicianId?[task.technicianId]:[]);
 export const individualRepair=isIndividualRepair;
-export function hasSubmittedPersonalWork(task,ownerId) {
-  const own=task.items.filter(item=>item.responsibleId===ownerId);
-  return individualRepair(task)&&own.length>0&&own.every(item=>['待检验','已完工'].includes(item.status))
-    && Boolean(task.workerSubmissions?.[ownerId]||task.stage==='待检验'||own.every(item=>item.status==='已完工'));
-}
+export {hasSubmittedPersonalWork} from '../../shared/repairProgress.mjs';
 export function personalParts(task,ownerId) {return task.partsRequests?.find(p=>p.ownerId===ownerId);}
 export function actionParts(task,input,actor) {
   if(input.action==='record-parts'&&task.projectExecutions?.outsourced&&actor.id===task.assignedBy&&hasAnyRole(actor,['manager','advisor'])&&!input.partsOwnerId)return task.partsRequirement;

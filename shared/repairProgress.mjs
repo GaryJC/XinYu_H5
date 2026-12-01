@@ -11,6 +11,16 @@ export const allWorkersHaveItems = task => (task.technicianIds ?? (task.technici
 // A personal pause survives team changes, including legacy tasks without personal parts requests.
 export const isIndividualRepair = task => task.executionMode!=='outsourced' && (Boolean(task.projectExecutions?.outsourced)||(task.technicianIds??(task.technicianId?[task.technicianId]:[])).length>1||Boolean(task.partsRequests?.length)||Object.keys(task.workerPauses||{}).length>0||Object.keys(task.workerOffers||{}).length>0);
 
+function submittedItems(task,ownerId,items) {
+ if(!items.length||!items.every(item=>['待检验','已完工'].includes(item.status)))return false;
+ const retainedSubmission=task.stage==='回审'&&task.reviewTechnicianIds&&!task.reviewTechnicianIds.includes(ownerId);
+ return Boolean(retainedSubmission||task.workerSubmissions?.[ownerId]||task.stage==='待检验'||items.every(item=>item.status==='已完工'));
+}
+
+export function hasSubmittedPersonalWork(task,ownerId) {
+ return isIndividualRepair(task)&&submittedItems(task,ownerId,task.items.filter(item=>item.responsibleId===ownerId));
+}
+
 // A declined/reopened personal offer must survive a coworker's acceptance.
 export function personalWorkOffer(task,ownerId) {
  if(task.executionMode==='outsourced'||!['待接单','待开工','维修中','待检验','回审','暂停'].includes(task.stage))return undefined;
@@ -25,14 +35,16 @@ export const personalFeedback = (task,ownerId) => task.feedback||(personalWorkOf
 // Display and personal-list classification only; never replace the workflow stage.
 export function personalRepairStage(task,ownerId) {
  if(!isIndividualRepair(task)||task.needsReview||!['待开工','维修中','待检验','回审','暂停'].includes(task.stage))return task.stage;
+ const own=task.items.filter(item=>item.responsibleId===ownerId);
+ if(task.stage==='回审'&&task.reviewTechnicianIds&&!own.length
+    &&task.deferredItems?.some(item=>item.responsibleId===ownerId))return '待定';
  if(task.workerPauses?.[ownerId])return '暂停';
  if(task.stage==='暂停')return task.stage;
  if(personalWorkOffer(task,ownerId))return '待接单';
- const own=task.items.filter(item=>item.responsibleId===ownerId);
  if(!own.length)return task.stage;
  if(task.stage==='回审') {
   if(own.every(item=>item.status==='已完工'))return '维修完成';
-  if(own.every(item=>['待检验','已完工'].includes(item.status))&&task.workerSubmissions?.[ownerId])return '待检验';
+  if(submittedItems(task,ownerId,own))return '待检验';
   return '回审';
  }
  if(own.some(item=>item.status==='维修中'))return '维修中';

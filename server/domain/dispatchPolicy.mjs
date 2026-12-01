@@ -75,6 +75,7 @@ export function validateDispatchRequest(input) {
   if (input.urgent !== undefined && typeof input.urgent !== 'boolean') fail('加急参数无效',400);
   if (input.itemId !== undefined && !Number.isSafeInteger(input.itemId)) fail('维修项目编号无效',400);
   if (input.rejectedItemIds !== undefined && (!Array.isArray(input.rejectedItemIds) || input.rejectedItemIds.some(id=>!Number.isSafeInteger(id)) || new Set(input.rejectedItemIds).size !== input.rejectedItemIds.length)) fail('退回项目无效',400);
+  if(input.reviewTechnicianIds!==undefined&&(input.action!=='send-review'||!Array.isArray(input.reviewTechnicianIds)||!input.reviewTechnicianIds.length||input.reviewTechnicianIds.length>100||input.reviewTechnicianIds.some(id=>typeof id!=='string'||!id||id.length>200)||new Set(input.reviewTechnicianIds).size!==input.reviewTechnicianIds.length))fail('回审维修工无效',400);
   if (input.dueAt !== undefined && (typeof input.dueAt !== 'string' || !/^\d{4}-\d{2}-\d{2}T.*(?:Z|[+-]\d{2}:\d{2})$/.test(input.dueAt) || !Number.isFinite(Date.parse(input.dueAt)))) fail('预计完工时间必须包含时区',400);
   if (input.action === 'update-due') {
     if (!input.dueAt) fail('请填写预计完工时间',400);
@@ -109,16 +110,18 @@ export function applyDispatchAction(task, input, actor, people, now = new Date()
     return {...structuredClone(task),technicianIds:[...input.technicianIds],technicianId:input.technicianIds[0],technicianName:names.join('、'),version:task.version+1};
   }
   if(task.executionMode==='outsourced'&&['submit','submit-order','submit-review','send-review','claim-inspection','reassign-inspection','inspect','retry-inspection-notifications'].includes(input.action)) fail('外包无需提检，请由内部人员登记外包完工');
-  if(input.action==='send-review') return sendReview(task,actor,canInspect,people);
+  if(input.action==='send-review') return sendReview(task,actor,canInspect,people,input.reviewTechnicianIds,input.requestId);
   if(task.executionMode!=='outsourced'&&task.stage==='回审'&&input.action==='edit-repair-items'&&hasAnyRole(actor,scheduling)
     &&input.repairItems?.some(row=>row.id===undefined)&&task.items.every(item=>input.repairItems.some(row=>row.id===item.id)))
     return addReviewProjects(task,input,actor,people,now,canInspect);
   if(task.executionMode!=='outsourced'&&(input.action==='submit-review' || task.stage==='回审'&&['edit-repair-items','start-order'].includes(input.action))) {
     if(task.stage!=='回审') fail('仅回审任务可提交回审');
     if(!technicianIds(task).includes(actor.id)||!hasRole(actor,'technician')) fail('仅当前维修工可编辑或提交回审',403);
+    if(task.reviewTechnicianIds&&!task.reviewTechnicianIds.includes(actor.id)) fail('本人项目不在本次回审范围内',403);
     // Review edits stay scoped to the worker even when they also hold scheduling roles.
     const next=applyDispatchAction({...task,stage:'维修中'},{...input,action:input.action==='submit-review'?'submit-order':input.action},actor,people,now,recipientScope,{personalEditing:true,sharedPartsRequirement});
     if(input.action!=='submit-review'||next.stage!=='待检验') next.stage='回审';
+    else delete next.reviewTechnicianIds;
     return next;
   }
   if(input.preparationGroups){
@@ -469,11 +472,13 @@ export function applyDispatchAction(task, input, actor, people, now = new Date()
       if(rejected.includes(current.id)) {
         next.participantIds=[...new Set([...(next.participantIds||[]),current.responsibleId,current.startedBy,current.finishedBy].filter(Boolean))];
         current.status='待开工'; current.finishAt=undefined; current.rejectionReason=input.reason.trim();
+        current.rejectionRequestId=input.requestId;current.rejectionActorId=actor.id;
+        delete current.reviewRequestId;delete current.reviewActorId;
         const handover={executionMode:next.executionMode,technicianIds:technicianIds(next),items:[current]};
         const ownerStillValid=next.executionMode!=='outsourced'&&people.some(p=>p.id===current.responsibleId&&p.active&&hasRole(p, 'technician')&&p.shopId===next.shopId&&technicianIds(next).includes(p.id));
         if(!ownerStillValid)transferUnfinishedResponsibilities(handover);
       }
-      else { delete current.rejectionReason; current.status='已完工'; current.inspectedBy=actor.id; current.inspectorName=actor.name; current.inspectedAt=now; }
+      else { delete current.rejectionReason;delete current.rejectionRequestId;delete current.rejectionActorId;delete current.reviewRequestId;delete current.reviewActorId; current.status='已完工'; current.inspectedBy=actor.id; current.inspectorName=actor.name; current.inspectedAt=now; }
     }
     next.participantIds=[...new Set([...(next.participantIds||[]),...task.items.filter(item=>deferred.includes(item.id)).flatMap(item=>[item.responsibleId,item.startedBy,item.finishedBy]).filter(Boolean)])];
     next.deferredItems=[...(next.deferredItems||[]).filter(item=>!deferred.includes(item.id)),...task.items.filter(item=>deferred.includes(item.id))];
@@ -484,12 +489,19 @@ export function applyDispatchAction(task, input, actor, people, now = new Date()
       const affected=task.items.filter(item=>rejected.includes(item.id));
       next.repairPhotoWaivers=next.repairPhotoWaivers.filter(entry=>!affected.some(item=>!item.responsibleId||item.responsibleId===entry.applicantId));
     }
-    if(rejected.length) { next.reworkReason=input.reason; next.rejectedItemIds=rejected; next.stage=['暂停','回审'].includes(task.stage)?task.stage:'维修中'; next.rework=true; next.reworkCount=(task.reworkCount||0)+1; }
+    if(rejected.length) {
+      if(next.stage==='回审'&&next.reviewTechnicianIds){
+        const owners=next.items.filter(item=>rejected.includes(item.id)).map(item=>item.responsibleId).filter(Boolean);
+        next.reviewTechnicianIds=[...new Set([...next.reviewTechnicianIds,...owners])];
+      }
+      next.reworkReason=input.reason; next.rejectedItemIds=rejected; next.stage=['暂停','回审'].includes(task.stage)?task.stage:'维修中'; next.rework=true; next.reworkCount=(task.reworkCount||0)+1;
+    }
     else {
       const completed=next.items.every(i=>i.status==='已完工')&&workersCovered;
       if(input.workHours!==undefined&&!completed) fail('全部项目检验通过后才能填写整单工时',400);
       if(input.workHours!==undefined) Object.assign(next,{workHours:input.workHours,workHoursRecordedBy:actor.id,workHoursRecordedName:actor.name,workHoursRecordedAt:now});
       next.stage=completed?'维修完成':['回审','暂停'].includes(task.stage)?task.stage:'维修中';
+      if(completed)delete next.reviewTechnicianIds;
       if(completed) Object.assign(next,{completedAt:now,completedBy:task.technicianId,rework:false});
       next.inspectorId=actor.id; next.inspectorName=actor.name;
     }

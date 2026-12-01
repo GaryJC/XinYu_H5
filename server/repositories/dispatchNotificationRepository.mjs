@@ -1,3 +1,6 @@
+import {canInspect,technicianIds} from '../domain/dispatchPolicy.mjs';
+import {dispatchReminderProjectKey,dispatchReminderProjects,dispatchReminderTargets} from '../domain/dispatchReminderTargets.mjs';
+import {hasDeclinedWork,hasPendingInspection} from '../../shared/repairProgress.mjs';
 import { hasAnyRole } from '../../shared/roles.mjs';
 import { outsourcingMembership } from './outsourcingMembership.mjs';
 import { randomUUID } from 'node:crypto';
@@ -52,6 +55,53 @@ export async function validateAddedRepairRecipient(row,user,database=pool) {
     : ids.includes(user.id)&&hasAnyRole(user,['technician']);
   return allowed && row.payload.itemIds.every(id=>data.items?.some(item=>item.id===id
     && !['待检验','已完工'].includes(item.status) && (!item.responsibleId || item.responsibleId===user.id)));
+}
+
+export const repairActionNotificationKinds=Object.freeze(['维修单回审','退回返工','人工催办']);
+
+export async function validateRepairActionRecipient(row,user,database=pool) {
+  if(!user?.active||user.id!==row.recipient_id)return false;
+  const {rows:[record]}=await database.query(`select w.shop_id,w.status as order_status,d.stage,d.version,d.data,d.technician_id,d.inspector_id
+    from work_orders w join dispatch_tasks d on d.order_id=w.id where w.id=$1`,[row.order_id]);
+  if(!record||user.shopId!==record.shop_id||['草稿','待客户签字','待处理纸质委托书'].includes(record.order_status))return false;
+  const task={items:[],...record.data,shopId:record.shop_id,stage:record.stage,technicianId:record.technician_id,inspectorId:record.inspector_id};
+  if(task.needsReview||(task.repairRound||0)!==(row.payload?.repairRound||0))return false;
+  const prepared={...row,repairActionTaskVersion:record.version,repairActionOrderStatus:record.order_status};
+  if(row.kind==='人工催办'){
+    if(!dispatchReminderTargets(task).includes(user.id))return false;
+    const allowed=task.inspectorId===user.id&&hasPendingInspection(task)?canInspect(task,user)
+      :task.executionMode==='outsourced'||hasDeclinedWork(task)?hasAnyRole(user,['manager','advisor']):hasAnyRole(user,['technician']);
+    if(!allowed)return false;
+    const current=dispatchReminderProjects(task,user.id);
+    const {reminderProjectKeys,itemIds}=row.payload||{};
+    let items;
+    if(Array.isArray(reminderProjectKeys)){
+      const original=new Set(reminderProjectKeys);
+      items=current.filter(item=>original.has(dispatchReminderProjectKey(item)));
+      if(!items.length&&(original.size||current.length))return false;
+    }else{
+      // An older reminder has no proof that it belongs to a newer review or return.
+      const original=Array.isArray(itemIds)&&itemIds.length?new Set(itemIds):undefined;
+      items=current.filter(item=>(!original||original.has(item.id))&&!item.reviewRequestId&&!item.rejectionRequestId);
+      if(!items.length&&(original||current.length))return false;
+    }
+    return {...prepared,payload:{...row.payload,itemIds:items.map(item=>item.id),summary:items.map(item=>item.name).join('、').slice(0,200)}};
+  }
+  if(!['待开工','维修中','暂停','回审'].includes(task.stage)||!technicianIds(task).includes(user.id)||!hasAnyRole(user,['technician']))return false;
+  const review=row.kind==='维修单回审';
+  if(review&&(task.stage!=='回审'||task.reviewTechnicianIds&&!task.reviewTechnicianIds.includes(user.id)))return false;
+  const soleOwner=technicianIds(task).length===1?technicianIds(task)[0]:undefined;
+  const {itemIds,actionRequestId,actionActorId,reason}=row.payload||{};
+  const candidates=Array.isArray(itemIds)&&itemIds.length?new Set(itemIds):undefined;
+  const open=task.items.filter(item=>item.executionMode!=='outsourced'&&(item.responsibleId||soleOwner)===user.id
+    && !['待检验','已完工'].includes(item.status) && (!candidates||candidates.has(item.id))
+    && (review?item.reviewRequestId===actionRequestId&&item.reviewActorId===actionActorId
+      && !item.rejectionRequestId&&!item.rejectionActorId&&!item.rejectionReason:
+      item.rejectionRequestId===actionRequestId&&item.rejectionActorId===actionActorId
+      && (item.rejectionReason||task.rejectedItemIds?.includes(item.id))
+      && (actionActorId||!reason||(item.rejectionReason||task.reworkReason)===reason.trim())));
+  if(!open.length)return false;
+  return {...prepared,payload:{...row.payload,itemIds:open.map(item=>item.id),summary:open.map(item=>item.name).join('、').slice(0,200)}};
 }
 
 // Both fanout workers call this while holding the work-order row lock. One

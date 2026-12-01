@@ -22,7 +22,7 @@ export function reopenRepairTask(task,input,actor,now) {
   next.repairItemIdFloor=Math.min(floor,...items.map(item=>item.id));
   // Round progress is fresh. Keep historical participation for audit; current
   // role policy decides whether it limits inspection.
-  for(const key of ['projectExecutions','deferredItems','settlementAssignment','acceptedAt','firstStartedAt','startHistoryUnknown','submittedAt','completedAt','completedBy','inspectorId','inspectorName','inspectionClaimedAt','submissionNote','feedback','pausedAt','pauseReason','pauseNote','resumeStage','rejectedItemIds','partsRequirement','partsRequests','workerPauses','workerOffers','workerSubmissions','workHours','workHoursRecordedBy','workHoursRecordedName','workHoursRecordedAt','departureAt','expectedReturnAt','returnedAt','handedOverAt','receivedAt','agreedFee']) delete next[key];
+  for(const key of ['reviewTechnicianIds','projectExecutions','deferredItems','settlementAssignment','acceptedAt','firstStartedAt','startHistoryUnknown','submittedAt','completedAt','completedBy','inspectorId','inspectorName','inspectionClaimedAt','submissionNote','feedback','pausedAt','pauseReason','pauseNote','resumeStage','rejectedItemIds','partsRequirement','partsRequests','workerPauses','workerOffers','workerSubmissions','workHours','workHoursRecordedBy','workHoursRecordedName','workHoursRecordedAt','departureAt','expectedReturnAt','returnedAt','handedOverAt','receivedAt','agreedFee']) delete next[key];
   next.participantIds=[...new Set([...(task.participantIds||[]),...task.items.flatMap(i=>[i.startedBy,i.finishedBy]).filter(Boolean)])];
   return next;
 }

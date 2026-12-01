@@ -10,6 +10,7 @@ const scopedItems=(task,id,includesOutsourced)=>task.executionMode==='outsourced
 export const canRequestMixedOutsourcedWaiver=(task,actor)=>Boolean(task.projectExecutions?.outsourced
  && hasAnyRole(actor,['manager','advisor'])&&outsourcedItems(task).some(item=>item.status!=='已完工'));
 const canStillSubmit=(task,id,items)=>items.some(item=>item.status!=='已完工')
+ && !(task.stage==='回审'&&task.reviewTechnicianIds&&!task.reviewTechnicianIds.includes(id)&&items.every(item=>item.executionMode!=='outsourced'))
  && !(task.workerSubmissions?.[id]&&items.every(item=>['待检验','已完工'].includes(item.status)));
 // Status/timestamps change during normal repair. Assignment, projects and rework
 // define the approved scope; inspection returns explicitly remove approvals

@@ -55,6 +55,10 @@ export function cancelInspectionDeferred(task,entry,actor,note,now,people=[]) {
  if(workersCovered&&next.items.every(item=>item.status==='已完工'))Object.assign(next,{stage:'维修完成',completedAt:task.stage==='维修完成'?task.completedAt:now,rework:false});
  else if(workersCovered&&next.items.every(item=>['待检验','已完工'].includes(item.status)))next.stage='待检验';
  else if(next.stage==='待检验')next.stage='维修中';
+ if(next.reviewTechnicianIds){
+  if(next.stage!=='回审')delete next.reviewTechnicianIds;
+  else if(item)next.reviewTechnicianIds=next.reviewTechnicianIds.filter(id=>next.technicianIds.includes(id));
+ }
  next.version=task.version+1;
  return next;
 }

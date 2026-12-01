@@ -14,6 +14,7 @@ export function addReviewProjects(task,input,actor,people,now,canInspect) {
   const next=structuredClone(task);
   editRepairItems(next,input.repairItems,actor,now,{startNewItems:false});
   next.technicianIds=[...new Set([...(task.technicianIds??[task.technicianId]).filter(Boolean),...added.map(row=>row.responsibleId)])];
+  if(task.reviewTechnicianIds)next.reviewTechnicianIds=[...new Set([...task.reviewTechnicianIds,...added.map(row=>row.responsibleId)])];
   resolveRepairResponsibilities(next,people,{required:true,rejectInvalid:true});
   // Preserve existing items exactly, including historical names and inspection records.
   next.items=next.items.map(item=>structuredClone(task.items.find(previous=>previous.id===item.id)||item));

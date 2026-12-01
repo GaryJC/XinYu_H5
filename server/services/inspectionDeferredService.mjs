@@ -57,12 +57,22 @@ export async function processInspectionDeferred(client,actor,id,input,row) {
    next.items.push({id:entry.itemId,name:entry.name,status:'待开工',...(worker?{responsibleId:worker.id,responsibleName:worker.name}:{})});
    if(worker) {
     next.technicianIds=[...new Set([...(task.technicianIds||[task.technicianId]).filter(Boolean),worker.id])];
-    next.technicianName=next.technicianIds.map(id=>people.find(p=>p.id===id)?.name||id).join('、');
+    if(next.stage==='回审'&&next.reviewTechnicianIds)next.reviewTechnicianIds=[...new Set([...next.reviewTechnicianIds,worker.id])];
     if(next.workerSubmissions)delete next.workerSubmissions[worker.id];
    }
   }
   next.dueAt=new Date(Math.max(Date.parse(next.dueAt)||0,Date.parse(input.dueAt))).toISOString();
   next.deferredItems=(next.deferredItems||[]).filter(i=>i.id!==entry.itemId);
+  const previousOwner=task.deferredItems?.find(item=>item.id===entry.itemId)?.responsibleId||entry.originalItem?.responsibleId;
+  if(task.stage!=='维修完成'&&worker&&previousOwner&&previousOwner!==worker.id
+    && ![...next.items,...next.deferredItems].some(item=>item.responsibleId===previousOwner)) {
+   next.participantIds=[...new Set([...(next.participantIds||[]),previousOwner])];
+   next.technicianIds=next.technicianIds.filter(id=>id!==previousOwner);
+   next.technicianId=next.technicianIds[0];
+   if(next.reviewTechnicianIds)next.reviewTechnicianIds=next.reviewTechnicianIds.filter(id=>id!==previousOwner);
+   for(const key of ['workerOffers','workerPauses','workerSubmissions'])if(next[key])delete next[key][previousOwner];
+  }
+  if(worker&&task.stage!=='维修完成')next.technicianName=next.technicianIds.map(id=>people.find(person=>person.id===id)?.name||id).join('、');
   entry.state='approved';entry.scheduled=true;entry.inspectionState='scheduled';operation='schedule';
  } else if(['decline','cancel'].includes(input.action)) {
   if(input.action==='decline'&&entry.inspectionState!=='pending'||input.action==='cancel'&&entry.inspectionState!=='scheduled')throw new HttpError(409,'待定项目状态已变化');

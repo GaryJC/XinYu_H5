@@ -71,3 +71,12 @@ test('cancelling an outsourced deferred project preserves contractor and cannot 
   assert.equal(empty.stage,'维修完成');
  }
 });
+
+test('cancelling the only review item clears its scope when the coworker remains pending inspection',()=>{
+ const active={...task(),stage:'回审',reviewTechnicianIds:['a'],technicianIds:['a','b'],items:[
+  {id:1,responsibleId:'a',status:'待开工'},{id:2,responsibleId:'b',status:'待检验'}
+ ]};
+ const next=cancelInspectionDeferred(active,{itemId:1,inspectionState:'scheduled'},inspector,'不再维修','now');
+ assert.equal(next.stage,'待检验');
+ assert.equal(next.reviewTechnicianIds,undefined);
+});

@@ -73,3 +73,44 @@ test('delivery rechecks original inspector and pending state; obsolete reminders
  await processNotification({claim:async()=>({...notification,previous_status:'pending'}),recipient:async()=>original,validateDeferred:(row,user)=>validateDeferredNotification(row,user,client),send:async()=>{sends++;},finish:async(_,value)=>{result=value;}});
  assert.equal(sends,0);assert.equal(result.status,'failed');
 });
+
+test('a newly scheduled deferred worker can start and resubmit during selective review',async()=>{
+ const {applyDispatchAction}=await import('../server/domain/dispatchPolicy.mjs');
+ const f=fixture(),first={...tech,id:'first'};
+ Object.assign(f.task,{stage:'回审',reviewTechnicianIds:[first.id],technicianIds:[first.id]});
+ f.task.items[0].responsibleId=first.id;
+ await f.run(original,'schedule',{technicianId:tech.id,dueAt:new Date(Date.now()+86400000).toISOString()});
+ const {args}=f.calls.find(c=>c.sql.includes('insert into dispatch_tasks('));
+ const saved={...JSON.parse(args[6]),shopId:'s',technicianId:args[2],stage:args[4],version:args[5]};
+ const act=(task,action)=>applyDispatchAction(task,{action,expectedVersion:task.version,requestId:crypto.randomUUID()},tech,[tech,first,original]);
+ assert.deepEqual(saved.reviewTechnicianIds,[first.id,tech.id]);
+ const started=act(saved,'start-order');
+ assert.equal(started.items[1].status,'维修中');
+ const submitted=act(started,'submit-review');
+ assert.equal(submitted.items[1].status,'待检验');
+ assert.deepEqual(submitted.items[0],saved.items[0]);
+ assert.equal(submitted.stage,'回审');
+});
+
+test('reassigning the last deferred project retires the old assignee and allows review to finish',async()=>{
+ const {applyDispatchAction}=await import('../server/domain/dispatchPolicy.mjs');
+ const first={...tech,id:'first'},previous={...tech,id:'previous'};
+ const item=entry();
+ item.originalItem.responsibleId=previous.id;
+ const f=fixture({item});
+ Object.assign(f.task,{stage:'回审',reviewTechnicianIds:[first.id],technicianIds:[first.id,previous.id],deferredItems:[item.originalItem]});
+ f.task.items[0].responsibleId=first.id;
+ await f.run(original,'schedule',{technicianId:tech.id,dueAt:new Date(Date.now()+86400000).toISOString()});
+ const {args}=f.calls.find(c=>c.sql.includes('insert into dispatch_tasks('));
+ let task={...JSON.parse(args[6]),shopId:'s',technicianId:args[2],inspectorId:args[3],stage:args[4],version:args[5]};
+ assert.deepEqual(task.technicianIds,[first.id,tech.id]);
+ assert.ok(task.participantIds.includes(previous.id));
+ const act=(actor,action)=>{task=applyDispatchAction(task,{action,expectedVersion:task.version,requestId:crypto.randomUUID()},actor,[tech,first,previous,original]);};
+ act(tech,'start-order');
+ act(first,'submit-review');
+ act(tech,'submit-review');
+ assert.equal(task.stage,'待检验');
+ act(original,'claim-inspection');
+ act(original,'inspect');
+ assert.equal(task.stage,'维修完成');
+});

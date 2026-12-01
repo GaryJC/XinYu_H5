@@ -446,7 +446,7 @@ export type DispatchItem = {
   executionMode?: DispatchExecution["executionMode"];
   responsibleId?: string; responsibleName?: string;
   startAt?: string; finishAt?: string; startedBy?: string; finishedBy?: string;
-  inspectorName?: string; inspectedBy?: string; inspectedAt?: string; completionRecordedAt?: string; pickedAt?: string; rejectionReason?: string;
+  inspectorName?: string; inspectedBy?: string; inspectedAt?: string; completionRecordedAt?: string; pickedAt?: string; rejectionReason?: string; rejectionRequestId?: string; rejectionActorId?: string; reviewRequestId?: string; reviewActorId?: string;
 };
 export type RepairPhotoDeleteRequest = { fileIds: string[] };
 export type RepairPhotoDeleteResponse = { ids: string[] };
@@ -474,7 +474,7 @@ export type DispatchTask = DispatchExecution & {
   roundKind?: 'additional' | 'rework'; repairRound?: number; roundReason?: string; roundOpenedAt?: string; roundOpenedBy?: string; roundOpenedName?: string;
   repairCatalog?: Array<{id:number;name:string}>;
   repairItemIdFloor?: number;
-  reworkReason?: string; rejectedItemIds?: number[]; inspectionClaimedAt?: string;
+  reworkReason?: string; rejectedItemIds?: number[]; inspectionClaimedAt?: string; reviewTechnicianIds?: string[];
   workHours?: number; workHoursRecordedBy?: string; workHoursRecordedName?: string; workHoursRecordedAt?: string;
   technicianIds?: string[]; participantIds?: string[];
   orderId: string; shopId: string; version: number; stage: DispatchStage;
@@ -505,7 +505,7 @@ export type DispatchActionRequest = DispatchExecution & {
   workHours?: number;
   technicianIds?: string[];
   action: DispatchActionName; expectedVersion: number; requestId: string;
-  technicianId?: string; inspectorId?: string; itemId?: number; rejectedItemIds?: number[];
+  technicianId?: string; inspectorId?: string; itemId?: number; rejectedItemIds?: number[]; reviewTechnicianIds?: string[];
   dueAt?: string; urgent?: boolean; note?: string; reason?: string; pauseReason?: string;
   notificationId?: string; notificationJobId?: string;
 };

@@ -31,3 +31,27 @@ test('one task query resolves each actual account including partial failure and 
  let calls=0;const result=await queryWorkNotification({task_id:'55'},['u1','u2','u3'],{env:{APP_ENV:'test'},token:async()=>'token',fetcher:async()=>{calls++;return new Response(JSON.stringify({errcode:0,send_result:{unread_user_id_list:['u1'],forbidden_list:[{userid:'u2'}]}}));}});
  assert.equal(calls,1);assert.deepEqual(result.recipients.map(r=>r.status),['sent','failed','accepted']);
 });
+
+test('repair delivery refuses to seal a task changed after the final worker check',async()=>{
+ const {sealNotificationBatch}=await import('../server/repositories/notificationBatchRepository.mjs');
+ const row={...rows[0],kind:'退回返工',order_id:'repair-order'};
+ for(const currentVersion of [4,5]){
+  const queries=[];
+  const db={query:async sql=>{
+   queries.push(sql);
+   if(sql.includes('join dispatch_tasks'))return {rows:[{id:row.order_id,status:'维修中',version:currentVersion}]};
+   if(sql.includes('for update of n'))return {rows:[{id:row.id,lease_id:row.lease_id,dingtalk_user_id:'worker'}]};
+   return {rows:[]};
+  }};
+  const c=setup({
+   claim:async()=>[row],
+   prepare:async()=>({recipient:'worker',notification:{...row,repairActionTaskVersion:4,repairActionOrderStatus:'维修中'}}),
+   seal:(members,hash)=>sealNotificationBatch('dispatch',members,hash,fn=>fn(db))
+  });
+  await deliverNotificationGroup('dispatch',c.options);
+  assert.match(queries[0],/work_orders.*for share/);
+  assert.equal(c.sent.length,currentVersion===4?1:0);
+  assert.equal(queries.some(sql=>sql.startsWith('insert into notification_delivery_batches')),currentVersion===4);
+  if(currentVersion===5)assert.equal(c.finished[0].result.retryable,true);
+ }
+});

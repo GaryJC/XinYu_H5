@@ -1,4 +1,5 @@
-import {declinedWorkOffers,hasDeclinedWork} from '../../shared/repairProgress.mjs';
+import {dispatchReminderProjectKey,dispatchReminderProjects,dispatchReminderTargets} from '../domain/dispatchReminderTargets.mjs';
+import {declinedWorkOffers} from '../../shared/repairProgress.mjs';
 import {pendingPhotoWaivers} from '../../shared/repairPhotoWaiver.mjs';
 import {suppressedDispatchNotificationKinds} from '../domain/notificationPolicy.mjs';
 import {photoWaiverActions} from '../domain/repairPhotoWaiver.mjs';
@@ -251,21 +252,34 @@ export async function executeDispatchActionInTransaction(client,actor,id,raw,pen
     }
     if((input.action==='submit' || input.action==='reassign-inspection')
       && canReceiveInspectionNotification(next,people.find(person=>person.id===next.inspectorId))) add(next.inspectorId,'待检验');
-    if(input.action==='send-review') addHandlers(next,'维修单回审');
+    if(input.action==='send-review') {
+      for(const recipient of next.reviewTechnicianIds??handlers(next)){
+        const items=next.items.filter(item=>item.executionMode!=='outsourced'&&item.responsibleId===recipient);
+        recipients.push({recipient,kind:'维修单回审',payload:{actionRequestId:input.requestId,actionActorId:actor.id,itemIds:items.map(item=>item.id),summary:items.map(item=>item.name).join('、').slice(0,200)}});
+      }
+    }
     if(input.action==='inspect' && input.rejectedItemIds?.length) {
-      const owners=new Set(next.items.filter(item=>input.rejectedItemIds.includes(item.id)).map(item=>item.responsibleId).filter(Boolean));
-      owners.forEach(owner=>add(owner,'退回返工'));
+      const rejected=next.items.filter(item=>input.rejectedItemIds.includes(item.id)&&item.responsibleId);
+      for(const recipient of new Set(rejected.map(item=>item.responsibleId))){
+        const items=rejected.filter(item=>item.responsibleId===recipient);
+        recipients.push({recipient,kind:'退回返工',payload:{actionRequestId:input.requestId,actionActorId:actor.id,itemIds:items.map(item=>item.id),summary:items.map(item=>item.name).join('、').slice(0,200)}});
+      }
     }
     if(['submit-order','submit-review'].includes(input.action)&&hasPendingInspection(next)
       && canReceiveInspectionNotification(next,people.find(person=>person.id===next.inspectorId))) add(next.inspectorId,'待检验');
     if(input.action==='remind') {
-      const targets=hasPendingInspection(task)?[task.inspectorId]:hasDeclinedWork(task)?[task.assignedBy]:handlers(task);
+      const targets=dispatchReminderTargets(task);
       if(!targets.length) throw new HttpError(409,'没有可催办的处理人');
-      for(const recipient of targets) {
-      if(!people.some(p=>p.id===recipient && p.active)) throw new HttpError(409,'当前处理人已停用或不存在，请先调整责任人');
-      const recent=await client.query("select 1 from dispatch_notifications where order_id=$1 and recipient_id=$2 and kind='人工催办' and created_at>now()-interval '10 minutes' limit 1",[id,recipient]);
-      if(recent.rowCount) throw new HttpError(429,'同一任务对同一人十分钟内只能催办一次');
-      add(recipient,'人工催办');
+      if(targets.some(recipient=>!people.some(p=>p.id===recipient&&p.active)))
+        throw new HttpError(409,'当前处理人已停用或不存在，请先调整责任人');
+      const {rows:recent}=await client.query("select distinct recipient_id from dispatch_notifications where order_id=$1 and recipient_id=any($2::text[]) and kind='人工催办' and created_at>now()-interval '10 minutes'",[id,targets]);
+      const limited=new Set(recent.map(row=>row.recipient_id));
+      const eligible=targets.filter(recipient=>!limited.has(recipient));
+      if(!eligible.length)throw new HttpError(429,'同一任务对同一人十分钟内只能催办一次');
+      for(const recipient of eligible) {
+        const items=dispatchReminderProjects(task,recipient);
+        recipients.push({recipient,kind:'人工催办',payload:{reminderProjectKeys:items.map(dispatchReminderProjectKey),
+          itemIds:items.map(item=>item.id),summary:items.map(item=>item.name).join('、').slice(0,200)}});
       }
     }
     for(const {recipient,kind,payload} of recipients) await client.query(`insert into dispatch_notifications(id,order_id,event_id,recipient_id,kind,payload) values($1,$2,$3,$4,$5,$6) on conflict(event_id,recipient_id,kind) do nothing`,[randomUUID(),id,event.id,recipient,kind,JSON.stringify({shopId:next.shopId,repairRound:next.repairRound||0,orderId:id,plate:next.plate,dispatchNo:next.dispatchNo,actorName:actor.name,itemIds:kind==='新增维修项目'?addedFor(recipient).map(i=>i.id):kind==='追加维修派工'?next.items.filter(i=>!i.responsibleId||i.responsibleId===recipient).map(i=>i.id):undefined,summary:(kind==='配件可领取'&&preparationGroups?preparedForRecipient(recipient).flatMap(group=>group.items.map(row=>{const item=group.partsRequirement.items[row.index];return `${item.name} ${item.quantity}${item.unit}`;})):kind==='配件可领取'&&input.partsPreparation?input.partsPreparation.filter(row=>row.recipientId===recipient).map(row=>{const item=parts.items[row.index];return `${item.name} ${item.quantity}${item.unit}`;}):kind==='配件已出库'&&input.partsIssue?input.partsIssue.filter(row=>row.recipientId===recipient).map(row=>{const item=parts.items[row.index];return `${item.name} ${item.quantity}${item.unit}`;}):kind==='维修项目已删除'?removedFor(recipient).map(i=>i.name):kind==='新增维修项目'?addedFor(recipient).map(i=>i.name):kind==='项目改派'?next.items.filter(i=>changedProjectIds.includes(i.id)&&(i.responsibleId===recipient||task.items.some(old=>old.id===i.id&&old.responsibleId===recipient))).map(i=>`${i.name} → ${i.responsibleName}`):next.items.map(i=>i.name)).join('、').slice(0,200),dueAt:next.dueAt,preparationGroups:preparedForRecipient(recipient)?.map(group=>({partsOwnerId:group.partsOwnerId,partsRecordedAt:group.partsRequirement.recordedAt,partsRevision:group.partsRequirement.revision,items:group.items.map(row=>({index:row.index,preparedAt:group.partsRequirement.items[row.index].preparedAt}))})),partsPreparation:input.partsPreparation?.filter(row=>row.recipientId===recipient).map(row=>({index:row.index,preparedAt:parts.items[row.index].preparedAt})),partsOwnerId:parts?.ownerId,partsRecordedAt:parts?.recordedAt,partsRevision:parts?.revision,notice:input.action==='send-review'?'维修单已进入回审，请重新核对并编辑本人维修项目后提交回审。':kind==='维修项目已删除'?'所列维修项目已删除，无需继续施工；其他项目按原安排执行。':kind==='新增维修项目'?'所列项目已新增，请查看并安排施工。':kind==='追加维修派工'?'客户已确认追加维修，请接单处理。':kind==='项目改派'?'仅所列项目变更负责人，其他项目及工单进度保持不变。':input.action==='edit-parts'?'仓管已整理配件需求，请查看最新清单。':input.action==='confirm-parts'?'本次所列配件已备齐，请到仓库领取；其他未通知配件仍在备料。':input.action==='issue-parts'?(parts?.issuedAt?'本批配件已全部交接出库，请查看本人领料明细。':'本次所列配件已交接出库，其余配件继续待处理。'):'',reason:input.reason||(input.action==='send-review'?input.note:'')||'',...payload})]);

@@ -1,6 +1,6 @@
 import {randomUUID} from 'node:crypto';
 import {pool,transaction} from '../database/pool.mjs';
-import {notificationNextState} from './dispatchNotificationRepository.mjs';
+import {notificationNextState,repairActionNotificationKinds} from './dispatchNotificationRepository.mjs';
 const definitions={
  dispatch:{table:'dispatch_notifications',same:"n.order_id=a.order_id and n.kind=a.kind and coalesce(n.event_id::text,n.id::text)=coalesce(a.event_id::text,a.id::text) and (n.payload->>'repairRound') is not distinct from (a.payload->>'repairRound')"},
  procurement:{table:'procurement_notifications',same:"n.shop_id=a.shop_id and n.tender_id is not distinct from a.tender_id and n.report_id is not distinct from a.report_id and coalesce(nullif(n.payload->>'notificationBatchId',''),n.id::text)=coalesce(nullif(a.payload->>'notificationBatchId',''),a.id::text)"},
@@ -23,6 +23,20 @@ export async function sealNotificationBatch(source,members,messageHash,runTransa
  const shop=source==='procurement'?'n.shop_id':'resource.shop_id';
  const idType=source==='vehicle-trip'?'text':'uuid';
  return runTransaction(async db=>{
+  const repairActions=source==='dispatch'?members.filter(({row})=>repairActionNotificationKinds.includes(row.kind)):[];
+  if(repairActions.length){
+   const orders=[...new Set(repairActions.map(({row})=>row.order_id))];
+   // Follow the dispatch writer's parent-first lock order. Read the version in a
+   // separate statement so a write committed while waiting on the lock is visible.
+   await db.query('select id from work_orders where id=any($1::text[]) order by id for share',[orders]);
+   const {rows:tasks}=await db.query(`select w.id,w.status,d.version from work_orders w
+     join dispatch_tasks d on d.order_id=w.id where w.id=any($1::text[])`,[orders]);
+   const current=new Map(tasks.map(task=>[task.id,task]));
+   if(repairActions.some(({row,notification})=>{
+    const task=current.get(row.order_id);
+    return !task||task.version!==notification?.repairActionTaskVersion||task.status!==notification?.repairActionOrderStatus;
+   }))throw Error('Repair task changed before sealing');
+  }
   const ids=members.map(m=>String(m.row.id)),leases=members.map(m=>m.row.lease_id);
   const rows=(await db.query(`select n.id::text,n.recipient_id,u.name,u.dingtalk_user_id,n.lease_id from ${table} n join users u on u.id=n.recipient_id ${join}
    where n.id=any($1::${idType}[]) and n.status='pending' and n.locked_until>now() and u.active and u.shop_id=${shop} for update of n`,[ids])).rows;
