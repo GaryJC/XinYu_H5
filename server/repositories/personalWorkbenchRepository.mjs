@@ -3,7 +3,7 @@ import {hasRole,hasAnyRole} from '../../shared/roles.mjs';
 import {mapTask} from './dispatchRepository.mjs';
 import {personalOrderTodos} from '../domain/personalWorkbench.mjs';
 import {paperSyncPending, reminderRecipient} from '../domain/pendingReminders.mjs';
-import {addEscalatedTodos, pendingHistory} from './pendingReminderRepository.mjs';
+import {addEscalatedTodos, pendingHistory, signatureOwnerCanConfirmSql} from './pendingReminderRepository.mjs';
 const inboxProjection=`notice_kind as "noticeKind",id::text,title,summary,plate,target_key as "targetKey",target_id as "targetId",created_at as "createdAt",read_at as "readAt"`;
 export async function readInbox(user,{before,unread=false,resultsOnly=false}={},db=pool) {
  const {rows}=await db.query(`select ${inboxProjection} from personal_inbox where recipient_id=$1 and shop_id=$2
@@ -22,6 +22,7 @@ export async function readPersonalWorkbench(user,db=pool,{includeTodos=true}={})
  if(hasAnyRole(user,['manager','advisor','frontdesk','technician','outsourcing','warehouse'])) {
   const {rows}=await db.query(`select w.id as order_id,w.shop_id,w.advisor,w.advisor_user_id,w.status as order_status,w.vehicle_plate,w.dispatch_no,
     w.customer_signature_review,w.pending_repairs,w.paper_order,w.legacy_sync_status,d.stage,d.technician_id,d.inspector_id,d.data,
+    ${signatureOwnerCanConfirmSql} as "signatureOwnerCanConfirm",
     '[]'::jsonb as repair_items from work_orders w left join dispatch_tasks d on d.order_id=w.id
     where w.shop_id=$1 and w.status<>'待处理纸质委托书'
     and ($4 or w.advisor_user_id=$2 or (w.advisor_user_id is null and w.advisor=$3)
@@ -32,7 +33,7 @@ export async function readPersonalWorkbench(user,db=pool,{includeTodos=true}={})
     [user.shopId,user.id,user.name,hasAnyRole(user,['manager','advisor','warehouse'])]);
   for(const row of rows) {
    const task=mapTask(row);
-   todos.push(...personalOrderTodos(task,user,row.customer_signature_review,row.pending_repairs));
+   todos.push(...personalOrderTodos(task,user,row.customer_signature_review,row.pending_repairs,row.signatureOwnerCanConfirm));
    const order={...row,status:row.order_status};
    if(paperSyncPending(order)&&reminderRecipient({kind:'委托书待同步'},{order,task},user)) {
     todos.push({id:`order:${row.order_id}:委托书待同步`,category:'委托书待同步',title:row.vehicle_plate||'纸质委托书',

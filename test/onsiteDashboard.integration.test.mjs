@@ -45,6 +45,18 @@ test('SQL scopes live work, supports historical repair rows and counts vehicle u
     const result = onsiteOrders(orders,people,now,'inspection',1,20);
     assert.deepEqual(result.counts,{aged:4,overdue:1,parts:0,inspection:1});
     assert.deepEqual(result.items[0].projects,[{name:'历史项目',ownerName:'本店员工',waitingSince:'2026-11-22T00:00:00.000Z'}]);
+    await client.query(`insert into work_orders(id,shop_id,status) values ('mixed','primary','维修中');
+      insert into dispatch_tasks values ('mixed','primary','维修中','u','{
+        "executionMode":"internal","technicianIds":["u"],
+        "projectExecutions":{"outsourced":{"contractor":"甲厂"}},
+        "partsRequirement":{"mode":"list","recordedAt":"2026-11-24T00:00:00Z","items":[{"name":"饰板"}]},
+        "items":[{"id":1,"name":"店内检修","status":"维修中","executionMode":"internal","responsibleId":"u"},
+                 {"id":2,"name":"外包喷漆","status":"待开工","executionMode":"outsourced"}]
+      }');`);
+    const mixed = await readOnsiteData('primary',now,'2026-11',client);
+    const waiting = onsiteOrders(mixed.orders,mixed.people,now,'parts',1,20);
+    assert.equal(waiting.counts.parts,1);
+    assert.deepEqual(waiting.items[0].projects,[{name:'外包喷漆',ownerName:'外包 · 甲厂',waitingSince:'2026-11-24T00:00:00.000Z'}]);
   } finally {
     await client.query('rollback');
     await client.end();

@@ -20,7 +20,7 @@ test("unbound authenticated technicians can read identity but cannot reach repai
   }
 });
 
-test('only advisors and front desk employees reach draft validation through the real HTTP router',async t=>{
+test('only managers, advisors and front desk employees reach draft validation through the real HTTP router',async t=>{
   const {Readable}=await import('node:stream');
   let role='employee',roles;
   t.mock.method(pool,'query',async sql=>{
@@ -31,6 +31,6 @@ test('only advisors and front desk employees reach draft validation through the 
     roles=memberships;role=roles[0];
     const req=Readable.from([Buffer.from(JSON.stringify({draft:{paperOrder:{photoIds:[]}}}))]);
     req.method='POST';req.headers={authorization:`Bearer ${createTokenForUser('u')}`};
-    await assert.rejects(()=>handleApiRequest(req,{setHeader(){},end(){}},new URL('http://local/api/work-orders')),e=>roles.some(r=>['advisor','frontdesk'].includes(r))?e.status===400&&e.message.includes('纸质委托书照片'):e.status===403);
+    await assert.rejects(()=>handleApiRequest(req,{setHeader(){},end(){}},new URL('http://local/api/work-orders')),e=>roles.some(r=>['advisor','frontdesk','manager'].includes(r))?e.status===400&&e.message.includes('纸质委托书照片'):e.status===403);
   }
 });

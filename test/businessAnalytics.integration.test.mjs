@@ -31,7 +31,8 @@ test('monthly shop-scoped detail counts reconcile with report across events, rou
       ('other','b','2024-10-02','完成','B007','鲁B7'), ('new','a','2024-10-31T15:59:59Z','待客户签字','B008','鲁B8'),
       ('wrong-task','a','2024-10-15','维修中','B009','鲁B9'), ('archived','a','2024-08-01','完成','B010','鲁B10')`);
     await db.query(`insert into dispatch_tasks values
-      ('event','a','维修完成','{}'), ('legacy','a','维修完成','{"completedAt":"2024-10-01T00:00:00+08:00"}'), ('round','a','维修完成','{"completedAt":"2024-12-01"}'),
+      ('event','a','维修完成','{"executionMode":"internal","projectExecutions":{"field":{},"outsourced":{}},"items":[{"executionMode":"field"},{"executionMode":"outsourced"}]}'),
+      ('legacy','a','维修完成','{"completedAt":"2024-10-01T00:00:00+08:00"}'), ('round','a','维修完成','{"completedAt":"2024-12-01"}'),
       ('rework','a','维修中','{"completedAt":"2024-10-25"}'), ('bad','a','维修完成','{"completedAt":"invalid"}'),
       ('wrong-task','b','维修完成','{"completedAt":"2024-10-22","executionMode":"outsourced"}')`);
     await db.query(`insert into dispatch_events(order_id,at,detail) values
@@ -52,6 +53,8 @@ test('monthly shop-scoped detail counts reconcile with report across events, rou
     assert.equal(misplacedDetail.stage, '维修中');
     assert.equal(misplacedDetail.firstCompletedAt, null);
     assert.ok(!report.execution.some(bucket => bucket.name === '外包维修'));
+    assert.ok(report.execution.some(bucket => bucket.name === '混合派工'));
+    assert.ok(!report.execution.some(bucket => bucket.name === '店内维修'));
     assert.equal(report.quality.missingCompletion, 1);
     for (const [metric, ids] of [['orders',['new','wrong-task','bad','event']], ['completed',['round','archived','event','legacy']]]) {
       const candidates = await read(actor, db, {...period, metric});

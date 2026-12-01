@@ -217,3 +217,5 @@
 .dispatch-task-table .ant-table-tbody>tr>td { font-size: 13px; vertical-align: top; padding: 16px 12px; }
 .dispatch-task-table .dispatch-muted { margin-top: 4px; font-size: 12px; }
 .dispatch-task-table .ant-btn-link { padding-inline: 0; font-weight: 600; }
+
+.dispatch-execution-tag { white-space: normal; overflow-wrap: anywhere; }

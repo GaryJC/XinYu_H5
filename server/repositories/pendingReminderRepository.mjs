@@ -4,6 +4,12 @@ import {notificationNextState} from './dispatchNotificationRepository.mjs';
 import {pool,transaction} from '../database/pool.mjs';
 import {mapTask} from './dispatchRepository.mjs';
 import {pendingSnapshotSlots,businessMinutesBetween,addBusinessMinutes,reminderMinutes,nextBusinessTime,nextBusinessMorning,reminderRecipient} from '../domain/pendingReminders.mjs';
+export const signatureOwnerCanConfirmSql = `case when w.customer_signature_review->>'state'='pending' then exists (
+ select 1 from users owner where owner.active and owner.shop_id=w.shop_id
+ and (owner.id=w.advisor_user_id or (w.advisor_user_id is null and owner.name=w.advisor))
+ and (case when cardinality(owner.roles)>0 then owner.roles else array[owner.role] end)
+     && array['advisor','manager']::text[]
+) end`;
 export function hydratePendingSnapshot(value){
  if(!value?.order)return value||{};
  const w=value.order,d=value.dispatch||{};
@@ -11,7 +17,9 @@ export function hydratePendingSnapshot(value){
 }
 export async function currentPendingSnapshot(db,source,id){
  if(source==='trip')return {trip:(await db.query('select id,shop_id,status,applicant_id,vehicle_snapshot from vehicle_trip_requests where id=$1',[id])).rows[0]};
- return hydratePendingSnapshot((await db.query('select pending_order_snapshot($1) as value',[id])).rows[0]?.value);
+ const {rows:[row]}=await db.query(`select pending_order_snapshot(w.id) as value,
+  ${signatureOwnerCanConfirmSql} as "signatureOwnerCanConfirm" from work_orders w where w.id=$1`,[id]);
+ return row ? {...hydratePendingSnapshot(row.value),signatureOwnerCanConfirm:row.signatureOwnerCanConfirm} : {};
 }
 export async function projectPendingEvents(runTransaction=transaction){
  return runTransaction(async db=>{

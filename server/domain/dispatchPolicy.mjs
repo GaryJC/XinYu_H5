@@ -4,7 +4,7 @@ import { applyPlannedResponsibilities } from './dispatchPlanItems.mjs';
 import {validateInspectionDeferred} from './inspectionDeferred.mjs';
 import {addReviewProjects} from './reviewAssignment.mjs';
 import {prepareSettlementAssignment} from './settlementAssignment.mjs';
-import {hasPendingInspection,allWorkersHaveItems,canStartRepairWithParts,declinedWorkOffers} from '../../shared/repairProgress.mjs';
+import {hasPendingInspection,allWorkersHaveItems,canStartRepairWithParts,declinedWorkOffers,canChangeProjectContractor} from '../../shared/repairProgress.mjs';
 import {canEditDispatchTechnicians,requiredDispatchTechnicians} from '../../shared/dispatchTechniciansPolicy.mjs';
 import { canEditDispatchDue } from '../../shared/dispatchDuePolicy.mjs';
 import { hasInspectionRole, hasRole, hasAnyRole } from "../../shared/roles.mjs";
@@ -375,12 +375,29 @@ export function applyDispatchAction(task, input, actor, people, now = new Date()
       next.technicianId=next.technicianIds[0];
       next.technicianName=next.technicianIds.map(id=>people.find(p=>p.id===id)?.name||next.items.find(i=>i.responsibleId===id)?.responsibleName||id).join('、');
     }
+    if(scheduler&&next.projectExecutions?.field&&!next.items.some(item=>item.executionMode==='field')) {
+      delete next.projectExecutions.field;
+      if(!Object.keys(next.projectExecutions).length)delete next.projectExecutions;
+    }
     resolveRepairResponsibilities(next,people,{required:scheduler&&task.stage!=='待派工',rejectInvalid:true});
     // Cancelling the last unfinished addition leaves only previously inspected
     // work. There is no new inspection to submit, so do not strand the order.
     if(scheduler&&task.executionMode!=='outsourced'&&task.items.some(item=>!next.items.some(row=>row.id===item.id))
       &&next.items.length&&next.items.every(item=>item.status==='已完工')&&allWorkersHaveItems(next)) {
       Object.assign(next,{stage:'维修完成',completedAt:now,completedBy:next.technicianId,rework:false});
+    }
+    if(scheduler&&task.stage!=='待派工'&&next.projectExecutions?.outsourced
+      &&next.items.every(item=>item.executionMode==='outsourced')) {
+      const unissued=next.partsRequests?.find(parts=>parts.mode!=='none'&&!parts.issuedAt);
+      if(unissued)fail(`${unissued.ownerName||'维修工'}仍有未出库的配件申请，请先处理该申请再删除最后一个员工项目`);
+      Object.assign(next,executionDetails({...next.projectExecutions.outsourced,executionMode:'outsourced'}),{
+        technicianIds:[],technicianId:undefined,technicianName:next.projectExecutions.outsourced.contractor,
+        acceptedAt:next.assignedAt
+      });
+      delete next.projectExecutions;
+      for(const key of ['workerOffers','workerPauses','partsRequests','feedback','pausedAt','pauseReason','pauseNote','resumeStage'])delete next[key];
+      for(const item of next.items)delete item.executionMode;
+      if(next.stage!=='维修完成')next.stage=next.items.some(item=>item.startAt||item.status==='维修中')?'维修中':'待开工';
     }
   } else if(action==='submit-order') {
     requireOwner(); stage('维修中');
@@ -494,10 +511,16 @@ export function applyDispatchAction(task, input, actor, people, now = new Date()
       for(const [mode,changes] of Object.entries(input.projectExecutions)) {
         const previous=task.projectExecutions[mode];
         if(!previous)fail('请通过派工设置项目执行方式',400);
-        if(mode==='outsourced'&&['contractor','contractorId','outsourcingMode'].some(key=>changes[key]!==undefined&&changes[key]!==previous[key]))
-          fail('外包承包方和施工方式须在派工时设置',400);
+        const arrangement={...previous,...changes,executionMode:mode};
+        if(mode==='outsourced') {
+          const contractor=changes.contractor?.trim()??previous.contractor;
+          const arrangementChanged=contractor!==previous.contractor||
+            (changes.outsourcingMode??previous.outsourcingMode)!==previous.outsourcingMode;
+          if(arrangementChanged&&!canChangeProjectContractor(task))fail('外包已开工或已交车，不能更换承包方或施工方式');
+          arrangement.contractor=contractor;
+        }
         if(task.repairRound&&changes.agreedFee!=null)fail('返工仅处理维修，不新增约定费用',400);
-        next.projectExecutions[mode]=executionDetails({...previous,...changes,executionMode:mode});
+        next.projectExecutions[mode]=executionDetails(arrangement);
       }
     } else if(task.stage!=='待派工') Object.assign(next,executionDetails({...task,...input}));
   } else if(['remind','retry-notification'].includes(action)) {

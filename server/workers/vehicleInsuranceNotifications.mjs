@@ -2,7 +2,7 @@ import { pool } from '../database/pool.mjs';
 import { notificationConfiguration, sendWorkNotification } from '../integrations/dingtalk/notifications.mjs';
 import { syncManagerRoster } from '../integrations/dingtalk/managerRoster.mjs';
 import { insuranceMessageBody } from '../integrations/dingtalk/vehicleInsuranceNotifications.mjs';
-import { dueInsurance, queueInsurance, claimInsurance, insuranceContext, finishInsurance } from '../repositories/vehicleInsuranceRepository.mjs';
+import { dueInsurance, queueInsurance, claimInsurance, sealInsurance, insuranceContext, finishInsurance } from '../repositories/vehicleInsuranceRepository.mjs';
 import { hasRole } from '../../shared/roles.mjs';
 import { insuranceReminder } from '../../shared/vehicleInsurance.mjs';
 
@@ -20,11 +20,10 @@ export async function queueInsuranceReminders({ database = pool, sync = syncMana
 
 export async function deliverInsuranceReminder({ database = pool, send = sendWorkNotification, env = process.env } = {}) {
   if (notificationConfiguration(env) === 'disabled') return false;
-  const row = await claimInsurance(database);
+  let row = await claimInsurance(database);
   if (!row) return false;
   let result;
   let started = false;
-  let deliveryUserId;
   try {
     const context = await insuranceContext(database, row);
     if (!context?.active || !context.vehicle_active || context.shop_id !== context.vehicle_shop ||
@@ -32,16 +31,18 @@ export async function deliverInsuranceReminder({ database = pool, send = sendWor
         insuranceReminder(context.end_date) !== row.milestone) {
       result = { status: 'suppressed', error: '保险日期、提醒阶段或收件人已变化' };
     } else {
+      const sealed = await sealInsurance(database, row, context.dingtalk_user_id);
+      if (!sealed) return true;
+      row = sealed;
       started = true;
-      deliveryUserId = context.dingtalk_user_id;
-      result = await send({ ...row, payload: context }, deliveryUserId,
+      result = await send({ ...row, payload: context }, context.dingtalk_user_id,
         { env, buildMessage: insuranceMessageBody, source: 'vehicle-insurance' });
     }
   } catch {
     result = started ? { status: 'unknown', error: '发送结果不确定，请核对通知记录' }
       : { status: 'failed', error: '发送前校验失败，将重试', retryable: true };
   }
-  await finishInsurance(database, row, { ...result, deliveryUserId });
+  await finishInsurance(database, row, result);
   return true;
 }
 

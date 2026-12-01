@@ -22,7 +22,11 @@ export async function readBusinessAnalyticsOrders(actor, client = pool, filter) 
   const { rows } = await client.query(`with candidates as (
     select wo.id, wo.created_at, wo.status, wo.dispatch_no, wo.customer_name,
       wo.vehicle_plate, wo.vehicle_vin, dt.stage, dt.data->>'completedAt' as completed_at,
-      dt.data->>'executionMode' as execution_mode,
+      case when jsonb_typeof(dt.data->'projectExecutions')='object' and jsonb_typeof(dt.data->'items')='array'
+        then coalesce((select case when count(distinct mode)>1 then 'mixed' else min(mode) end
+          from (select coalesce(item->>'executionMode','internal') as mode
+                from jsonb_array_elements(dt.data->'items') item) modes),dt.data->>'executionMode')
+        else dt.data->>'executionMode' end as execution_mode,
       event.first_completion_event, round.first_round_completion
     from work_orders wo
     left join dispatch_tasks dt on dt.order_id = wo.id and dt.shop_id = wo.shop_id

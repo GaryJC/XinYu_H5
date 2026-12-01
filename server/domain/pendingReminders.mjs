@@ -1,6 +1,7 @@
 import {pendingPhotoWaivers} from '../../shared/repairPhotoWaiver.mjs';
 import {hasAnyRole,hasRole,orderCreatorRoles} from '../../shared/roles.mjs';
 import {isOrderAdvisor} from '../../shared/orderOwnership.mjs';
+import {hasPendingInspection} from '../../shared/repairProgress.mjs';
 import {canReceiveInspectionNotification} from './inspectionNotificationAudience.mjs';
 // All clocks are Shanghai local business hours, every day 08:00–18:00.
 const day=86400000,offset=8*3600000;
@@ -26,10 +27,16 @@ export function pendingSnapshotSlots(snapshot){
  if(order.customer_signature_review?.state==='pending')add('signature-review','签字待确认');
  else if(task.stage==='待客户签字')add('signature','待客户签字');
  if(task.stage==='待派工'&&!['草稿','待客户签字','完成','待结算'].includes(order.status))add('dispatch','待派工');
- if(task.executionMode!=='outsourced')for(const item of task.items||[])if(item.status==='待检验')add(`inspection:${task.repairRound||0}:${item.id}:${item.finishAt||''}`,'待检验',{itemId:item.id});
+ if(hasPendingInspection(task))for(const item of task.items)if(item.status==='待检验')add(`inspection:${task.repairRound||0}:${item.id}:${item.finishAt||''}`,'待检验',{itemId:item.id});
  for(const waiver of pendingPhotoWaivers(task))add(`waiver:${waiver.id}`,'无照片待审批',{applicantId:waiver.applicantId});
  if(paperSyncPending(order))add('paper-sync','委托书待同步',{failed:order.legacy_sync_status==='failed',error:order.legacy_sync_error||''});
  return slots;
+}
+export function signatureReviewRecipient(task,user,ownerCanConfirm) {
+ return user?.active && user.shopId===task.shopId && (
+  (hasRole(user,'manager') && ownerCanConfirm===false) ||
+  (hasAnyRole(user,['manager','advisor']) && isOrderAdvisor(task.advisorUserId,task.advisor,user))
+ );
 }
 export function reminderRecipient(slot,snapshot,user,level=0){
  const shop=snapshot.order?.shop_id||snapshot.trip?.shop_id;
@@ -38,7 +45,8 @@ export function reminderRecipient(slot,snapshot,user,level=0){
  if(slot.kind==='用车待审批')return manager&&snapshot.trip.applicant_id!==user.id;
  if(slot.kind==='无照片待审批')return user.id!==slot.applicantId&&hasAnyRole(user,['manager','advisor']);
  if(level>0&&manager)return true;
+ if(slot.kind==='签字待确认')return signatureReviewRecipient(snapshot.task,user,snapshot.signatureOwnerCanConfirm);
  if(slot.kind==='待检验')return (!snapshot.task.inspectorId||snapshot.task.inspectorId===user.id)&&canReceiveInspectionNotification(snapshot.task,user);
- const ownerRoles=slot.kind==='委托书待同步'?[...orderCreatorRoles,'manager']:['advisor','manager'];
+ const ownerRoles=slot.kind==='委托书待同步'?orderCreatorRoles:['advisor','manager'];
  return hasAnyRole(user,ownerRoles)&&isOrderAdvisor(snapshot.order.advisor_user_id,snapshot.order.advisor??snapshot.task.advisor,user);
 }

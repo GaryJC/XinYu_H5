@@ -1,7 +1,7 @@
 // The primary role controls the landing page; authorization uses every membership.
 export const vehicleManagerRoles = ['manager', 'frontdesk'];
 export const repairTenderRoles = ['manager', 'frontdesk'];
-export const orderCreatorRoles = ['advisor', 'frontdesk'];
+export const orderCreatorRoles = ['advisor', 'frontdesk', 'manager'];
 export const applicationRoles = ['employee', 'manager', 'advisor', 'frontdesk', 'warehouse', 'technician', 'outsourcing'];
 export function userRoles(user) {
   if (!user) return [];

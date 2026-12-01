@@ -11,6 +11,7 @@ export async function readOnsiteData(shopId, now, month, database = pool) {
         dt.technician_id as "technicianId", dt.data->'technicianIds' as "technicianIds",
         dt.data->>'technicianName' as "technicianName", dt.data->>'dueAt' as "dueAt",
         dt.data->'needsReview' as "needsReview", dt.data->>'executionMode' as "executionMode",
+        dt.data->'projectExecutions' as "projectExecutions",
         dt.data->>'contractor' as contractor, dt.data->'partsRequirement' as "partsRequirement",
         dt.data->'partsRequests' as "partsRequests", dt.data->'workerPauses' as "workerPauses",
         coalesce(nullif(dt.data->'items','null'::jsonb),

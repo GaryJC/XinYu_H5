@@ -1,3 +1,4 @@
+import {canChangeProjectContractor} from '../../../../shared/repairProgress.mjs';
 import {allowsInspectionParticipation} from '../../../../shared/inspectionEligibility.mjs';
 import {InspectionItems} from './InspectionItems';
 import {RepairItemsEditor} from './RepairItemsEditor';
@@ -10,13 +11,14 @@ import {summarizeInspection,type InspectionReview} from './inspectionReview';
 import { FormDialog, FormSection } from '../../shared/ui/BusinessForm';
 import './dispatch.css';
 import { DispatchExecutionFields } from './DispatchExecutionFields';
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { Alert,Button,Checkbox,Form,Input,InputNumber,Radio,Select } from 'antd';
 import type { DispatchActionName,DispatchTask,DispatchExecution,ProjectExecutions } from '../../../../shared/types';
 import type { ActionInput,DispatchController } from './useDispatchController';
 import { actionLabels,localDateTime,personDisplayName } from './dispatchLabels';
 export function DispatchActionDialog({action,task,controller,onClose,inspectionReview}:{action:DispatchActionName;task:DispatchTask;controller:DispatchController;onClose:()=>void;inspectionReview?:InspectionReview}) {
   const reopening=action==='reopen-repair';
+  const openedVersion=useRef(task.version);
   const [projectMode,setProjectMode]=useState(false);
   const partialReassignment=action==='reassign'&&projectMode;
   const projectDraft=useDispatchProjectDraft(task);
@@ -43,6 +45,7 @@ export function DispatchActionDialog({action,task,controller,onClose,inspectionR
   const assignmentRows=projectDraft.rows;
   async function submit() {
     setError('');
+    if(action==='update'&&openedVersion.current!==task.version){setError('工单已更新，请关闭窗口后重新调整派工信息');return;}
     if(action==='assign') {
       if(projectDraft.stale||!projectAssignment.valid){setError('请核对项目名称、负责人、派工安排和预计完工时间');return;}
       if(await controller.act(projectAssignment.request()))onClose();
@@ -89,7 +92,7 @@ export function DispatchActionDialog({action,task,controller,onClose,inspectionR
       {action==='send-review'?<Alert type="info" showIcon title="发送后维修单进入回审，维修工可重新编辑维修项目" description="维修工提交回审后，工单重新进入待检验。原检验结果保留在操作记录中。"/>:null}
       {action==='record-hours'?<><Alert type="info" title="检验通过时填写本轮维修的实际工时，并一并保存。"/><Form.Item label="实际工时（小时）" required><InputNumber aria-label="实际工时" min={0.01} max={10000} precision={2} value={workHours} onChange={value=>{setWorkHours(value);setError('');}}/></Form.Item></>:null}
       {error||controller.error?<Alert type="error" showIcon title={error||controller.error}/>:null}
-      {action==='update'&&task.projectExecutions?<ProjectExecutionFields rows={task.items} value={projectExecutions} onChange={setProjectExecutions} disabled={controller.busy} hideFee={Boolean(task.repairRound)} editableArrangement={false}/>:null}
+      {action==='update'&&task.projectExecutions?<ProjectExecutionFields rows={task.items} value={projectExecutions} onChange={setProjectExecutions} disabled={controller.busy} hideFee={Boolean(task.repairRound)} editableArrangement={canChangeProjectContractor(task)}/>:null}
       {(assign&&!historical)||action==='update'&&!task.projectExecutions?<FormSection title="执行方式"><DispatchExecutionFields value={execution} onChange={setExecution} allowModeChange={assign} hideFee={reopening||Boolean(task.repairRound)}/></FormSection>:null}
       {assign && <FormSection title="人员安排与说明">
       {assign&&execution.executionMode!=='outsourced'?<Form.Item label="维修员工（可多选，平级协作）" required><Select mode="multiple" aria-label="维修工" value={technicianIds} onChange={ids=>{setTechnicianIds(ids);projectDraft.changeTeam(ids);}} placeholder="选择同店维修员工" options={controller.people.technicians.map(p=>({value:p.id,label:`${personDisplayName(p,controller.people.technicians)} · 当前 ${controller.summaries.find(s=>s.id===p.id)?.current||0} 单`}))}/></Form.Item>:null}

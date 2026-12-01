@@ -53,6 +53,9 @@ export function DispatchTaskDetail({controller,user,readyForFocus=true}:{control
   const unsigned=['草稿','待客户签字'].includes(task.orderStatus);
   const workers=task.technicianIds??(task.technicianId?[task.technicianId]:[]);
   const outsourced=task.executionMode==='outsourced';
+  const executionSummary=task.projectExecutions
+    ? [...new Set(task.items.map(item=>executionLabels[item.executionMode||'internal']))].join('、')
+    : executionLabels[task.executionMode||'internal'];
   const outsourcedItems=task.projectExecutions?.outsourced?task.items.filter(item=>item.executionMode==='outsourced'):[];
   const externalOpen=outsourcedItems.some(item=>item.status!=='已完工');
   const externalApplicant=externalOpen&&task.assignedBy===user.id&&controller.manager;
@@ -94,7 +97,7 @@ export function DispatchTaskDetail({controller,user,readyForFocus=true}:{control
     catch(e){controller.setError(e instanceof Error?e.message:'附件加载失败');}
   }
   return <div className={`dispatch-detail task-detail-layout${actions.length?" has-task-actions":""}`} style={actions.length?{paddingBottom:Math.max(90,actionBarHeight+16)}:undefined}>
-    <TaskOverview compact task={task} techniciansEditor={<TaskTechniciansEditor controller={controller} user={user} blocked={photoBlocked}/>} dueEditor={<TaskDueDateEditor key={`${task.orderId}-${user.id}`} controller={controller} user={user} blocked={photoBlocked} />}><Space wrap><Tag>{executionLabels[task.executionMode||'internal']}</Tag><Tag color="blue">{taskStatusLabel(task)}</Tag>{task.urgent?<Tag color="red">加急</Tag>:null}{task.overdue?<Tag color="red">超期</Tag>:null}{task.rework&&!task.repairRound?<Tag color="orange">返工第 {task.reworkCount} 次</Tag>:null}</Space></TaskOverview>
+    <TaskOverview compact task={task} techniciansEditor={<TaskTechniciansEditor controller={controller} user={user} blocked={photoBlocked}/>} dueEditor={<TaskDueDateEditor key={`${task.orderId}-${user.id}`} controller={controller} user={user} blocked={photoBlocked} />}><Space wrap><Tag className="dispatch-execution-tag">{executionSummary}</Tag><Tag color="blue">{taskStatusLabel(task)}</Tag>{task.urgent?<Tag color="red">加急</Tag>:null}{task.overdue?<Tag color="red">超期</Tag>:null}{task.rework&&!task.repairRound?<Tag color="orange">返工第 {task.reworkCount} 次</Tag>:null}</Space></TaskOverview>
     <nav className="task-section-nav" aria-label="维修任务区域导航">
       <Button onClick={()=>scrollToTaskSection(projectsRef.current)}>维修项目 · {task.items.length}</Button>
       <Button onClick={()=>scrollToTaskSection(pendingRef.current)}>待确认事项</Button>
@@ -140,7 +143,7 @@ export function DispatchTaskDetail({controller,user,readyForFocus=true}:{control
     <Collapse size="small" items={[{key:"info",label:"任务信息与关键时间",children:<Descriptions column={1} size="small" items={[
       {key:'number',label:'委托单',children:task.orderId},
       {key:'dispatch',label:'派工号',children:task.dispatchNo||'待业务平台回填'},
-      {key:'execution',label:'执行方式',children:task.projectExecutions?[...new Set(task.items.map(item=>executionLabels[item.executionMode||'internal']))].join('、'):executionLabels[task.executionMode||'internal']},
+      {key:'execution',label:'执行方式',children:executionSummary},
       ...(['field','outsourced'] as const).flatMap(mode=>{
         const group=task.projectExecutions?.[mode];
         if(!group)return [];

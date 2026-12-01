@@ -5,7 +5,7 @@ import { tenderMarkdown, tenderMessage } from '../services/repairTenders/message
 import { scanRepairTenders, tenderClassificationVersion } from '../services/repairTenders/scan.mjs';
 import { cacheTender, commitTenderScan, dueTenderNotifications, monitorState, readTenderCache,
   knownTenderProjectUpdates, openTenderNotices, saveTenderProjectUpdates, tenderEmployeeRecipients,
-  updateTenderNotification, withTenderMonitor } from '../repositories/repairTenderRepository.mjs';
+  tenderNotificationRecorder, updateTenderNotification, withTenderMonitor } from '../repositories/repairTenderRepository.mjs';
 
 const interval = 30 * 60 * 1000;
 
@@ -35,7 +35,8 @@ async function deliverNotification(db, row, group, env) {
   const result = group?.key === recipient
     ? await sendGroupMarkdown(group, tenderMarkdown(payload))
     : await sendWorkNotification(notification, recipient, {
-      env, source: 'repair-tender', buildMessage: (_, userId) => tenderMessage(payload, userId, env)
+      env, source: 'repair-tender', recorder: tenderNotificationRecorder(db, recipient, row.notice_key),
+      buildMessage: (_, userId) => tenderMessage(payload, userId, env)
     });
   const status = result.status === 'failed' && result.retryable && row.attempts < 4 ? 'pending' : result.status;
   await updateTenderNotification(db, row, status, result.taskId ?? null);

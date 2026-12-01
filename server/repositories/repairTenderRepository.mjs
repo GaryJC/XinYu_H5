@@ -1,5 +1,24 @@
 import { repairTenderRoles } from '../../shared/roles.mjs';
 import { pool } from '../database/pool.mjs';
+import { finishNotificationTrace } from './notificationUsageRepository.mjs';
+
+export function tenderNotificationRecorder(db, recipient, noticeKey) {
+  return {
+    async start(trace) {
+      const { rowCount } = await db.query({
+        text: `with epoch as (insert into notification_tracking_epoch(id) values(true) on conflict do nothing)
+          insert into notification_call_traces
+            (id,operation,source,notification_id,shop_id,resource_id,event_key,recipient_id,recipient_name,kind)
+          select $1,$2,'repair-tender',$3,u.shop_id,$4,$4,u.id,u.name,$5
+          from users u where u.dingtalk_user_id=$6`,
+        values: [trace.id, trace.operation, trace.notificationId, noticeKey, trace.kind, recipient],
+        query_timeout: 500,
+      });
+      if (!rowCount) throw new Error('repair tender trace recipient missing');
+    },
+    finish: (id, result) => finishNotificationTrace(db, id, result),
+  };
+}
 
 export async function withTenderMonitor(callback) {
   const db = await pool.connect();

@@ -8,7 +8,7 @@ const fullRoleDescriptions:Record<RoleKey,{scope:string;abilities:string;limits:
   employee:{scope:'本人的出车申请',abilities:'申请用车、登记出车和还车',limits:'不能派工、检验或结算'},
   outsourcing:{scope:'分配给本人的外包维修任务',abilities:'接单、领料、开工、暂停、完成项目与提报检验',limits:'不能派工、填写工时、检验或结算'},
   warehouse:{scope:'本店配件申请',abilities:'查看清单、备料通知及确认配件出库',limits:'不能派工、检验或结算；出库后自动推进维修进度'},
-  manager:{scope:'本店工单与人员',abilities:'派工、录入工时、检验、结算与查看员工权限',limits:'管理范围限于本店'},
+  manager:{scope:'本店工单与人员',abilities:'委托开单、派工、录入工时、检验、结算与查看员工权限',limits:'管理范围限于本店'},
   advisor:{scope:'本店工单、维修任务与人员负荷',abilities:'开单、客户签字、派工、改派、检验、录入工时；处理本人负责工单的结算',limits:'不能查看员工权限'},
   technician:{scope:'分配给本人的维修任务',abilities:'接单、领料、开工、暂停、完成项目与提报检验',limits:'不能派工、填写工时或执行检验'},
   frontdesk:{scope:'本店工单与车辆',abilities:'工作台、工单全览、进货单生成、委托开单、客户签字、车辆管理、汽修招标',limits:'不能派工、检验或结算'}
@@ -17,7 +17,7 @@ export const roleDescriptions = dispatchEnabled ? fullRoleDescriptions : {
   employee: fullRoleDescriptions.employee,
   outsourcing: fullRoleDescriptions.outsourcing,
   warehouse: {scope:'配件申请功能暂未开放',abilities:'暂未开放',limits:'暂未开放'},
-  manager: {scope:'本店工单与人员',abilities:'客户签字、润丰同步、结算与查看员工权限',limits:'派工、维修与检验功能暂未开放'},
+  manager: {scope:'本店工单与人员',abilities:'委托开单、客户签字、润丰同步、结算与查看员工权限',limits:'派工、维修与检验功能暂未开放'},
   advisor: {scope:'本店委托单',abilities:'开单、客户签字、润丰同步；处理本人负责工单的结算',limits:'不能查看员工权限；派工功能暂未开放'},
   technician: {scope:'维修功能暂未开放',abilities:'暂未开放',limits:'暂未开放维修任务操作'},
   frontdesk: fullRoleDescriptions.frontdesk

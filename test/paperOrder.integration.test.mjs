@@ -82,6 +82,12 @@ test('paper order creation, recording reminders, read grants and signature-free 
       await assert.doesNotReject(()=>assertFileReadAccess(order.files[0].id,other,pool));
       await assert.rejects(()=>assertFileAccess(order.files[0].id,other,pool),/其他门店/);
     });
+    await t.test('manager-created paper order queues its recording reminder only for that manager',async()=>{
+      const paper=await makePaper(actor);
+      assert.equal(paper.advisorUserId,actor.id);
+      const {rows}=await pool.query("select recipient_id from dispatch_notifications where order_id=$1 and status='pending'",[paper.id]);
+      assert.deepEqual(rows,[{recipient_id:actor.id}]);
+    });
     await t.test('additional pending-paper photos remain part of the paper document',async()=>{
       const {updateWorkOrderPhoto}=await import('../server/repositories/workOrderPhotoRepository.mjs');
       const {transaction}=await import('../server/database/pool.mjs');

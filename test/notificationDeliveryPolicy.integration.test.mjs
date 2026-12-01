@@ -24,7 +24,10 @@ test('active notification queues leave accepted and unknown deliveries for expli
       ['dispatch_notifications',()=>dispatch.claimNotification(database),(row,result)=>dispatch.finishNotification(row,result,database)],
       ['procurement_notifications',()=>procurement.claimDelivery(database),(row,result)=>procurement.finishDelivery(row,result,database)],
       ['vehicle_trip_notifications',()=>trip.claimTripDelivery(database),(row,result)=>trip.finishTripDelivery(row,result,database)],
-      ['vehicle_insurance_notifications',()=>insurance.claimInsurance(database),(row,result)=>insurance.finishInsurance(database,row,result)],
+      ['vehicle_insurance_notifications',async()=>{
+        const row=await insurance.claimInsurance(database);
+        return row && insurance.sealInsurance(database,row,'original-account');
+      },(row,result)=>insurance.finishInsurance(database,row,result)],
     ];
     for(const table of [...queues.map(([table])=>table),'vehicle_license_exception_notifications'])await database.query(`create table ${table} (
       id text primary key,status text default 'pending',task_id text,error text default '',retryable boolean default false,
@@ -32,6 +35,17 @@ test('active notification queues leave accepted and unknown deliveries for expli
       locked_until timestamptz,lease_id uuid,created_at timestamptz default now(),updated_at timestamptz default now(),insurance_end date default current_date
     )`);
     await database.query(await readFile('supabase/migrations/202611110001_manual_notification_results.sql','utf8'));
+    await database.query("insert into vehicle_insurance_notifications(id) values ('abandoned')");
+    const abandoned=await insurance.claimInsurance(database);
+    assert.equal(abandoned.status,'pending');
+    assert.equal(abandoned.attempts,0);
+    assert.equal(await insurance.claimInsurance(database),undefined);
+    await database.query("update vehicle_insurance_notifications set locked_until=now()-interval '1 second' where id='abandoned'");
+    const reclaimed=await insurance.claimInsurance(database);
+    assert.notEqual(reclaimed.lease_id,abandoned.lease_id);
+    assert.equal(await insurance.sealInsurance(database,abandoned,'original-account'),undefined);
+    assert.equal((await insurance.sealInsurance(database,reclaimed,'original-account')).status,'unknown');
+    assert.equal(await insurance.claimInsurance(database),undefined);
     await database.query("insert into vehicle_license_exception_notifications(id,status,task_id) values ('accepted','accepted','old-task'),('unknown','unknown','uncertain-task'),('pending','pending',null)");
     assert.equal(await license.claimLicenseDelivery(database),undefined,'even old pending license notices cannot be delivered');
     assert.equal((await database.query("select attempts from vehicle_license_exception_notifications where id='pending'")).rows[0].attempts,0);

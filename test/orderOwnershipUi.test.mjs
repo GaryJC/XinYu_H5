@@ -37,7 +37,7 @@ const accounts=[
 for(const [label,user,allowed] of accounts)test(`${label}: paper drafts, legacy refresh, contact editing and signature confirmation agree`,async()=>{
  const draft={...order,status:'草稿',paperOrder:{mode:'dingtalk'}};
  const paper=load('work-orders/hooks/usePaperOrderResolution.ts').usePaperOrderResolution(draft,user,()=>{},()=>{});
- assert.equal(paper.canProcess,allowed && user.role!=='manager');
+ assert.equal(paper.canProcess,allowed);
  const calls=[],refresh=load('workbench/useArchiveLegacyRefresh.ts',{refreshFromRunfeng:async id=>{calls.push(id);return order;}}).useArchiveLegacyRefresh(user,()=>{});
  assert.equal(refresh.canRefresh(order),allowed);await refresh.refresh([order]);assert.equal(calls.length,allowed?1:0);
  assert.equal(load('customer-vehicle-update/useCustomerVehicleEditor.ts').useCustomerVehicleEditor(order,user,()=>{}).canEdit,allowed);

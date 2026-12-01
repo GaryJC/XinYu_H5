@@ -88,7 +88,7 @@ test('schedule updates preserve project methods and validate each external hando
   assert.deepEqual(updated.items,assigned.items);
   assert.equal(updated.projectExecutions.field.expectedReturnAt,dueAt);
   assert.equal(updated.projectExecutions.outsourced.handedOverAt,now);
-  assert.throws(()=>act(assigned,{action:'update',projectExecutions:{outsourced:{contractor:'另一家'}}}),/承包方/);
+  assert.throws(()=>act(updated,{action:'update',projectExecutions:{outsourced:{contractor:'另一家'}}}),/承包方/);
   assert.throws(()=>act(assigned,{action:'update',projectExecutions:{outsourced:{receivedAt:dueAt}}}),/交车时间/);
 });
 
@@ -179,4 +179,43 @@ test('deleting the last unstarted contractor project restores automatic writebac
   await enqueueRepairWriteback(client,current,42);
   await enqueueRepairWriteback(client,{...current,projectExecutions:requested.projectExecutions},43);
   assert.equal(writes,2);
+});
+
+test('unstarted outsourcing arrangement can change after employee work starts',()=>{
+  const assigned=act(task,dispatch);
+  const working=act(assigned,{action:'accept',partsRequirement:none},worker);
+  const updated=act(working,{action:'update',projectExecutions:{outsourced:{contractor:'  新维修厂  '}}});
+  assert.equal(updated.projectExecutions.outsourced.contractor,'新维修厂');
+  assert.deepEqual(updated.items,working.items);
+  assert.deepEqual(updated.partsRequests,working.partsRequests);
+  assert.equal(updated.stage,working.stage);
+  const started=act(updated,{action:'start',itemId:3});
+  assert.throws(()=>act(started,{action:'update',projectExecutions:{outsourced:{contractor:'另一家'}}}),/外包已开工/);
+  const handedOver=act(updated,{action:'update',projectExecutions:{outsourced:{handedOverAt:now}}});
+  assert.throws(()=>act(handedOver,{action:'update',projectExecutions:{outsourced:{contractor:'另一家'}}}),/已交车/);
+});
+
+test('deleting the last employee project moves remaining work to standalone outsourcing',()=>{
+  const assigned=act(task,dispatch);
+  const withoutField=act(assigned,{action:'edit-repair-items',repairItems:[{id:1,name:'换机油'},{id:3,name:'钣金喷漆'}]});
+  assert.equal(withoutField.projectExecutions.field,undefined);
+  const externalOnly=act(withoutField,{action:'edit-repair-items',repairItems:[{id:3,name:'钣金喷漆'}]});
+  assert.equal(externalOnly.executionMode,'outsourced');
+  assert.equal(externalOnly.projectExecutions,undefined);
+  assert.equal(externalOnly.contractor,'维修厂');
+  assert.deepEqual(externalOnly.technicianIds,[]);
+  assert.equal(externalOnly.stage,'待开工');
+  const started=act(externalOnly,{action:'start',itemId:3});
+  assert.equal(act(started,{action:'complete-outsourced'}).stage,'维修完成');
+});
+
+test('unissued employee parts must be resolved before switching to standalone outsourcing',()=>{
+  const assigned=act(task,dispatch);
+  const accepted=act(assigned,{action:'accept',partsRequirement:{mode:'list',items:[{name:'机滤',quantity:1,unit:'个'}],photoIds:[]}},worker);
+  const removeEmployees={action:'edit-repair-items',repairItems:[{id:3,name:'钣金喷漆'}]};
+  assert.throws(()=>act(accepted,removeEmployees),error=>error.status===409&&/未出库/.test(error.message));
+  const prepared=act(accepted,{action:'confirm-parts',partsOwnerId:worker.id,partsPreparation:[{index:0,recipientId:worker.id}]},warehouse);
+  assert.throws(()=>act(prepared,removeEmployees),/未出库/);
+  const issued=act(prepared,{action:'issue-parts',partsOwnerId:worker.id,partsIssue:[{index:0,recipientId:worker.id}]},warehouse);
+  assert.equal(act(issued,removeEmployees).executionMode,'outsourced');
 });

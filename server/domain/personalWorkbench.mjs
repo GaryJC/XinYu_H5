@@ -5,14 +5,15 @@ import {hasPendingInspection,personalRepairStage,isReworkTask,hasDeclinedWork,pe
 import {pendingPhotoWaivers} from '../../shared/repairPhotoWaiver.mjs';
 import {canReceiveInspectionNotification} from './inspectionNotificationAudience.mjs';
 import {technicianIds} from './dispatchPolicy.mjs';
+import {signatureReviewRecipient} from './pendingReminders.mjs';
 
-export function personalOrderTodos(task,user,review,pending=[]) {
+export function personalOrderTodos(task,user,review,pending=[],signatureOwnerCanConfirm) {
  if(!user.active||task.shopId!==user.shopId)return [];
  const categories=new Set();
  const owner=hasAnyRole(user,['manager','advisor'])&&isOrderAdvisor(task.advisorUserId,task.advisor,user);
+ if(review?.state==='pending'&&signatureReviewRecipient(task,user,signatureOwnerCanConfirm))categories.add('签字待确认');
  if(owner) {
-  if(review?.state==='pending')categories.add('签字待确认');
-  else if(task.stage==='待客户签字')categories.add('待客户签字');
+  if(review?.state!=='pending'&&task.stage==='待客户签字')categories.add('待客户签字');
   if(task.stage==='待派工')categories.add('待派工');
   if(hasDeclinedWork(task))categories.add('无法接单待处理');
  }

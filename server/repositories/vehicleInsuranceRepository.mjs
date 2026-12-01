@@ -34,12 +34,28 @@ export async function claimInsurance(database) {
         and next_attempt_at<=now() and (locked_until is null or locked_until<now())
       order by next_attempt_at,id for update skip locked limit 1
     )
-    update vehicle_insurance_notifications n set lease_id=$1,locked_until=now()+interval '90 seconds',
-      status='unknown',error='发送处理中；中断后需核对平台记录',attempts=attempts+1
+    update vehicle_insurance_notifications n set lease_id=$1,locked_until=now()+interval '90 seconds'
     from candidate c where n.id=c.id returning n.*,n.insurance_end::text as end_date
   `, [randomUUID()]);
   return rows[0];
 }
+export async function sealInsurance(database,row,deliveryUserId){
+  const {rows}=await database.query(`
+    update vehicle_insurance_notifications
+    set status='unknown',error='发送处理中；中断后需核对平台记录',attempts=attempts+1,
+        delivery_user_id=$3,delivery_submitted_at=now()
+    where id=$1 and lease_id=$2 and status='pending' and locked_until>now()
+    returning *,insurance_end::text as end_date
+  `,[row.id,row.lease_id,deliveryUserId||null]);
+  return rows[0];
+}
 export async function insuranceContext(database,row){return (await database.query(`select v.plate,v.active as vehicle_active,v.insurance_end::text as end_date,v.shop_id as vehicle_shop,u.* from company_vehicles v join users u on u.id=$2 where v.id=$1`,[row.vehicle_id,row.recipient_id])).rows[0];}
-export async function finishInsurance(database,row,result){const {status,delay}=notificationNextState(row,result);await database.query(`update vehicle_insurance_notifications set status=$3,task_id=coalesce($4,task_id),error=$5,retryable=$6,
-    delivery_user_id=coalesce($8::text,delivery_user_id),delivery_submitted_at=case when $8::text is not null then now() else delivery_submitted_at end,next_attempt_at=case when $7::integer is null then null else now()+make_interval(secs=>$7) end,locked_until=null,lease_id=null where id=$1 and lease_id=$2`,[row.id,row.lease_id,status,result.taskId||null,result.error||'',!!result.retryable,delay,result.deliveryUserId||null]);}
+export async function finishInsurance(database,row,result){
+  const {status,delay}=notificationNextState(row,result);
+  await database.query(`update vehicle_insurance_notifications
+    set status=$3,task_id=coalesce($4,task_id),error=$5,retryable=$6,
+        next_attempt_at=case when $7::integer is null then null else now()+make_interval(secs=>$7) end,
+        locked_until=null,lease_id=null
+    where id=$1 and lease_id=$2 and (status='unknown' or (status='pending' and locked_until>now()))`,
+  [row.id,row.lease_id,status,result.taskId||null,result.error||'',!!result.retryable,delay]);
+}

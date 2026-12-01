@@ -70,6 +70,21 @@ test('pending lifecycle persists committed transitions, excludes history, dedupl
  const {readPersonalWorkbench,readInbox,markInboxRead}=await import('../server/repositories/personalWorkbenchRepository.mjs');
  const manager={id:'m',name:'m',role:'manager',roles:['manager'],shopId:'shop-hq',active:true};
  const center=await readPersonalWorkbench(manager,db);assert.ok(center.todos.some(t=>t.targetId==='daily'&&t.category==='待派工'));
+ await db.query("insert into users(id,name,role,roles,shop_id,dingtalk_user_id) values('desk','前台','frontdesk',array['frontdesk'],'shop-hq','desk-account')");
+ await order('desk-signature','待客户签字');
+ await db.query(`update work_orders set advisor='前台',advisor_user_id='desk',
+  customer_signature_review='{"state":"pending"}' where id='desk-signature'`);
+ await project();
+ await db.query("update personal_pending_subjects set next_reminder_at=$1 where target_id='desk-signature' and closed_at is null",[now]);
+ await repo.queuePendingReminders(now,run);
+ assert.deepEqual((await db.query(`select d.recipient_id from personal_pending_deliveries d
+  join personal_pending_subjects s on s.id=d.subject_id where s.target_id='desk-signature'`)).rows,[{recipient_id:'m'}]);
+ assert.ok((await readPersonalWorkbench(manager,db)).todos.some(t=>t.targetId==='desk-signature'&&t.category==='签字待确认'));
+ const snapshot=await repo.currentPendingSnapshot(db,'order','desk-signature');
+ assert.equal(snapshot.signatureOwnerCanConfirm,false);
+ await db.query("update work_orders set advisor='a',advisor_user_id='a',customer_signature_review=null,status='完成' where id='desk-signature'");
+ await project();
+ await db.query("delete from personal_pending_deliveries where subject_id in (select id from personal_pending_subjects where target_id='desk-signature')");
  await db.query("insert into personal_inbox(event_key,recipient_id,shop_id,title,target_key,target_id) values('test-action','m','shop-hq','待检验','dispatchOrder','daily'),('test-result','m','shop-hq','出车申请已批准','vehicleTrip','trip')");
  assert.equal((await readInbox(manager,{resultsOnly:true,unread:true},db)).items.length,1);
  await markInboxRead(manager,{through:'999999'},db);assert.ok((await readPersonalWorkbench(manager,db)).todos.some(t=>t.targetId==='daily'));
@@ -101,5 +116,20 @@ test('pending lifecycle persists committed transitions, excludes history, dedupl
  await repo.finishPendingDelivery(db,other[0],{status:'failed',retryable:true});
  assert.equal((await db.query('select status from personal_pending_deliveries where id=$1',[other[0].id])).rows[0].status,'failed');
  await db.query('begin');await order('rolled-back');await db.query('rollback');await project();assert.equal((await db.query("select count(*)::int n from personal_pending_subjects where target_id='rolled-back'")).rows[0].n,0);
+ const {tenderNotificationRecorder}=await import('../server/repositories/repairTenderRepository.mjs');
+ const {sendWorkNotification}=await import('../server/integrations/dingtalk/notifications.mjs');
+ const {readNotificationUsage}=await import('../server/repositories/notificationUsageRepository.mjs');
+ const result=await sendWorkNotification({id:'repair-tender:initial',kind:'汽修招标提醒'},'desk-account',{
+  source:'repair-tender',recorder:tenderNotificationRecorder(db,'desk-account','initial'),
+  env:{APP_ENV:'production',DISPATCH_NOTIFICATION_MODE:'dingtalk',DINGTALK_AGENT_ID:'1',
+   DINGTALK_APP_KEY:'test',DINGTALK_APP_SECRET:'test',DISPATCH_APP_URL:'https://example.test'},
+  token:async()=> 'test-token',buildMessage:()=>({}),
+  fetcher:async()=>Response.json({errcode:0,task_id:'tender-task'}),log:()=>{},
+ });
+ assert.equal(result.status,'accepted');
+ const {rows:[day]}=await db.query("select (now() at time zone 'Asia/Shanghai')::date::text as date");
+ const usage=await readNotificationUsage(db,'shop-hq',day.date,1);
+ assert.ok(usage.rows.some(row=>row.source==='repair-tender'&&row.recipientName==='前台'&&
+  row.outcome==='ok'&&row.platformTaskId==='tender-task'));
  }finally{await db?.end();await pool?.end();await admin.query(`drop database if exists "${name}" with (force)`);await admin.end();}
 });

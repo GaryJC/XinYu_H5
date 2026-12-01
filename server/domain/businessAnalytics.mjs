@@ -9,7 +9,7 @@ const between = (time, start, end) => time >= start && time < end;
 const clean = value => String(value || '').trim().toUpperCase().replace(/\s+/g, '');
 const vehicleIds = rows => new Set(rows.map(row => row.vehicle).filter(Boolean));
 const ageBucket = days => days <= 1 ? 0 : days <= 3 ? 1 : days <= 7 ? 2 : days <= 14 ? 3 : 4;
-const executionModes = {internal:'店内维修', field:'员工外修', outsourced:'外包维修'};
+const executionModes = {internal:'店内维修', field:'员工外修', outsourced:'外包维修', mixed:'混合派工'};
 
 function shiftMonth(start, months) {
   const date = new Date(start + OFFSET);

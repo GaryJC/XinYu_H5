@@ -12,6 +12,8 @@ test('independent inspection items create distinct slots; claiming does not rese
  const first=pendingSnapshotSlots(snapshot);assert.equal(first.length,1);
  assert.deepEqual(pendingSnapshotSlots({...snapshot,task:{...snapshot.task,inspectorId:'i'}}),first);
  assert.notEqual(pendingSnapshotSlots({...snapshot,task:{...snapshot.task,repairRound:2}})[0].key,first[0].key);
+ assert.deepEqual(pendingSnapshotSlots({...snapshot,task:{...snapshot.task,needsReview:true}}),[]);
+ assert.deepEqual(pendingSnapshotSlots({...snapshot,task:{...snapshot.task,stage:'维修完成'}}),[]);
 });
 test('paper reminders first target advisor and only escalate to manager; trips exclude applicant',()=>{
  const snapshot={order:{shop_id:'s'},task:{advisor:'顾问'}};
