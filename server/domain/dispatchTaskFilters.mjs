@@ -73,7 +73,7 @@ export function filterDispatchTasks(tasks, actor, query={}, projections=new Map(
     else if(query.stage==='待检验') {if(!hasPendingInspection(t)||personal&&t.stage!=='待检验')return false;}
     else if(query.stage && !['无照片待审批','进行中','回审&维修中','待处理','返工'].includes(query.stage) && t.stage!==query.stage) return false;
     if(query.urgent==='true' && !t.urgent) return false;
-    if(query.overdue==='true' && !t.overdue) return false;
+    if(query.overdue==='true' && (!t.overdue || isPreGoLiveRepairOrder(t))) return false;
     if(query.search && ![t.orderId,t.dispatchNo,t.plate].some(v=>v.toLowerCase().includes(query.search.toLowerCase()))) return false;
     if(workloadOrders)return true;
     if(!personal&&hasRole(actor, 'warehouse')&&(query.partsStatus||!hasAnyRole(actor,['manager','advisor']))) return true;

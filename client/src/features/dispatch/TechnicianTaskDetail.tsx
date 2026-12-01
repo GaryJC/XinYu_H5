@@ -20,7 +20,7 @@ import { PartsRequirementDialog } from './PartsRequirementDialog';
 import { PartsRequirementSummary } from './PartsRequirementSummary';
 import { RepairStatusTag } from './RepairStatusTag';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Alert, Button, Collapse, Input, Select } from 'antd';
+import { Alert, Button, Collapse, Input, Select, Space, Tag } from 'antd';
 import { EditOutlined } from '@ant-design/icons';
 import type { UserProfile } from '../../../../shared/types';
 import type { DispatchController } from './useDispatchController';
@@ -76,7 +76,7 @@ export function TechnicianTaskDetail({controller:c,user,onPhotoBlocked}:{control
   }
   return <div className="technician-detail" style={{paddingBottom:actionBar?Math.max(24,actionBarHeight+16):0}}>
     <RepairWritebackStatus controller={c}/>
-    <TaskOverview task={task} dueEditor={<TaskDueDateEditor key={`${task.orderId}-${user.id}`} controller={c} user={user} blocked={blocked} />}><RepairStatusTag status={status}/></TaskOverview>
+    <TaskOverview task={task} dueEditor={<TaskDueDateEditor key={`${task.orderId}-${user.id}`} controller={c} user={user} blocked={blocked} />}><Space wrap><RepairStatusTag status={status}/>{task.overdue?<Tag color="red">超期</Tag>:null}</Space></TaskOverview>
     <nav className="technician-detail-nav" aria-label="维修详情快捷定位">
       <Button icon={<Wrench size={16} aria-hidden="true"/>} onClick={()=>jumpTo(projectsRef.current)}>维修项目</Button>
       <Button icon={<Package size={16} aria-hidden="true"/>} onClick={()=>jumpTo(partsRef.current)}>所需配件</Button>

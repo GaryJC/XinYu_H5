@@ -9,7 +9,7 @@ import {readRepairWriteback} from './repairWritebackRepository.mjs';
 import { readRepairRounds } from './repairRoundRepository.mjs';
 import { pool } from '../database/pool.mjs';
 import { HttpError } from '../http/HttpError.mjs';
-import { assertDispatchAccess, canInspect, dispatchMetric, technicianIds } from '../domain/dispatchPolicy.mjs';
+import { assertDispatchAccess, canInspect, isDispatchOverdue, technicianIds } from '../domain/dispatchPolicy.mjs';
 import {canReceiveInspectionNotification} from '../domain/inspectionNotificationAudience.mjs';
 const projection = `select wo.id as order_id, wo.shop_id, wo.vehicle_plate, wo.dispatch_no, wo.arrival_date, wo.created_at,
   (select count(*)::integer from jsonb_array_elements(wo.pending_repairs) p where p->>'state'='pending' and coalesce(p->>'source','customer')<>'inspection') as pending_repair_count,
@@ -29,7 +29,7 @@ export function mapTask(row) {
     pendingRepairCount:row.pending_repair_count||0, inspectionDeferredCount:row.inspection_deferred_count||0, orderStatus:row.order_status, faultDescription:row.fault_description };
   const ids=task.technicianIds??(task.technicianId?[task.technicianId]:[]);
   if(ids.length===1)task.items=task.items.map(item=>item.executionMode==='outsourced'?item:({...item,responsibleId:item.responsibleId||ids[0],responsibleName:item.responsibleName||(item.responsibleId&&item.responsibleId!==ids[0]?undefined:task.technicianName)}));
-  task.overdue=dispatchMetric(task,'overdue');
+  task.overdue=isDispatchOverdue(task);
   return task;
 }
 export async function getDispatchTask(client, id, actor, lock=false, {overview=false}={}) {

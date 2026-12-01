@@ -36,7 +36,7 @@ export function DispatchPage({user,view,initialStage}:{user:UserProfile;view:str
   return <section className="dispatch-page" aria-label={view}>
     {c.error?<Alert type="error" showIcon closable title={c.error} onClose={()=>c.setError('')}/>:null}
     <DispatchFilterBar controller={c} inspection={inspection}/>
-    {c.manager&&view==='派工台'?<DispatchWorkloadChart refreshKey={c.updatedAt} filters={c.filters} onClear={clearWorkload} onSelect={(technicianId,workloadState,workloadMonth)=>c.setFilters(f=>({sort:f.sort,search:f.search,includeCompleted:f.includeCompleted,technicianId,workloadState,workloadMonth}))}/>:c.inspectionLead?<DispatchWorkloadBoard summaries={c.summaries} filters={c.filters} onSelect={(technicianId,metric)=>{
+    {c.manager&&view==='派工台'?<DispatchWorkloadChart collapsible refreshKey={c.updatedAt} filters={c.filters} onClear={clearWorkload} onSelect={(technicianId,workloadState,workloadMonth)=>c.setFilters(f=>({sort:f.sort,search:f.search,includeCompleted:f.includeCompleted,technicianId,workloadState,workloadMonth}))}/>:c.inspectionLead?<DispatchWorkloadBoard summaries={c.summaries} filters={c.filters} onSelect={(technicianId,metric)=>{
       c.setFilters(f=>({sort:f.sort,search:f.search,includeCompleted:f.includeCompleted,from:f.from,to:f.to,technicianId,metric}));
       if(mobile) taskHeading.current?.scrollIntoView({behavior:window.matchMedia('(prefers-reduced-motion: reduce)').matches?'auto':'smooth',block:'start'});
     }}/>:null}

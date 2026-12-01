@@ -1,17 +1,32 @@
 import {useMemo,useCallback} from 'react';
 import {Empty} from 'antd';
 import type {ECElementEvent} from 'echarts/core';
-import type {OperationsWorker,WorkloadState} from '../../../../shared/types';
+import type {OperationsProject,OperationsWorker,WorkloadState} from '../../../../shared/types';
 import {Chart} from '../../shared/charts/Chart';
 import './worker-load-chart.css';
 import { workloadLabels } from "./workloadLabels";
 const activeStates=['working','waiting','paused','inspection'] as const;
-const trackingStates=[...activeStates,'completed','overdue'] as const;
-const colors=['#4279d9','#2ba69a','#e7b35a','#a18ad2','#5a9361','#cf454e'];
-type Props={hideTitle?:boolean;hideInstructions?:boolean;showTracking?:boolean;workers:OperationsWorker[];selected?:{workerId?:string;state?:WorkloadState};onSelect?:(workerId:string,state:WorkloadState)=>void};
-export function WorkerLoadChart({workers,selected,onSelect,hideTitle=false,hideInstructions=false,showTracking=false}:Props){
+const trackingStates=[...activeStates,'overdue','completed'] as const;
+const colors=['#4279d9','#2ba69a','#e7b35a','#a18ad2','#cf454e','#5a9361'];
+type ActiveState=(typeof activeStates)[number];
+type Props={hideTitle?:boolean;hideInstructions?:boolean;showTracking?:boolean;workers:OperationsWorker[];projects:OperationsProject[];selected?:{workerId?:string;state?:WorkloadState};onSelect?:(workerId:string,state:WorkloadState)=>void};
+export function WorkerLoadChart({workers,projects,selected,onSelect,hideTitle=false,hideInstructions=false,showTracking=false}:Props){
   const states=showTracking?trackingStates:activeStates;
   const top=useMemo(()=>workers.slice(0,12),[workers]);
+  // Overdue can overlap with any active status. Move those projects into the red
+  // segment of the active stack so its total still equals unfinished projects.
+  const overdueByState=useMemo(()=>{
+    const counts=new Map<string,Partial<Record<ActiveState,number>>>();
+    if(showTracking)for(const project of projects){
+      if(!project.ownerId||!project.flags.includes('overdue'))continue;
+      const state=activeStates.find(state=>project.flags.includes(state));
+      if(!state)continue;
+      const workerCounts=counts.get(project.ownerId)??{};
+      workerCounts[state]=(workerCounts[state]??0)+1;
+      counts.set(project.ownerId,workerCounts);
+    }
+    return counts;
+  },[projects,showTracking]);
   const option=useMemo(()=>({
     color:colors,
     textStyle:{fontFamily:'system-ui, sans-serif',color:'#66768c',fontSize:11},
@@ -20,9 +35,9 @@ export function WorkerLoadChart({workers,selected,onSelect,hideTitle=false,hideI
     legend:{top:0,icon:'roundRect',itemWidth:12,itemHeight:7,textStyle:{color:'#66768c',fontSize:11}},
     xAxis:{type:'value',minInterval:1,splitLine:{lineStyle:{color:'#edf1f7',type:'dashed'}}},
     yAxis:{type:'category',inverse:true,data:top.map(w=>w.name),axisTick:{show:false},axisLine:{show:false},axisLabel:{fontSize:11,width:100,overflow:'truncate'}},
-    series:states.map((state,i)=>({id:state,name:workloadLabels[state],type:'bar',stack:state==='overdue'?'overdue':'projects',barMaxWidth:showTracking?14:20,
-      data:top.map(w=>({value:w.counts[state]??0,workerId:w.id,state,itemStyle:{color:colors[i],opacity:!selected?.state||selected.workerId===w.id&&(selected.state===state||selected.state==='unfinished'&&activeStates.some(active=>active===state))?1:0.28}}))}))
-  }),[top,states,showTracking,selected?.workerId,selected?.state]);
+    series:states.map((state,i)=>({id:state,name:workloadLabels[state],type:'bar',stack:state==='completed'?undefined:'projects',barMaxWidth:showTracking?14:20,
+      data:top.map(w=>({value:(w.counts[state]??0)-(state==='overdue'||state==='completed'?0:overdueByState.get(w.id)?.[state]??0),workerId:w.id,state,itemStyle:{color:colors[i],opacity:!selected?.state||selected.workerId===w.id&&(selected.state===state||selected.state==='unfinished'&&state!=='completed')?1:0.28}}))}))
+  }),[top,states,showTracking,overdueByState,selected?.workerId,selected?.state]);
   const click=useCallback((event:ECElementEvent)=>{
     const point=event.data as {workerId?:string;state?:WorkloadState}|undefined;
     if(event.componentType==='series'&&point?.workerId&&point.state&&states.some(state=>state===point.state))onSelect?.(point.workerId,point.state);
