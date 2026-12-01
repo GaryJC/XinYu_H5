@@ -1,5 +1,5 @@
 import {pendingPhotoWaivers} from '../../shared/repairPhotoWaiver.mjs';
-import {buildOperationsDashboard} from './operationsDashboard.mjs';
+import {buildMonthlyOperationsDashboard,buildOperationsDashboard} from './operationsDashboard.mjs';
 import {isRepairCompleted} from '../../shared/repairCompletion.mjs';
 import {hasRole,hasAnyRole} from '../../shared/roles.mjs';
 import {isReworkTask,hasPendingInspection,isIndividualRepair,personalRepairStage} from '../../shared/repairProgress.mjs';
@@ -17,7 +17,14 @@ export function countDispatchTaskStatuses(tasks,actor,query={}) {
     .map(stage=>[stage,select({...query,stage,includeCompleted:undefined,metric:undefined,workloadState:undefined}).length]))};
 }
 
-export function filterDispatchTasks(tasks, actor, query={}, projections=new Map()) {
+export function selectedWorkloadProjects(tasks, query) {
+  const dashboard=query.workloadMonth===undefined
+    ? buildOperationsDashboard(tasks,[])
+    : buildMonthlyOperationsDashboard(tasks,[],query.workloadMonth);
+  return dashboard.projects.filter(project=>project.ownerId===query.technicianId&&project.flags.includes(query.workloadState));
+}
+
+export function filterDispatchTasks(tasks, actor, query={}, projections=new Map(), workloadProjects) {
   const personal=query.personal==='true';
   if(personal&&(!actor.id||!hasAnyRole(actor,['technician','outsourcing'])&&!actor.outsourcingRoleMember||query.technicianId&&query.technicianId!==actor.id))throw new HttpError(403,'仅可查看本人维修任务');
   if(personal&&(query.partsStatus||query.workloadState))throw new HttpError(400,'本人维修不能使用仓管或负荷筛选');
@@ -27,9 +34,9 @@ export function filterDispatchTasks(tasks, actor, query={}, projections=new Map(
   if(executionModes.some(mode=>!['internal','field','outsourced'].includes(mode))) throw new HttpError(400,'执行方式筛选无效');
   let workloadOrders;
   if(query.workloadState){
-    if(!['working','waiting','paused','inspection','unfinished'].includes(query.workloadState)||!query.technicianId)throw new HttpError(400,'维修工项目状态筛选无效');
+    if(!['working','waiting','paused','inspection','unfinished','overdue'].includes(query.workloadState)||!query.technicianId)throw new HttpError(400,'维修工项目状态筛选无效');
     // Reuse the chart's per-project classification, including personal pauses and mixed-team inspection.
-    workloadOrders=new Set(buildOperationsDashboard(tasks,[]).projects.filter(p=>p.ownerId===query.technicianId&&p.flags.includes(query.workloadState)).map(p=>p.orderId));
+    workloadOrders=new Set((workloadProjects??selectedWorkloadProjects(tasks,query)).map(p=>p.orderId));
   }
   const filtered=tasks.filter(original=> {
     if(assignedRange) {

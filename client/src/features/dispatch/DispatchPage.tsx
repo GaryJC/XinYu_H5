@@ -27,7 +27,7 @@ export function DispatchPage({user,view,initialStage}:{user:UserProfile;view:str
   const [drawerReady,setDrawerReady]=useState(false);
   const inspection=view==='检验任务';
   useEffect(()=>{if(initialStage&&!c.loading)taskHeading.current?.scrollIntoView({block:'start'});},[initialStage,c.loading]);
-  const clearWorkload=()=>c.setFilters(f=>({...f,workloadState:undefined,technicianId:undefined}));
+  const clearWorkload=()=>c.setFilters(f=>({...f,workloadState:undefined,workloadMonth:undefined,technicianId:undefined}));
   useEffect(()=>{if(c.filters.workloadState)taskHeading.current?.scrollIntoView({behavior:window.matchMedia('(prefers-reduced-motion: reduce)').matches?'auto':'smooth',block:'start'});},[c.filters.workloadState,c.filters.technicianId]);
   const chosen=c.summaries.find(s=>s.id===c.filters.technicianId);
   function badges(t:DispatchTask) {return <Space className="dispatch-badges" size={[8,8]} wrap>{pendingPhotoWaivers(t).length>0&&<Tag color="orange">无照片待审批</Tag>}{[...new Set(t.projectExecutions?t.items.map(item=>item.executionMode||'internal'):[t.executionMode||'internal'])].map(mode=><Tag key={mode}>{executionLabels[mode]}</Tag>)}<Tag color="blue">{taskStatusLabel(t)}</Tag>{!!t.inspectionDeferredCount&&<Tag color="orange">待定 × {t.inspectionDeferredCount}</Tag>}{t.pendingRepairCount?<Tag color="orange">存在待客户确认项目</Tag>:null}{t.urgent?<Tag color="red">加急</Tag>:null}{t.overdue?<Tag color="red">超期</Tag>:null}{t.repairRound?<Tag color="orange">{t.roundKind==='additional'?'追加维修第':'返工第'} {t.repairRound} 轮</Tag>:t.rework?<Tag color="orange">返工</Tag>:null}{hasDeclinedWork(t)?<Tag color="orange">无法接单</Tag>:null}{t.needsReview?<Tag>待核对</Tag>:null}</Space>;}
@@ -36,7 +36,7 @@ export function DispatchPage({user,view,initialStage}:{user:UserProfile;view:str
   return <section className="dispatch-page" aria-label={view}>
     {c.error?<Alert type="error" showIcon closable title={c.error} onClose={()=>c.setError('')}/>:null}
     <DispatchFilterBar controller={c} inspection={inspection}/>
-    {c.manager&&view==='派工台'?<DispatchWorkloadChart refreshKey={c.updatedAt} filters={c.filters} onClear={clearWorkload} onSelect={(technicianId,workloadState)=>c.setFilters(f=>({sort:f.sort,search:f.search,includeCompleted:f.includeCompleted,technicianId,workloadState}))}/>:c.inspectionLead?<DispatchWorkloadBoard summaries={c.summaries} filters={c.filters} onSelect={(technicianId,metric)=>{
+    {c.manager&&view==='派工台'?<DispatchWorkloadChart refreshKey={c.updatedAt} filters={c.filters} onClear={clearWorkload} onSelect={(technicianId,workloadState,workloadMonth)=>c.setFilters(f=>({sort:f.sort,search:f.search,includeCompleted:f.includeCompleted,technicianId,workloadState,workloadMonth}))}/>:c.inspectionLead?<DispatchWorkloadBoard summaries={c.summaries} filters={c.filters} onSelect={(technicianId,metric)=>{
       c.setFilters(f=>({sort:f.sort,search:f.search,includeCompleted:f.includeCompleted,from:f.from,to:f.to,technicianId,metric}));
       if(mobile) taskHeading.current?.scrollIntoView({behavior:window.matchMedia('(prefers-reduced-motion: reduce)').matches?'auto':'smooth',block:'start'});
     }}/>:null}

@@ -16,10 +16,10 @@ export async function readCompletedProjectSnapshots(shopId, userId, client = poo
       join dispatch_tasks dt on dt.order_id=wo.id
       where wo.shop_id=$1 and r.round_no<>coalesce((dt.data->>'repairRound')::integer,0)
     )
-    select * from snapshots where
-      snapshot->'items' @> jsonb_build_array(jsonb_build_object('responsibleId',$2::text,'status','已完工'))
+    select * from snapshots where ($2::text is null and snapshot->'items' @> '[{"status":"已完工"}]'::jsonb)
+      or snapshot->'items' @> jsonb_build_array(jsonb_build_object('responsibleId',$2::text,'status','已完工'))
       or snapshot->'technicianIds' = jsonb_build_array($2::text)
       or (nullif(snapshot->'technicianIds','null'::jsonb) is null and snapshot->>'technicianId'=$2)
-  `, [shopId, userId]);
+  `, [shopId, userId ?? null]);
   return rows;
 }

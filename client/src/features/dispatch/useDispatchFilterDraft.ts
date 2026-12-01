@@ -7,7 +7,7 @@ export function searchAllFilters(value:string):DispatchFilters {
  return search?{search,includeCompleted:'true'}:{};
 }
 export function selectStatusFilters(filters:DispatchFilters,stage:string):DispatchFilters {
- return {...filters,stage:stage==='all'?undefined:stage||undefined,includeCompleted:stage==='all'?'true':undefined,metric:undefined,workloadState:undefined};
+ return {...filters,stage:stage==='all'?undefined:stage||undefined,includeCompleted:stage==='all'?'true':undefined,metric:undefined,workloadState:undefined,workloadMonth:undefined};
 }
 
 export function advancedFilterCount(filters:DispatchFilters) {

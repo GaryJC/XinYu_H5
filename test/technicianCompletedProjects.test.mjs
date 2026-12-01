@@ -1,9 +1,23 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { completedProjectMonth, technicianCompletedProjects } from '../server/domain/technicianCompletedProjects.mjs';
+import { addCompletedWorkload } from '../server/domain/operationsDashboard.mjs';
 
 const item = (id, responsibleId, inspectedAt, status = '已完工') => ({ id, name: `维修${id}`, responsibleId, inspectedAt, status });
 const row = (items, round_no = 0, extra = {}) => ({ order_id: 'order', vehicle_plate: '测试车', dispatch_no: 'A1', round_no, snapshot: { items, ...extra } });
+
+test('the monthly workload counts historical projects by worker before grouping by order', () => {
+  const rows = [
+    row([item(1,'A','2026-11-30T15:59:59Z'), item(2,'B','2026-11-30T16:00:00Z')]),
+    row([item(1,'A','2026-11-01T00:00:00Z')],1),
+  ];
+  const november = technicianCompletedProjects(rows,undefined,'2026-11');
+  const workers = [{id:'B',name:'维修工 B',counts:{unfinished:1}}];
+  assert.deepEqual(addCompletedWorkload(workers,[{id:'A',name:'维修工 A'}],november)
+    .map(worker=>[worker.id,worker.counts.completed]),[['A',2],['B',0]]);
+  assert.deepEqual([...new Set(november.map(project=>project.orderId))],['order']);
+  assert.deepEqual(technicianCompletedProjects(rows,undefined,'2026-12').map(project=>project.ownerId),['B']);
+});
 
 test('month uses Shanghai boundary and validates input', () => {
   assert.equal(completedProjectMonth(undefined, new Date('2026-10-31T16:00:00Z')), '2026-11');

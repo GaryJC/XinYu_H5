@@ -1,8 +1,8 @@
 import {Suspense, useEffect, useRef, useState} from 'react';
 import {Alert, Button, Empty, Pagination, Popover} from 'antd';
 import {
-  ArrowUpRight, CalendarClock, CarFront, Check, ChevronDown, ChevronRight, ClipboardCheck,
-  Clock3, History, Info, PackageOpen, UsersRound
+  ArrowUpRight, CalendarClock, CarFront, Check, ChevronRight, ClipboardCheck,
+  Clock3, History, Info, PackageOpen
 } from 'lucide-react';
 import type {OnsiteCategory, OnsiteOrder} from '../../../../shared/types';
 import {lazy} from '../../shared/ui/recoverableLazy';
@@ -59,7 +59,6 @@ export function OnsiteDashboardPage({onOpenOrder,onOpenReport,revision}:{onOpenO
   const c = useOnsiteDashboard(revision);
   const data = c.data;
   const category = c.category ?? data?.category;
-  const [workload,setWorkload] = useState(false);
   const [workloadRevision,setWorkloadRevision] = useState(0);
   const listHeading = useRef<HTMLHeadingElement>(null);
   const navigating = useRef(false);
@@ -94,37 +93,32 @@ export function OnsiteDashboardPage({onOpenOrder,onOpenReport,revision}:{onOpenO
       {!data && !c.error && <LoadingState label="正在加载现场运营…"/>}
     </section>
     {c.error && <Alert className="onsite-error" type="error" showIcon title={c.error} action={<Button onClick={c.refresh}>重试</Button>}/>}
-    {data && category && <div className="onsite-body">
-      <section className="onsite-list" aria-label="现场工单明细" aria-busy={c.loading}>
-        <header className="onsite-list-heading">
-          <h3 ref={listHeading}>{categories[category].heading}<span>{data.counts[category]} 单</span></h3>
-          <Popover trigger="click" placement="bottomRight" content="每类按工单去重，同一工单可出现在多个类别。">
-            <button type="button" className="onsite-info" aria-label="查看工单统计口径"><Info size={16} aria-hidden="true"/></button>
-          </Popover>
-        </header>
-        {c.loading ? <LoadingState label="正在加载工单明细…"/> : !c.error && <>
-          {!data.total && <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="暂无此类工单"/>}
-          {data.items.map(order=><OrderRow key={order.orderId} category={data.category} order={order} now={data.generatedAt} onOpen={onOpenOrder}/>)}
-          {data.total>data.pageSize && <footer className="onsite-pagination">
-            <span>第 {(data.page-1)*data.pageSize+1}–{Math.min(data.page*data.pageSize,data.total)} 单</span>
-            <Pagination aria-label="现场工单分页" size="small" simple={{readOnly:true}} showSizeChanger={false}
-              current={data.page} pageSize={data.pageSize} total={data.total} onChange={page=>{navigating.current=true;c.selectPage(page);}}/>
-          </footer>}
-        </>}
-      </section>
-      <div className="onsite-tools">
-        <button type="button" className="onsite-vehicle" onClick={()=>onOpenReport(data.vehicle.month)}>
-          <span className="onsite-tool-heading"><CarFront size={19} aria-hidden="true"/><strong>本月用车</strong><ArrowUpRight size={16} aria-hidden="true"/></span>
-          <span className="onsite-vehicle-numbers">
-            <span><span>用车次数</span><b>{data.vehicle.tripCount}</b></span>
-            <span className="onsite-missed"><span>漏还车次数</span><b>{data.vehicle.missedReturnCount}</b></span>
-          </span>
-        </button>
-        <details className="onsite-workload" onToggle={e=>setWorkload(e.currentTarget.open)}>
-          <summary className="onsite-tool-heading"><UsersRound size={18} aria-hidden="true"/><strong>人员负荷</strong><ChevronDown size={16} aria-hidden="true"/></summary>
-          {workload && <div className="onsite-workload-content"><Suspense fallback={<LoadingState label="正在加载人员负荷…"/>}><PersonnelWorkload revision={workloadRevision} onOpenOrder={onOpenOrder}/></Suspense></div>}
-        </details>
-      </div>
-    </div>}
+    {data && category && <section className="onsite-list" aria-label="现场工单明细" aria-busy={c.loading}>
+      <header className="onsite-list-heading">
+        <h3 ref={listHeading}>{categories[category].heading}<span>{data.counts[category]} 单</span></h3>
+        <Popover trigger="click" placement="bottomRight" content="每类按工单去重，同一工单可出现在多个类别。">
+          <button type="button" className="onsite-info" aria-label="查看工单统计口径"><Info size={16} aria-hidden="true"/></button>
+        </Popover>
+      </header>
+      {c.loading ? <LoadingState label="正在加载工单明细…"/> : !c.error && <>
+        {!data.total && <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="暂无此类工单"/>}
+        {data.items.map(order=><OrderRow key={order.orderId} category={data.category} order={order} now={data.generatedAt} onOpen={onOpenOrder}/>)}
+        {data.total>data.pageSize && <footer className="onsite-pagination">
+          <span>第 {(data.page-1)*data.pageSize+1}–{Math.min(data.page*data.pageSize,data.total)} 单</span>
+          <Pagination aria-label="现场工单分页" size="small" simple={{readOnly:true}} showSizeChanger={false}
+            current={data.page} pageSize={data.pageSize} total={data.total} onChange={page=>{navigating.current=true;c.selectPage(page);}}/>
+        </footer>}
+      </>}
+    </section>}
+    {data && <Suspense fallback={<LoadingState label="正在加载维修工项目追踪…"/>}>
+      <PersonnelWorkload revision={`${revision}:${workloadRevision}`} onOpenOrder={onOpenOrder}/>
+    </Suspense>}
+    {data && <button type="button" className="onsite-vehicle" onClick={()=>onOpenReport(data.vehicle.month)}>
+      <span className="onsite-tool-heading"><CarFront size={19} aria-hidden="true"/><strong>本月用车</strong><ArrowUpRight size={16} aria-hidden="true"/></span>
+      <span className="onsite-vehicle-numbers">
+        <span><span>用车次数</span><b>{data.vehicle.tripCount}</b></span>
+        <span className="onsite-missed"><span>漏还车次数</span><b>{data.vehicle.missedReturnCount}</b></span>
+      </span>
+    </button>}
   </section>;
 }

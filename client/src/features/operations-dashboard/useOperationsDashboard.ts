@@ -3,7 +3,7 @@ import {request} from '../../shared/api/httpClient';
 import type {OperationsDashboard} from '../../../../shared/types';
 
 export function useOperationsDashboard(refreshKey?:string,endpoint='/api/dashboard/operations',enabled=true) {
-  const [data,setData] = useState<OperationsDashboard>();
+  const [result,setResult] = useState<{endpoint:string;data:OperationsDashboard}>();
   const [error,setError] = useState('');
   const [loading,setLoading] = useState(false);
   const active = useRef<AbortController | undefined>(undefined);
@@ -15,7 +15,7 @@ export function useOperationsDashboard(refreshKey?:string,endpoint='/api/dashboa
     setError('');
     try {
       const result = await request<OperationsDashboard>(endpoint,{signal:controller.signal});
-      if (!controller.signal.aborted) setData(result);
+      if (!controller.signal.aborted) setResult({endpoint,data:result});
     } catch (e) {
       if (!controller.signal.aborted) setError(e instanceof Error ? e.message : '看板加载失败');
     } finally {
@@ -27,5 +27,5 @@ export function useOperationsDashboard(refreshKey?:string,endpoint='/api/dashboa
     void refresh();
     return () => active.current?.abort();
   },[refresh,refreshKey,enabled]);
-  return {data,error,loading,refresh};
+  return {data:result?.endpoint===endpoint?result.data:undefined,error,loading,refresh};
 }

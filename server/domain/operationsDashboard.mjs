@@ -1,5 +1,6 @@
 import {hasRole} from '../../shared/roles.mjs';
 import {isPreGoLiveRepairOrder} from './dispatchGoLive.mjs';
+import {completedProjectMonth} from './technicianCompletedProjects.mjs';
 const metrics=['unfinished','working','waiting','parts','pickup','paused','inspection','overdue'];
 const empty=()=>Object.fromEntries(metrics.map(key=>[key,0]));
 function materialProgress(parts,ownerId,shared=false) {
@@ -10,6 +11,20 @@ function materialProgress(parts,ownerId,shared=false) {
  if(!items.length)return {waiting:!parts.preparedAt,pickup:!!parts.preparedAt};
  return {waiting:items.some(item=>!item.issuedAt&&!item.preparedAt&&!parts.preparedAt),
   pickup:items.some(item=>!item.issuedAt&&(item.preparedAt||parts.preparedAt))};
+}
+
+export function addCompletedWorkload(workers,people,completedProjects) {
+ const byId=new Map(workers.map(worker=>[worker.id,{...worker,counts:{...worker.counts,completed:0}}]));
+ const peopleById=new Map(people.map(person=>[person.id,person]));
+ for(const {ownerId,ownerName} of completedProjects){
+  if(!byId.has(ownerId)){
+   const person=peopleById.get(ownerId);
+   byId.set(ownerId,{id:ownerId,name:person?.name||ownerName||'未记录姓名',assignable:false,vehicles:0,counts:{...empty(),completed:0}});
+  }
+  byId.get(ownerId).counts.completed++;
+ }
+ const total=worker=>worker.counts.unfinished+worker.counts.completed;
+ return [...byId.values()].sort((a,b)=>total(b)-total(a)||a.name.localeCompare(b.name));
 }
 // Used by both the per-person workload chart and the per-order onsite dashboard.
 export function openTaskProjects(task,peopleById,now) {
@@ -75,4 +90,17 @@ export function buildOperationsDashboard(tasks,people,now=new Date()) {
   for(const p of own)for(const flag of p.flags)worker.counts[flag]++;
  }
  return {generatedAt:now.toISOString(),vehicles:live.length,unassigned:projects.filter(p=>!p.ownerId&&!p.ownerName.startsWith('外包 · ')).length,uncertain,counts,workers:[...workers.values()].sort((a,b)=>b.counts.unfinished-a.counts.unfinished||a.name.localeCompare(b.name)),projects};
+}
+
+export function buildMonthlyOperationsDashboard(tasks, people, month, now=new Date()) {
+ const selectedMonth=completedProjectMonth(month,now);
+ const monthlyTasks=tasks.filter(task=>{
+  const arrivalDate=task.arrivalDate?.trim();
+  if(/^\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/.test(arrivalDate)){
+   return arrivalDate.slice(0,7)===selectedMonth;
+  }
+  const createdAt=Date.parse(task.createdAt);
+  return Number.isFinite(createdAt)&&completedProjectMonth(undefined,new Date(createdAt))===selectedMonth;
+ });
+ return buildOperationsDashboard(monthlyTasks,people,now);
 }

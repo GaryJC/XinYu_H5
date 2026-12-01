@@ -455,6 +455,7 @@ export type VehicleNameplateEnsureRequest = {requestId:string;repairRound:number
 export type PartsRequirement = { referencePhotoIds?:string[]; preparationOnly?:boolean; applicantId?:string; applicantName?:string; ownerId?:string; ownerName?:string; sourcePhotoIds?:string[]; revision?:number; batch?:number; preparedBy?:string; preparedName?:string; preparedAt?:string; issuedBy?:string; issuedName?:string; issuedAt?:string; recipientIds?:string[]; recipientName?:string; confirmedBy?:string; confirmedName?:string; confirmedAt?:string; mode:"none"|"list"|"photo"; items:Array<{name:string;quantity:number;unit:string;recipientId?:string;recipientName?:string;issuedAt?:string;issuedBy?:string;issuedName?:string;preparedAt?:string;preparedBy?:string;preparedName?:string}>; photoIds:string[]; recordedBy?:string; recordedName?:string; recordedAt?:string };
 export type RepairPhotoWaiver = {id:string;applicantId:string;applicantName:string;reason:string;requestedAt:string;repairRound:number;scope:string;includesOutsourced?:boolean;status:"pending"|"approved"|"rejected";decidedBy?:string;decidedName?:string;decidedAt?:string;decisionReason?:string};
 export type DispatchTask = DispatchExecution & {
+  workloadProjectNames?: string[];
   projectExecutions?: ProjectExecutions;
   repairPhotoWaivers?:RepairPhotoWaiver[];
   createdAt?: string;
@@ -722,9 +723,9 @@ export interface WorkOrderListQuery {
 }
 export interface ArchiveOptions { statuses: Array<{value: string; label: string}>; advisors: Array<{value: string; label: string}>; technicians: Array<{value: string; label: string}>; }
 
-export type WorkloadState = "working" | "waiting" | "paused" | "inspection" | "unfinished";
+export type WorkloadState = "working" | "waiting" | "paused" | "inspection" | "unfinished" | "completed" | "overdue";
 export type WarehouseRequestSort = DispatchNumberSort | 'newest' | 'oldest';
-export type DispatchFilters = {sort?:DispatchNumberSort | 'assigned-asc'|'assigned-desc'|'due-asc'|'due-desc';assignedFrom?:string;assignedTo?:string;personal?:'true';includeCompleted?:string;workloadState?:WorkloadState;partsStatus?:string;partsSort?:WarehouseRequestSort;executionMode?:string;search?:string;technicianId?:string;stage?:string;metric?:string;urgent?:string;overdue?:string;from?:string;to?:string};
+export type DispatchFilters = {sort?:DispatchNumberSort | 'assigned-asc'|'assigned-desc'|'due-asc'|'due-desc';assignedFrom?:string;assignedTo?:string;personal?:'true';includeCompleted?:string;workloadState?:WorkloadState;workloadMonth?:string;workloadDetails?:'true';partsStatus?:string;partsSort?:WarehouseRequestSort;executionMode?:string;search?:string;technicianId?:string;stage?:string;metric?:string;urgent?:string;overdue?:string;from?:string;to?:string};
 
 export type OperationsMetric = 'unfinished'|'working'|'waiting'|'parts'|'pickup'|'paused'|'inspection'|'overdue';
 export type OperationsProject = {
@@ -735,7 +736,7 @@ export type OperationsProject = {
 };
 export type OperationsWorker = {
   id:string; name:string; assignable:boolean; vehicles:number;
-  counts:Record<OperationsMetric,number>;
+  counts:Record<OperationsMetric,number> & {completed?:number};
 };
 export type OperationsDashboard = {
   generatedAt:string; vehicles:number; unassigned:number; uncertain:number;

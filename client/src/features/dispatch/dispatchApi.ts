@@ -1,4 +1,4 @@
-import { getAuthToken, request } from '../../shared/api/httpClient';
+import { getAuthToken, request, requestBlob } from '../../shared/api/httpClient';
 import type {VehicleNameplateEnsureRequest} from '../../../../shared/types';
 import type { ResolveRepairWritebackRequest, RepairPhotoDeleteRequest, RepairPhotoDeleteResponse, VehiclePartsHistory, RunfengWarehouse, RunfengStockSearchResult, RepairPhotoUploadRequest, RepairTaskCounts, DispatchActionRequest, DispatchDetail, DispatchPeople, DispatchTask, TechnicianSummary } from '../../../../shared/types';
 import type { CompletedProjectFilters, TechnicianCompletedOrder, DispatchFilters, PageResult } from '../../../../shared/types';
@@ -14,6 +14,7 @@ function readPeople(userId:string) {
   peopleReads.set(key,run);return run;
 }
 export const dispatchApi={
+  exportWorkload:(month:string)=>requestBlob(`/api/dispatch/workload/export?${new URLSearchParams({month})}`),
   myCompletedProjects:(month:string,page:number,filters:CompletedProjectFilters={})=>request<PageResult<TechnicianCompletedOrder>>(`/api/dispatch/my-completed-projects?${new URLSearchParams(Object.entries({month,page:String(page),pageSize:'20',groupBy:'order',...filters}).filter(([,value])=>Boolean(value)) as [string,string][])}`),
   ensureNameplate:(id:string,body:VehicleNameplateEnsureRequest)=>request<{id:string|null}>(`/api/dispatch/tasks/${encodeURIComponent(id)}/nameplate/ensure`,{method:'POST',body}),
   resolveRepairWriteback:(id:string,body:ResolveRepairWritebackRequest)=>request<{ok:boolean}>(`/api/dispatch/tasks/${encodeURIComponent(id)}/repair-writeback/resolve`,{method:'POST',body}),

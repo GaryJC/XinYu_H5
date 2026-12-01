@@ -1,3 +1,5 @@
+import {downloadBlob} from './downloadBlob';
+
 export function downloadImage(source: string): void {
   const match = /^data:(image\/[\w.+-]+);base64,(.+)$/s.exec(source);
   if (!match) throw new Error("图片尚未加载完成，请重新打开预览后下载。");
@@ -10,16 +12,5 @@ export function downloadImage(source: string): void {
     if (!legacyNavigator.msSaveOrOpenBlob(blob, name)) throw new Error("下载未能启动，请在浏览器中打开照片后保存。");
     return;
   }
-  const url = URL.createObjectURL(blob);
-  const link = document.createElement("a");
-  link.href = url;
-  link.download = name;
-  link.style.display = "none";
-  document.body.appendChild(link);
-  try { link.click(); }
-  finally {
-    link.remove();
-    // Embedded browsers may consume the URL after the click handler returns.
-    window.setTimeout(() => URL.revokeObjectURL(url), 60_000);
-  }
+  downloadBlob(blob, name);
 }

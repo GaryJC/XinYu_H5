@@ -5,7 +5,9 @@ import {photoWaiverActions} from '../domain/repairPhotoWaiver.mjs';
 import {sortDispatchTasks} from '../domain/dispatchTaskSort.mjs';
 import { warehouseRequests, matchesPartsStatus, sortWarehouseRequests } from '../../shared/warehouseRequests.mjs';
 import { pageResult } from '../domain/pagination.mjs';
-import {filterDispatchTasks,countDispatchTaskStatuses} from '../domain/dispatchTaskFilters.mjs';
+import {filterDispatchTasks,countDispatchTaskStatuses,selectedWorkloadProjects} from '../domain/dispatchTaskFilters.mjs';
+import {completedProjectMonth,technicianCompletedProjects} from '../domain/technicianCompletedProjects.mjs';
+import {readCompletedProjectSnapshots} from '../repositories/technicianCompletedProjectsRepository.mjs';
 import {reconcileInspectionDeferred} from '../domain/inspectionDeferred.mjs';
 import {writePendingRepairs} from '../repositories/pendingRepairsRepository.mjs';
 import {enqueueDeferredNotifications} from '../repositories/inspectionDeferredRepository.mjs';
@@ -31,9 +33,22 @@ import { getDispatchTask, saveDispatchTask, dispatchPeople, readDispatchPeople, 
 export { dispatchPeople, readDispatchPeople, dispatchDetail };
 export const metricKeys=['pendingAccept','unstarted','working','paused','inspection','completed','overdue','rework'];
 export async function queryDispatchTasks(actor, query={}) {
+  const completedWorkload = query.workloadState==='completed' && query.counts!=='true';
+  let workloadProjects;
+  if(completedWorkload) {
+    if(!hasAnyRole(actor,['manager','advisor'])) throw new HttpError(403,'无权查看维修工负荷');
+    if(!query.technicianId || query.personal==='true' || query.partsStatus) throw new HttpError(400,'维修工项目状态筛选无效');
+    const month=completedProjectMonth(query.workloadMonth);
+    const snapshots=await readCompletedProjectSnapshots(actor.shopId,query.technicianId);
+    workloadProjects=technicianCompletedProjects(snapshots,query.technicianId,month);
+  }
   const tasks = await listDispatchTasks(actor,undefined,query);
   if(query.counts==='true') return {...Object.fromEntries(['待派工','维修中','待检验'].map(stage=>[stage,filterDispatchTasks(tasks,actor,{stage}).length])),photoApprovalCount:hasAnyRole(actor,['manager','advisor'])?tasks.reduce((count,task)=>count+pendingPhotoWaivers(task).filter(entry=>entry.applicantId!==actor.id).length,0):0};
-  const filtered = filterDispatchTasks(tasks,actor,query);
+  if(query.workloadState && !completedWorkload) workloadProjects=selectedWorkloadProjects(tasks,query);
+  const completedOrderIds=completedWorkload?new Set(workloadProjects.map(project=>project.orderId)):undefined;
+  const filtered = completedOrderIds
+    ? filterDispatchTasks(tasks.filter(task=>completedOrderIds.has(task.orderId)),actor,{...query,workloadState:undefined,technicianId:undefined,includeCompleted:'true'})
+    : filterDispatchTasks(tasks,actor,query,undefined,workloadProjects);
   if(query.partsStatus) {
     if(!['all','待备料','部分备齐','备料完成'].includes(query.partsStatus))throw new HttpError(400,'配件状态无效');
     const requests=warehouseRequests(filtered);
@@ -44,7 +59,14 @@ export async function queryDispatchTasks(actor, query={}) {
     return {...pageResult(items,query),counts};
   }
   const sorted=sortDispatchTasks(filtered,actor,query);
-  return query.page === undefined ? sorted : {...pageResult(sorted,query),counts:countDispatchTaskStatuses(tasks,actor,query)};
+  if(query.page===undefined) return sorted;
+  const page=pageResult(sorted,query);
+  if(query.workloadDetails==='true' && workloadProjects) {
+    const namesByOrder=new Map(page.items.map(task=>[task.orderId,[]]));
+    for(const {orderId,name} of workloadProjects) namesByOrder.get(orderId)?.push(name);
+    page.items=page.items.map(task=>({...task,workloadProjectNames:namesByOrder.get(task.orderId)}));
+  }
+  return {...page,counts:countDispatchTaskStatuses(tasks,actor,query)};
 }
 export async function myRepairCounts(actor) {
   if(!hasAnyRole(actor, ['technician','outsourcing'])&&!actor.outsourcingRoleMember) throw new HttpError(403,'仅维修工可查看本人任务数量');

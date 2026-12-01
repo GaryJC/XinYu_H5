@@ -1,5 +1,5 @@
 import { myCompletedProjects } from '../services/technicianCompletedProjectsService.mjs';
-import {dispatchWorkload} from '../services/operationsDashboardService.mjs';
+import {dispatchWorkload,exportDispatchWorkload} from '../services/operationsDashboardService.mjs';
 import { hasInspectionRole, hasRole, hasAnyRole } from "../../shared/roles.mjs";
 import {resolveRepairWriteback,retryRepairWriteback} from '../services/repairWritebackService.mjs';
 import { warehouseVehiclePartsHistory,warehouseHistoricalPartStock,warehouseStockOptions,searchWarehouseStock } from '../services/warehouseStockService.mjs';
@@ -14,7 +14,15 @@ export async function handleDispatchRequest(req,res,url,actor) {
   requireAnyRole(actor,DISPATCH_ROLES);
   const query=Object.fromEntries(url.searchParams);
   if(req.method==='GET' && url.pathname==='/api/dispatch/my-completed-projects') {sendJson(res,200,await myCompletedProjects(actor,query));return true;}
-  if(req.method==='GET' && url.pathname==='/api/dispatch/workload') {sendJson(res,200,await dispatchWorkload(actor));return true;}
+  if(req.method==='GET' && url.pathname==='/api/dispatch/workload') {sendJson(res,200,await dispatchWorkload(actor,query.month));return true;}
+  if(req.method==='GET' && url.pathname==='/api/dispatch/workload/export') {
+    const {fileName,buffer}=await exportDispatchWorkload(actor,query.month);
+    res.setHeader('Content-Type','application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+    res.setHeader('Content-Disposition',`attachment; filename="repair-workload.xlsx"; filename*=UTF-8''${encodeURIComponent(fileName)}`);
+    res.setHeader('Cache-Control','private, no-store');
+    res.end(buffer);
+    return true;
+  }
   if(req.method==='GET' && url.pathname==='/api/dispatch/my-counts') {sendJson(res,200,await myRepairCounts(actor));return true;}
   if(req.method==='GET' && url.pathname==='/api/dispatch/tasks') { sendJson(res,200,await queryDispatchTasks(actor,query)); return true; }
   if(req.method==='GET' && url.pathname==='/api/dispatch/technicians') { sendJson(res,200,await technicianSummaries(actor,query)); return true; }

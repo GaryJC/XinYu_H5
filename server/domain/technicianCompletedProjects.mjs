@@ -18,7 +18,7 @@ export function technicianCompletedProjects(rows, userId, month) {
     for (const item of task.items || []) {
       if (item.executionMode === 'outsourced') continue;
       const owner = item.responsibleId || (owners.length === 1 ? owners[0] : undefined);
-      if (owner !== userId || item.status !== '已完工') continue;
+      if (!owner || (userId && owner !== userId) || item.status !== '已完工') continue;
       // Legacy records may only have the order's inspection completion timestamp.
       const completedAt = item.inspectedAt || item.completionRecordedAt
         || (task.executionMode !== 'outsourced' ? task.completedAt : undefined);
@@ -28,7 +28,8 @@ export function technicianCompletedProjects(rows, userId, month) {
         key: `${row.order_id}:${row.round_no}:${item.id}`, orderId: row.order_id,
         createdAt: row.created_at ? new Date(row.created_at).toISOString() : undefined,
         dispatchNo: row.dispatch_no || '', plate: row.vehicle_plate, round: row.round_no,
-        itemId: item.id, name: item.name, completedAt: new Date(timestamp).toISOString()
+        itemId: item.id, name: item.name, completedAt: new Date(timestamp).toISOString(),
+        ...(!userId ? {ownerId:owner, ownerName:item.responsibleName || task.technicianName} : {})
       });
     }
   }
