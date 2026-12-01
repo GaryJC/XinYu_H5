@@ -159,7 +159,10 @@ test('single technician completion history omits contractor work in mixed orders
 test('deleting the last unstarted contractor project restores automatic writeback',async()=>{
   const requested=act(act(task,dispatch),{action:'record-parts',partsRequirement:outsourcedParts});
   const remaining=rows.slice(0,2).map(({id,name,responsibleId})=>({id,name,responsibleId}));
-  let current=act(requested,{action:'edit-repair-items',repairItems:remaining});
+  const removeExternal={action:'edit-repair-items',repairItems:remaining};
+  assert.throws(()=>act(requested,removeExternal),/外包仍有未出库/);
+  const withdrawn=act(requested,{action:'record-parts',partsRequirement:none});
+  let current=act(withdrawn,removeExternal);
   assert.deepEqual(Object.keys(current.projectExecutions),['field']);
   assert.equal(current.partsRequirement,undefined);
   current=act(current,{action:'accept',partsRequirement:none},worker);
@@ -218,4 +221,23 @@ test('unissued employee parts must be resolved before switching to standalone ou
   assert.throws(()=>act(prepared,removeEmployees),/未出库/);
   const issued=act(prepared,{action:'issue-parts',partsOwnerId:worker.id,partsIssue:[{index:0,recipientId:worker.id}]},warehouse);
   assert.equal(act(issued,removeEmployees).executionMode,'outsourced');
+});
+
+test('prepared external parts survive deletion attempts and can be issued without changing repair completion',()=>{
+  const assigned=act(task,dispatch);
+  const requested=act(assigned,{action:'record-parts',partsRequirement:outsourcedParts});
+  const edit={action:'edit-repair-items',repairItems:rows.slice(0,2).map(({id,name,responsibleId})=>({id,name,responsibleId}))};
+  let current=act(requested,{action:'confirm-parts',partsPreparation:[{index:0,recipientId:advisor.id}]},warehouse);
+  assert.throws(()=>act(current,edit),/外包仍有未出库/);
+  const issue={action:'issue-parts',partsIssue:[{index:0,recipientId:advisor.id}]};
+  assert.equal(act(act(current,issue,warehouse),edit).partsRequirement,undefined);
+  current=act(current,{action:'complete-outsourced'});
+  current=act(current,{action:'accept',partsRequirement:none},worker);
+  current=act(current,{action:'submit-order'},worker);
+  assert.equal(act(current,issue,warehouse).stage,'待检验');
+  current=act(current,{action:'inspect'},inspector);
+  const issued=act(current,issue,warehouse);
+  assert.equal(issued.stage,'维修完成');
+  assert.equal(issued.completedAt,current.completedAt);
+  assert.ok(issued.partsRequirement.issuedAt);
 });

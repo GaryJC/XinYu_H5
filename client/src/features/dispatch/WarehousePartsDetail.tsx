@@ -10,7 +10,7 @@ import { WarehousePartsEditor } from './WarehousePartsEditor';
 import { useState } from 'react';
 import type { DispatchController } from './useDispatchController';
 import { WarehouseStockSearch } from './WarehouseStockSearch';
-import { Button, Card, Collapse, Empty, Table, Tag } from 'antd';
+import { Button, Card, Collapse, Empty, Popconfirm, Space, Table, Tag } from 'antd';
 import type { DispatchDetail, PartsRequirement } from '../../../../shared/types';
 import { AuthenticatedImage } from '../../shared/ui/AuthenticatedImage';
 import { canProcessParts, isSupplementalParts, partsStatus } from './partsProgress';
@@ -28,7 +28,7 @@ function PartsContent({value}:{value?:PartsRequirement}) {
     {title:'配件名称',dataIndex:'name',render:(name:string)=><span className="warehouse-part-name">{name}</span>},
     {title:'数量',dataIndex:'quantity',width:76,align:'right',render:(quantity:number)=><strong>{quantity}</strong>},
     {title:'单位',dataIndex:'unit',width:54,align:'center'},
-    {title:'领料 / 进度',render:(_,item)=><span>{item.issuedAt||item.preparedAt?item.recipientName:value.issuedAt?'历史未逐项记录':value.ownerName||value.applicantName||value.recordedName||'待确认'}<br/><Tag color={item.issuedAt||item.preparedAt||value.issuedAt||value.preparedAt?'green':'orange'}>{item.issuedAt||value.issuedAt?'历史已出库':item.preparedAt||value.preparedAt?'已备齐':'待备料'}</Tag>{item.preparedAt?<small>{displayTime(item.preparedAt)} · {item.preparedName}</small>:item.issuedAt?<small>{displayTime(item.issuedAt)} · {item.issuedName}</small>:null}</span>}
+    {title:'领料 / 进度',render:(_,item)=><span>{item.issuedAt||item.preparedAt?item.recipientName:value.issuedAt?'历史未逐项记录':value.ownerName||value.applicantName||value.recordedName||'待确认'}<br/><Tag color={item.issuedAt||item.preparedAt||value.issuedAt||value.preparedAt?'green':'orange'}>{item.issuedAt||value.issuedAt?'已出库':item.preparedAt||value.preparedAt?'已备齐':'待备料'}</Tag>{item.preparedAt?<small>{displayTime(item.preparedAt)} · {item.preparedName}</small>:item.issuedAt?<small>{displayTime(item.issuedAt)} · {item.issuedName}</small>:null}</span>}
   ]}/>{value.sourcePhotoIds?.length?<Collapse items={[{key:'source',label:'原手写清单照片',children:<div className="repair-photo-grid">{value.sourcePhotoIds.map(id=><AuthenticatedImage key={id} fileId={id} alt="原手写配件清单" width="100%" height={160}/>)}</div>}]}/>:null}</>;
 }
 
@@ -36,8 +36,23 @@ function WarehousePartsApplication({detail,controller}:{detail:DispatchDetail;co
   const [editing,setEditing]=useState(false);
   const {task}=detail,parts=task.partsRequirement;
   const canEdit=Boolean(controller&&!controller.busy&&!task.needsReview&&task.acceptedAt&&['待开工','维修中','暂停','回审'].includes(task.stage)&&!parts?.issuedAt&&!parts?.preparedAt&&!parts?.items.some(i=>i.issuedAt||i.preparedAt));
+  const canIssue=Boolean(controller&&task.projectExecutions?.outsourced&&task.acceptedAt&&!task.needsReview
+    &&['待开工','维修中','暂停','回审','待检验','维修完成'].includes(task.stage)
+    &&parts?.preparedAt&&!parts.issuedAt&&parts.mode!=='none');
+  async function confirmIssue() {
+    if(!canIssue||!parts||!controller||controller.busy)return;
+    const remaining=parts.items.flatMap((item,index)=>item.issuedAt?[]:[{index,recipientId:item.recipientId}]);
+    const partsIssue=parts.mode==='list'&&remaining.length>0&&remaining.every(row=>row.recipientId)
+      ? remaining.map(row=>({index:row.index,recipientId:row.recipientId!})) : undefined;
+    await controller.act({action:'issue-parts',partsIssue});
+  }
   return <>
-    <Card className="warehouse-parts-card" size="small" title={parts?.ownerName||'配件申请'} extra={canEdit?<Button size="small" onClick={()=>setEditing(true)}>新增／编辑配件</Button>:null}>
+    <Card className="warehouse-parts-card" size="small" title={parts?.ownerName||'配件申请'} extra={<Space wrap>
+      {canEdit?<Button size="small" onClick={()=>setEditing(true)}>新增／编辑配件</Button>:null}
+      {canIssue?<Popconfirm key={task.version} title="确认本批配件已交给领料人？" onConfirm={confirmIssue} okText="确认出库" cancelText="取消">
+        <Button size="small" disabled={controller?.busy}>确认出库</Button>
+      </Popconfirm>:null}
+    </Space>}>
       <p>申请人：{parts?.ownerName||parts?.applicantName||parts?.recordedName||"未记录"}{parts?.ownerId?` · 负责项目：${task.items.filter(i=>i.responsibleId===parts.ownerId).map(i=>i.name).join("、")||"暂无当前项目"}`:""}</p>
       <PartsTable value={parts}/>
       {parts?<div className="warehouse-audit-meta"><span>登记人：{parts.recordedName || '未记录'}</span><time>{displayTime(parts.recordedAt)}</time></div>:null}

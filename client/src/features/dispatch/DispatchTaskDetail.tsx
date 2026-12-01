@@ -192,7 +192,7 @@ export function DispatchTaskDetail({controller,user,readyForFocus=true}:{control
       if(action==='inspect'){if(!inspectionDraft.complete){controller.setError('请先为每个待检项目选择通过、退回或待定');return;}setInspectionReview({version:task.version,choices:{...inspectionDraft.choices}});setDialog(action);}
       else if(action==='accept')setPartsDialog(true);else if(['resume','reoffer','remind','claim-inspection','retry-inspection-notifications'].includes(action)) void controller.act({action});else setDialog(action);
     }}>{action==='inspect'?(inspectionDraft.complete?`提交检验结果（通过 ${inspectionDraft.pending.length-inspectionDraft.rejectedItemIds.length-inspectionDraft.deferredItemIds.length} · 退回 ${inspectionDraft.rejectedItemIds.length} · 待定 ${inspectionDraft.deferredItemIds.length}）`:`还剩 ${inspectionDraft.pending.filter(item=>!inspectionDraft.choices[item.id]).length} 项未确认`):actionLabels[action]}</Button>)}</Space></div>:null}
-    {partsDialog?<PartsRequirementDialog controller={controller} accepting={task.stage==='待接单'&&!externalApplicant} onClose={()=>setPartsDialog(false)}/>:null}
+    {partsDialog?<PartsRequirementDialog controller={controller} repairItems={task.items} accepting={task.stage==='待接单'&&!externalApplicant} onClose={()=>setPartsDialog(false)}/>:null}
     {dialog?<DispatchActionDialog key={`${task.orderId}-${dialog}`} action={dialog} task={task} controller={controller} inspectionReview={inspectionReview} onClose={()=>setDialog(undefined)}/>:null}
   </div>;
 }

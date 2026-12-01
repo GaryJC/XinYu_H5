@@ -183,8 +183,11 @@ export async function executeDispatchActionInTransaction(client,actor,id,raw,pen
     const handlers=t=>t.executionMode==='outsourced' ? people.filter(p=>p.active && p.id===t.assignedBy).map(p=>p.id) : technicianIds(t);
     const addHandlers=(t,kind)=>handlers(t).forEach(id=>add(id,kind));
     const assignmentSummary=(t,recipient)=>t.items.filter(item=>!t.projectExecutions||item.responsibleId===recipient).map(item=>item.name).join('、').slice(0,200);
-    const removedFor=recipient=>removedProjects.filter(item=>item.responsibleId?item.responsibleId===recipient:technicianIds(task).includes(recipient));
-    const removedRecipients=new Set(removedProjects.flatMap(item=>item.responsibleId?[item.responsibleId]:technicianIds(task)));
+    const removedProjectHandlers=item=>task.executionMode==='outsourced'||item.executionMode==='outsourced'
+      ? [task.assignedBy].filter(Boolean)
+      : item.responsibleId?[item.responsibleId]:technicianIds(task);
+    const removedFor=recipient=>removedProjects.filter(item=>removedProjectHandlers(item).includes(recipient));
+    const removedRecipients=new Set(removedProjects.flatMap(removedProjectHandlers));
     removedRecipients.forEach(recipient=>add(recipient,'维修项目已删除'));
     const addedProjects=input.action==='edit-repair-items'?next.items.filter(item=>!task.items.some(previous=>previous.id===item.id)):[];
     const addedFor=recipient=>addedProjects.filter(item=>item.responsibleId?item.responsibleId===recipient:handlers(next).includes(recipient));

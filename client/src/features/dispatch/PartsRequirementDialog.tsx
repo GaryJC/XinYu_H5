@@ -8,7 +8,7 @@ import { useEffect,useState } from 'react';
 import { Alert,Button,Collapse,Input,InputNumber,Radio,Table } from 'antd';
 import { DeleteOutlined, PlusOutlined, CheckOutlined } from '@ant-design/icons';
 import './parts-requirement.css';
-import type { PartsRequirement } from '../../../../shared/types';
+import type { DispatchItem, PartsRequirement } from '../../../../shared/types';
 import type { DispatchController } from './useDispatchController';
 import { FormDialog } from '../../shared/ui/BusinessForm';
 import { ImageSourcePicker } from '../../shared/ui/ImageSourcePicker';
@@ -23,7 +23,7 @@ const commonPartsGroups: {label:string;parts:[string,string][]}[]=[
   {label:'安全与内饰',parts:[['主驾驶气囊','个'],['副驾驶气囊','个'],['气囊电脑','个'],['仪表台','个']]},
 ];
 type Upload={id:string;file:File;state:'uploading'|'failed';error?:string;body?:Awaited<ReturnType<typeof prepareOcrImage>>};
-export function PartsRequirementDialog({controller:c,accepting,onClose,onUploading}:{controller:DispatchController;accepting:boolean;onClose:()=>void;onUploading?:(value:boolean)=>void}) {
+export function PartsRequirementDialog({controller:c,repairItems,accepting,onClose,onUploading}:{controller:DispatchController;repairItems:DispatchItem[];accepting:boolean;onClose:()=>void;onUploading?:(value:boolean)=>void}) {
   const task=c.detail!.task,round=task.repairRound||0;
   const [initialScope]=useState(()=>JSON.stringify({parts:task.partsRequirement,round:task.repairRound||0,technicians:task.technicianIds??[task.technicianId]}));
   const stale=initialScope!==JSON.stringify({parts:task.partsRequirement,round:task.repairRound||0,technicians:task.technicianIds??[task.technicianId]})||!['待接单','待开工','维修中','暂停','回审'].includes(task.stage);
@@ -73,7 +73,12 @@ export function PartsRequirementDialog({controller:c,accepting,onClose,onUploadi
   }
   function add(name='',unit='个'){setMode('list');setItems(rows=>rows.some(i=>name&&i.name===name)?rows:rows.length<100?[...rows,{name,quantity:1,unit}]:rows);}
   return <><FormDialog rootClassName="parts-requirement-modal" open title={accepting?'确认接单 · 登记所需配件':adding?'追加配件申请':saved?'修改本人配件需求':'向仓库申请领料'} okText={inherited?'确认接单并保留原领料记录':accepting?(mode==='none'?'接单并开始维修':'接单并提交配件需求'):adding?'提交补料':saved?'保存修改':task.repairRound?'提交返工领料':'发送仓库'} onOk={()=>void confirm()} confirmLoading={c.busy||nameplate.checking} okButtonProps={{disabled:busy||stale}} cancelButtonProps={{disabled:busy}} closable={!busy} mask={{closable:false}} onCancel={()=>{if(!busy)onClose();}}>
-    <div className="parts-dialog-intro"><strong>{task.plate}</strong><span>{task.dispatchNo || task.orderId}</span><p>{accepting?'需要配件时进入待开工，仓管确认备料完成后自动开工；无需配件直接开工。':adding?'填写本次追加的配件，已完成备料清单保留在历史记录中。':saved?'可修改待备料配件，保存后通知仓库；已备齐或已出库的明细保留。':'填写本人的配件需求，提交后通知仓库备料。'}</p></div>
+    <div className="parts-dialog-intro"><strong>{task.plate}</strong><span>{task.dispatchNo || task.orderId}</span>
+      {repairItems.length>0?<section className="parts-dialog-projects" aria-labelledby="parts-dialog-projects-title">
+        <h3 id="parts-dialog-projects-title">维修项目</h3>
+        <ul>{repairItems.map(item=><li key={item.id}>{item.name}</li>)}</ul>
+      </section>:null}
+      <p>{accepting?'需要配件时进入待开工，仓管确认备料完成后自动开工；无需配件直接开工。':adding?'填写本次追加的配件，已完成备料清单保留在历史记录中。':saved?'可修改待备料配件，保存后通知仓库；已备齐或已出库的明细保留。':'填写本人的配件需求，提交后通知仓库备料。'}</p></div>
     <RepairContext task={adding?{...task,partsRequirement:{...task.partsRequirement!,batch:(task.partsRequirement?.batch||1)+1}}:task}/>
 
     {stale?<Alert type="warning" showIcon title="工单或配件需求已更新，请关闭后重新打开核对"/>:null}

@@ -87,7 +87,7 @@ export function validateDispatchRequest(input) {
   }
   return input;
 }
-export function applyDispatchAction(task, input, actor, people, now = new Date().toISOString(), recipientScope, {personalEditing=false,sharedPartsRequirement}={}) {
+export function applyDispatchAction(task, input, actor, people, now = new Date().toISOString(), recipientScope, {personalEditing=false,sharedPartsRequirement,allowLatePartsIssue=false}={}) {
   validateDispatchRequest(input);
   assertDispatchAccess(task,actor);
   if (['草稿','待客户签字','待处理纸质委托书'].includes(task.orderStatus) || ['草稿','待客户签字','待处理纸质委托书'].includes(task.stage)) fail('客户签字后才能执行派工操作');
@@ -140,12 +140,12 @@ export function applyDispatchAction(task, input, actor, people, now = new Date()
         ? external.some(item=>item.startAt)?'维修中':'待开工' : task.stage;
       const scoped={...task,...task.projectExecutions.outsourced,executionMode:'outsourced',projectExecutions:undefined,items:external,
         technicianIds:[],technicianId:undefined,partsRequests:undefined,acceptedAt:task.assignedAt,stage:externalStage};
-      const updated=applyDispatchAction(scoped,input,actor,people,now);
+      const updated=applyDispatchAction(scoped,input,actor,people,now,undefined,{allowLatePartsIssue:true});
       const next={...structuredClone(task),version:updated.version,partsRequirement:updated.partsRequirement,firstStartedAt:updated.firstStartedAt,participantIds:updated.participantIds,
         items:task.items.map(item=>updated.items.find(externalItem=>externalItem.id===item.id)||item)};
       if(input.action==='complete-outsourced'&&next.items.every(item=>item.status==='已完工')&&allWorkersHaveItems(next)) {
         Object.assign(next,{stage:'维修完成',completedAt:now,completedBy:actor.id,rework:false});
-      } else if(!['暂停','回审'].includes(task.stage)) {
+      } else if(!['暂停','回审','维修完成'].includes(task.stage)) {
         if(next.items.every(item=>['已完工','待检验'].includes(item.status)))next.stage='待检验';
         else if(next.items.some(item=>['维修中','已完工','待检验'].includes(item.status)))next.stage='维修中';
         else if(input.action==='record-parts')next.stage='待开工';
@@ -155,7 +155,7 @@ export function applyDispatchAction(task, input, actor, people, now = new Date()
     if(input.action==='finish'&&externalItem)fail('请使用登记外包完工入口');
     if(input.action==='submit')fail('请通过提交本人完工入口操作');
   }
-  const individual=applyIndividualAction(task,input,actor,people,now,(...args)=>applyDispatchAction(...args,{personalEditing,sharedPartsRequirement:task.projectExecutions?.outsourced?undefined:task.partsRequirement}),{personalEditing});
+  const individual=applyIndividualAction(task,input,actor,people,now,(...args)=>applyDispatchAction(...args,{personalEditing,sharedPartsRequirement:task.projectExecutions?.outsourced?undefined:task.partsRequirement,allowLatePartsIssue:Boolean(task.projectExecutions?.outsourced)}),{personalEditing});
   if(individual)return reconcileInspectionClaim(individual,input.action,people);
   let next = structuredClone(task);
   if(input.action==='reopen-repair') next=reopenRepairTask(task,input,actor,now);
@@ -245,6 +245,9 @@ export function applyDispatchAction(task, input, actor, people, now = new Date()
     }
   } else if(action==='cancel') {
     requireSchedule(); stage('待接单','待开工'); reason();
+    const externalParts=task.projectExecutions?.outsourced&&task.partsRequirement;
+    if(externalParts&&!externalParts.issuedAt&&(externalParts.preparedAt||externalParts.items.some(item=>item.preparedAt||item.issuedAt)))
+      fail('外包配件已开始备料或出库，请先处理该申请再撤销派工');
     if(task.firstStartedAt || task.startHistoryUnknown || task.items.some(i=>i.startAt || ['维修中','待检验','已完工'].includes(i.status))) fail('已开工任务只能改派，不能撤销');
     Object.assign(next,{stage:'待派工',technicianIds:[],technicianId:undefined,technicianName:undefined,acceptedAt:undefined,assignedBy:undefined,assignedAt:undefined,feedback:undefined,workerOffers:undefined});
     if(task.projectExecutions?.outsourced)delete next.partsRequirement;
@@ -311,7 +314,8 @@ export function applyDispatchAction(task, input, actor, people, now = new Date()
     }
   } else if(action==='confirm-parts' || action==='issue-parts') {
     if(!hasRole(actor, 'warehouse')) fail('仅仓管可备料或确认出库',403);
-    stage('待开工','维修中','暂停','回审');
+    const lateIssue=allowLatePartsIssue&&action==='issue-parts'&&task.partsRequirement?.preparedAt;
+    stage('待开工','维修中','暂停','回审',...(lateIssue?['待检验','维修完成']:[]));
     if(!task.acceptedAt) fail('请等待维修工接单并确认配件需求');
     if(!task.partsRequirement || task.partsRequirement.mode==='none') fail('没有待处理的配件申请');
     if(task.partsRequirement.issuedAt) fail('该批配件已出库，请勿重复操作');
@@ -359,6 +363,8 @@ export function applyDispatchAction(task, input, actor, people, now = new Date()
     if(scheduler&&task.stage==='待派工')transferUnfinishedResponsibilities(next);
     editRepairItems(next,input.repairItems,actor,now,{startNewItems:!scheduler&&canStartRepairWithParts(task,actor.id,sharedPartsRequirement),allowRemoval:scheduler});
     if(scheduler&&next.projectExecutions?.outsourced&&!next.items.some(item=>item.executionMode==='outsourced')) {
+      if(next.partsRequirement&&next.partsRequirement.mode!=='none'&&!next.partsRequirement.issuedAt)
+        fail('外包仍有未出库的配件申请，请先处理该申请再删除最后一个外包项目');
       delete next.projectExecutions.outsourced;
       if(!Object.keys(next.projectExecutions).length)delete next.projectExecutions;
       delete next.partsRequirement;

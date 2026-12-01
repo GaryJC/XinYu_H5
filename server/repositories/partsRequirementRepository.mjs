@@ -25,7 +25,9 @@ export async function currentPartsNotification(row,user,database) {
   if(!user?.active || user.shopId!==row.payload.shopId) return false;
   const {rows}=await database.query('select stage,data,technician_id from dispatch_tasks where order_id=$1',[row.order_id]);
   const task=rows[0],data=task?.data,parts=row.payload.partsOwnerId?data?.partsRequests?.find(p=>p.ownerId===row.payload.partsOwnerId):data?.partsRequirement;
-  if(!task||!data||!['待开工','维修中','暂停','回审'].includes(task.stage))return false;
+  const allowedStages=['待开工','维修中','暂停','回审'];
+  if(row.kind==='配件已出库'&&data?.projectExecutions?.outsourced)allowedStages.push('待检验','维修完成');
+  if(!task||!data||!allowedStages.includes(task.stage))return false;
   if(['配件申请','配件申请已更新'].includes(row.kind)) {
     if(user.id!==row.recipient_id||!hasRole(user,'warehouse')||!parts
       ||(data.repairRound||0)!==(row.payload.repairRound||0)
@@ -59,7 +61,7 @@ export async function currentPartsNotification(row,user,database) {
   }
   if(row.kind==='配件已出库'){if(parts?.recipientIds&&!parts.recipientIds.includes(row.recipient_id))return false;}
   else if(data.executionMode!=='outsourced'&&parts?.ownerId&&parts.ownerId!==row.recipient_id)return false;
-  if(!task || !['待开工','维修中','暂停','回审'].includes(task.stage) || (data.repairRound||0)!==(row.payload.repairRound||0) || !parts || parts.recordedAt!==row.payload.partsRecordedAt || parts.revision!==row.payload.partsRevision) return false;
+  if((data.repairRound||0)!==(row.payload.repairRound||0) || !parts || parts.recordedAt!==row.payload.partsRecordedAt || parts.revision!==row.payload.partsRevision) return false;
   if(row.kind==='配件需求已调整')return row;
   if(row.kind==='配件可领取') {
     if(!parts.preparedAt||parts.issuedAt)return false;

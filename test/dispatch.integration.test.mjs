@@ -353,7 +353,7 @@ test('dispatch PostgreSQL migrations, concurrency, HTTP permissions and notifica
         const auth=createTokenForUser(actor.id);await createAuthSession({token:auth,userId:actor.id,expiresAt:new Date(Date.now()+3600000)});
         const currentUnsigned=await db.findWorkOrderById(pool,unsigned.id);
         const response=await fetch(`${base}/api/work-orders/${unsigned.id}`,{method:'PUT',headers:{Authorization:`Bearer ${auth}`,'Content-Type':'application/json'},body:JSON.stringify({order:{...currentUnsigned,vehicle:{...currentUnsigned.vehicle,plate:'鲁BHTTP2'}},action:'签字前修改'})});
-        assert.equal(response.status,actor.id===advisor.id?200:403,`待签字编辑权限：${actor.id}`);
+        assert.equal(response.status,[advisor.id,manager.id].includes(actor.id)?200:403,`待签字编辑权限：${actor.id}`);
         await response.text();
       }
       assert.equal((await pool.query('select 1 from legacy_sync_outbox where order_id=$1',[unsigned.id])).rowCount,0);
@@ -603,6 +603,16 @@ test('dispatch PostgreSQL migrations, concurrency, HTTP permissions and notifica
       assert.equal(notices[0].payload.actorName,advisor.name);assert.match(notices[0].payload.notice,/无需继续施工/);
       assert.equal((await pool.query('select 1 from dispatch_events where order_id=$1 and request_id=$2',[id,invalid.requestId])).rowCount,0);
       await assert.rejects(()=>service.executeDispatchAction(advisor,id,{...request,requestId:randomUUID(),repairItems:[]}),e=>e.status===400);
+    });
+    await t.test('deleting mixed outsourced work notifies only the dispatch owner',async()=>{
+      const id='delete-mixed-outsourced-project';await seed(id);
+      const execute=(actor,input,expectedVersion)=>service.executeDispatchAction(actor,id,{...input,expectedVersion,requestId:randomUUID()});
+      const assigned=(await execute(advisor,{action:'assign',dueAt,technicianIds:[tech.id],
+        repairItems:[{id:1,name:'店内检查',executionMode:'internal',responsibleId:tech.id},{id:2,name:'外包喷漆',executionMode:'outsourced'}],
+        projectExecutions:{outsourced:{contractor:'外包维修厂',outsourcingMode:'offsite'}}},0)).task;
+      await execute(manager,{action:'edit-repair-items',repairItems:[{id:1,name:'店内检查',responsibleId:tech.id}]},assigned.version);
+      const {rows}=await pool.query("select recipient_id,payload->>'summary' as summary from dispatch_notifications where order_id=$1 and kind='维修项目已删除'",[id]);
+      assert.deepEqual(rows,[{recipient_id:advisor.id,summary:'外包喷漆'}]);
     });
     await t.test('repair project edits retain prices and IDs and roll back together with rejected completion',async()=>{
       const id='editable-repair-items';await seed(id);

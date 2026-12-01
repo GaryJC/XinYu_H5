@@ -8,7 +8,7 @@ import {validatePartsRequirement} from '../server/domain/partsRequirement.mjs';
 const require=createRequire(import.meta.url);
 const code=ts.transpileModule(readFileSync(new URL('../client/src/features/dispatch/PartsRequirementDialog.tsx',import.meta.url),'utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,jsx:ts.JsxEmit.ReactJSX,target:ts.ScriptTarget.ES2022}}).outputText;
 const parts=()=>({mode:'list',items:[{name:'机油',quantity:1,unit:'桶'},{name:'滤芯',quantity:2,unit:'个'}],photoIds:[],referencePhotoIds:['reference']});
-function setup(requirement=parts()) {
+function setup(requirement=parts(),repairItems=[]) {
  let cursor=0,closed=0,checks=0;const slots=[],calls=[];
  const c={busy:false,detail:{task:{orderId:'order',stage:'维修中',technicianIds:['t'],partsRequirement:requirement},files:[]},async act(input){validatePartsRequirement(input.partsRequirement);calls.push(structuredClone(input));return true;}};
  const exports={};
@@ -25,7 +25,7 @@ function setup(requirement=parts()) {
   const key=name.split('/').at(-1);return {[key]:key};
  }});
  function nodes(node){return !node||typeof node!=='object'?[]:[node,...[node.props?.children].flat(Infinity).flatMap(nodes)];}
- const render=()=>{cursor=0;return nodes(exports.PartsRequirementDialog({controller:c,accepting:false,onClose(){closed++;}}));};
+ const render=()=>{cursor=0;return nodes(exports.PartsRequirementDialog({controller:c,repairItems,accepting:false,onClose(){closed++;}}));};
  const find=type=>render().find(node=>node.type===type);
  const remove=index=>{const table=find('Table');const button=table.props.columns.at(-1).render(null,table.props.dataSource[index]);return button;};
  return {c,calls,find,render,remove,closed:()=>closed,checks:()=>checks,async save(){find('FormDialog').props.onOk();await new Promise(setImmediate);}};
@@ -57,4 +57,12 @@ test('new empty forms still require a choice; stale edits never submit',async()=
  assert.ok(fresh.render().some(node=>node.type==='Alert'&&/请填写配件/.test(node.props.title)));
  const stale=setup();stale.remove(0).props.onClick();stale.c.detail.task.partsRequirement={...parts(),revision:2};
  assert.equal(stale.find('FormDialog').props.okButtonProps.disabled,true);await stale.save();assert.equal(stale.calls.length,0);
+});
+
+test('the supplemental request lists the supplied repair projects at the top',()=>{
+ const h=setup({...parts(),preparedAt:'prepared'},[{id:1,name:'更换机油滤芯'},{id:2,name:'检查制动系统'}]);
+ const list=h.render().find(node=>node.props?.className==='parts-dialog-projects');
+ assert.ok(list);
+ assert.deepEqual(h.render().filter(node=>node.type==='li').map(node=>node.props.children),['更换机油滤芯','检查制动系统']);
+ assert.equal(h.find('FormDialog').props.title,'追加配件申请');
 });
