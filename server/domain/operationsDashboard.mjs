@@ -1,4 +1,5 @@
 import {hasRole} from '../../shared/roles.mjs';
+import {isPreGoLiveRepairOrder} from './dispatchGoLive.mjs';
 const metrics=['unfinished','working','waiting','parts','pickup','paused','inspection','overdue'];
 const empty=()=>Object.fromEntries(metrics.map(key=>[key,0]));
 function materialProgress(parts,ownerId,shared=false) {
@@ -14,6 +15,7 @@ function materialProgress(parts,ownerId,shared=false) {
 export function openTaskProjects(task,peopleById,now) {
  const projects=[];
  if(task.needsReview||['草稿','待客户签字','待处理纸质委托书'].includes(task.orderStatus)||task.stage==='维修完成')return projects;
+  const overdue=task.dueAt&&Date.parse(task.dueAt)<now.getTime()&&!isPreGoLiveRepairOrder(task);
   const ids=task.technicianIds??(task.technicianId?[task.technicianId]:[]);
   for(const item of task.items){
    if(item.status==='已完工')continue;
@@ -37,7 +39,7 @@ export function openTaskProjects(task,peopleById,now) {
     if(waitingParts.length)flags.push('parts');
     if(pickup)flags.push('pickup');
    }
-   if(task.dueAt&&Date.parse(task.dueAt)<now.getTime())flags.push('overdue');
+   if(overdue)flags.push('overdue');
    const note=inspection?'等待检验':pause?.pauseReason|| (task.stage==='暂停'?task.pauseReason:'') || (waitingParts.length?(pickup?'部分备齐，等待出库':'等待仓库备料'):pickup?'已备齐，等待出库':task.stage==='待接单'?'等待接单':'');
    // Keep each wait clock separate when an owner is both paused and short of parts.
    let partsWaitingSince;
@@ -54,7 +56,8 @@ export function buildOperationsDashboard(tasks,people,now=new Date()) {
  const peopleById=new Map(people.map(person=>[person.id,person]));
  const projects=[],workers=new Map();let uncertain=0;
  for(const p of people)if(p.active&&hasRole(p,'technician'))workers.set(p.id,{id:p.id,name:p.name,assignable:true,vehicles:0,counts:empty()});
- const live=tasks.filter(t=>!['草稿','待客户签字','待处理纸质委托书'].includes(t.orderStatus)&&t.stage!=='维修完成');
+ const live=tasks.filter(t=>!['草稿','待客户签字','待处理纸质委托书'].includes(t.orderStatus)&&t.stage!=='维修完成'
+  && !(t.stage==='待派工'&&isPreGoLiveRepairOrder(t)));
  for(const task of live){
   if(task.needsReview){uncertain++;continue;}
   for(const {partsWaitingSince,...project} of openTaskProjects(task,peopleById,now)){

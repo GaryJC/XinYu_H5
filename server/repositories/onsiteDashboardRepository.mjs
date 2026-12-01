@@ -4,7 +4,7 @@ import { pool } from '../database/pool.mjs';
 // Legacy orders may have repair_items without a dispatch JSON item list.
 export async function readOnsiteData(shopId, now, month, database = pool) {
   const orders = await database.query(`
-      select wo.id as "orderId", wo.status as "orderStatus", wo.created_at as "createdAt",
+      select wo.id as "orderId", wo.status as "orderStatus", wo.created_at as "createdAt", wo.arrival_date as "arrivalDate",
         wo.vehicle_plate as plate, coalesce(wo.dispatch_no,'') as "dispatchNo",
         case when wo.status='待客户签字' then wo.status
           else coalesce(dt.stage, case when wo.status='维修中' then wo.status else '待派工' end) end as stage,

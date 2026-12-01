@@ -1,4 +1,5 @@
 import {allowsInspectionParticipation} from '../../shared/inspectionEligibility.mjs';
+import {isPreGoLiveRepairOrder} from './dispatchGoLive.mjs';
 import {photoWaiverActions,validatePhotoWaiverRequest,applyPhotoWaiver} from './repairPhotoWaiver.mjs';
 import { applyPlannedResponsibilities } from './dispatchPlanItems.mjs';
 import {validateInspectionDeferred} from './inspectionDeferred.mjs';
@@ -560,7 +561,7 @@ export function dispatchMetric(task, metric, from, to, now = new Date()) {
     case 'paused': return task.stage==='暂停';
     case 'inspection': return hasPendingInspection(task);
     case 'completed': return Boolean(task.stage==='维修完成' && task.completedAt && task.completedAt>=from && task.completedAt<to);
-    case 'overdue': return task.stage!=='维修完成' && Boolean(task.dueAt && Date.parse(task.dueAt)<now.getTime());
+    case 'overdue': return task.stage!=='维修完成' && Boolean(task.dueAt && Date.parse(task.dueAt)<now.getTime()) && !isPreGoLiveRepairOrder(task);
     case 'rework': return task.stage!=='维修完成' && Boolean(task.rework);
     default: return false;
   }

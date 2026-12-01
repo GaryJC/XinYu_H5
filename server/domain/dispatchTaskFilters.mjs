@@ -6,6 +6,7 @@ import {isReworkTask,hasPendingInspection,isIndividualRepair,personalRepairStage
 import {hasActiveRepairRound} from './repairRounds.mjs';
 import {completionRange,dispatchMetric,technicianIds} from './dispatchPolicy.mjs';
 import {HttpError} from '../http/HttpError.mjs';
+import {isPreGoLiveRepairOrder} from './dispatchGoLive.mjs';
 
 // Counts describe the result of clicking each tab: preserve ordinary filters,
 // but clear the workload/metric drill-down just as the tab handler does.
@@ -52,6 +53,7 @@ export function filterDispatchTasks(tasks, actor, query={}, projections=new Map(
     if(!workloadOrders && query.technicianId && !technicianIds(t).includes(query.technicianId)) return false;
     if(executionModes.length && !(t.projectExecutions?t.items.some(item=>executionModes.includes(item.executionMode||'internal')):executionModes.includes(t.executionMode||'internal'))) return false;
     if(query.stage==='无照片待审批'&&(!hasAnyRole(actor,['manager','advisor'])||!pendingPhotoWaivers(original).some(entry=>entry.applicantId!==actor.id)))return false;
+    if(t.stage==='待派工' && (query.stage==='待派工' || (!query.stage && !query.search && query.includeCompleted!=='true' && !query.partsStatus)) && isPreGoLiveRepairOrder(t))return false;
     if(query.stage==='返工' && !isReworkTask(original,personal?actor.id:undefined))return false;
     if(query.stage==='回审&维修中' && !['回审','维修中'].includes(t.stage)) return false;
     if(query.stage==='待处理' && !['待开工','维修中','暂停','回审'].includes(t.stage)) return false;
