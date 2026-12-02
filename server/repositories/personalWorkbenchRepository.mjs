@@ -29,7 +29,7 @@ export async function readPersonalWorkbench(user,db=pool,{includeTodos=true}={})
       or d.technician_id=$2 or d.data->'technicianIds' ? $2 or d.data->'participantIds' ? $2)
     and (w.status not in ('完成','待结算') or d.stage<>'维修完成' or w.customer_signature_review->>'state'='pending'
       or (w.paper_order->>'mode'='dingtalk' and w.legacy_sync_status in ('pending','processing','failed'))
-      or exists(select 1 from jsonb_array_elements(w.pending_repairs) p where p->>'sourceInspectorId'=$2 and p->>'inspectionState'='pending'))`,
+      or exists(select 1 from jsonb_array_elements(w.pending_repairs) p where coalesce(p->>'assignedInspectorId',p->>'sourceInspectorId')=$2 and p->>'inspectionState'='pending'))`,
     [user.shopId,user.id,user.name,hasAnyRole(user,['manager','advisor','warehouse'])]);
   for(const row of rows) {
    const task=mapTask(row);

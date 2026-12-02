@@ -5,6 +5,32 @@ import { hasAnyRole } from '../../shared/roles.mjs';
 import { outsourcingMembership } from './outsourcingMembership.mjs';
 import { randomUUID } from 'node:crypto';
 import { pool } from '../database/pool.mjs';
+import {canReceiveInspectionCompletion,inspectionCompletedKind} from '../domain/inspectionNotificationAudience.mjs';
+
+export async function enqueueInspectionCompletion(client,task,next,eventId,actor,people,pendingItems) {
+  const deferredBefore=Boolean(task.inspectionDeferredCount);
+  const deferredAfter=pendingItems
+    ? pendingItems.some(item=>item.source==='inspection'&&['pending','scheduled'].includes(item.inspectionState))
+    : deferredBefore;
+  if(next.stage!=='维修完成'||deferredAfter||(task.stage==='维修完成'&&!deferredBefore))return;
+  const passedHere=next.executionMode!=='outsourced'&&next.items.some(item=>item.executionMode!=='outsourced'&&item.inspectedAt&&item.status==='已完工');
+  if(!passedHere){
+    if(!deferredBefore||!next.repairRound)return;
+    const history=await client.query(`select 1 from dispatch_repair_rounds r
+      where r.order_id=$1 and r.round_no<$2 and r.closed and coalesce(r.snapshot->>'executionMode','internal')<>'outsourced'
+      and exists(select 1 from jsonb_array_elements(r.snapshot->'items') i where i->>'status'='已完工'
+        and i->>'inspectedAt' is not null and coalesce(i->>'executionMode','internal')<>'outsourced') limit 1`,[next.orderId,next.repairRound]);
+    if(!history.rowCount)return;
+  }
+  const recipients=people.filter(person=>canReceiveInspectionCompletion(next.shopId,person));
+  if(!recipients.length)return;
+  const payload={orderId:next.orderId,shopId:next.shopId,dispatchNo:next.dispatchNo,plate:next.plate,repairRound:next.repairRound||0,
+    actorName:actor.name,summary:next.items.map(item=>item.name).join('、').slice(0,200)};
+  await client.query(`insert into dispatch_notifications(id,order_id,event_id,recipient_id,kind,payload)
+    select recipient.id,$1,$2,recipient.user_id,$3,$4 from jsonb_to_recordset($5::jsonb) as recipient(id uuid,user_id text)
+    on conflict(event_id,recipient_id,kind) do nothing`,[next.orderId,eventId,inspectionCompletedKind,JSON.stringify(payload),
+    JSON.stringify(recipients.map(person=>({id:randomUUID(),user_id:person.id})))]);
+}
 // Claim and mark unknown BEFORE sending. A crashed send must never be blindly replayed.
 export async function claimNotification(database=pool) {
   const {rows}=await database.query(`with candidate as (

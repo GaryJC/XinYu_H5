@@ -5,10 +5,11 @@ import type {PersonalBusinessTarget} from '../../../../shared/types';
 import {usePersonalWorkbench} from './usePersonalWorkbench';
 import './personalWorkbench.css';
 export type PersonalWorkbenchController=ReturnType<typeof usePersonalWorkbench>;
-export function openPersonalTarget(target:PersonalBusinessTarget) {
+export function openPersonalTarget(target:PersonalBusinessTarget,inspectionCompleted=false) {
  const url=new URL(location.href);
  for(const key of ['personalTasks','dispatchOrder','dispatchSection','partsOwnerId','workOrder','paperOrder','vehicleTrip','procurementTender','procurementReport'])url.searchParams.delete(key);
  url.searchParams.set(target.targetKey,target.targetId);
+ if(inspectionCompleted&&target.targetKey==='dispatchOrder')url.searchParams.set('dispatchSection','inspection');
  if(target.targetKey==='dispatchOrder'&&target.partsOwnerId!==undefined)url.searchParams.set('partsOwnerId',target.partsOwnerId);
  location.assign(url.href);
 }
@@ -23,7 +24,7 @@ export function PersonalNotificationPage({controller:c}:{controller:PersonalWork
    {c.messageError&&<Alert type="warning" title={c.messageError} action={<Button onClick={c.refresh}>重试</Button>}/>}
    {c.loading&&!c.messages.length?<Spin/>:!c.messages.length?<Empty className="personal-empty" image={<Bell size={28} strokeWidth={1.5}/>} description={c.unreadOnly?'暂无未读结果通知':'暂无结果通知'}/>:null}
    <div className="personal-message-list">{c.messages.map(message=><article className={`personal-message ${message.readAt||message.noticeKind==='action'?'':'is-unread'}`} key={message.id}>
-    <button type="button" className="personal-message-link" onClick={()=>{void (async()=>{if(message.readAt||await c.markRead(message.id))openPersonalTarget(message);})();}}>
+    <button type="button" className="personal-message-link" onClick={()=>{void (async()=>{if(message.readAt||await c.markRead(message.id))openPersonalTarget(message,message.title==='委托单检验完成');})();}}>
      <div className="personal-message-heading"><strong>{message.title}</strong>{!message.readAt&&message.noticeKind!=='action'&&<span className="personal-unread-dot" aria-label="未读"/>}</div>
      {message.plate&&<span className="personal-message-plate">{message.plate}</span>}
      {message.summary&&<p>{message.summary}</p>}

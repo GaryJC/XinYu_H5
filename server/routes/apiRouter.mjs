@@ -20,6 +20,7 @@ import { handleSupplierPortal,handleProcurement } from "./procurementRouter.mjs"
 import {reportVehicleLicenseException} from '../services/vehicleLicenseExceptionService.mjs';
 import { employeeBindingService } from "../services/employeeBindingService.mjs";
 import { assertEmployeeBound } from "../domain/employeeBinding.mjs";
+import { DISPATCH_ROLES } from "../domain/dispatchPolicy.mjs";
 import { handleDispatchRequest } from "./dispatchRouter.mjs";
 import { executeDispatchAction } from "../services/dispatchService.mjs";
 import { authenticateRequest, loginForDevelopment, loginWithDingTalk } from "../auth.mjs";
@@ -103,8 +104,11 @@ export async function handleApiRequest(req, res, url) {
   const overviewRead = (req.method==="GET" && /^\/api\/work-orders\/[^/]+\/overview$/.test(url.pathname))
     || (req.method==="POST" && /^\/api\/work-orders\/[^/]+\/photo-document$/.test(url.pathname));
   const orderEntry = isOrderEntryRequest(req.method, url.pathname);
+  const inspectionRead = req.method==='GET' && (/^\/api\/dispatch\/tasks(?:\/[^/]+)?$/.test(url.pathname)
+    || /^\/api\/work-orders\/[^/]+\/pending-repairs$/.test(url.pathname));
   if (orderEntry) requireAnyRole(currentUser, applicationRoles);
   else if(overviewRead) requireAnyRole(currentUser, ["advisor","manager","frontdesk"]);
+  else if(inspectionRead) requireAnyRole(currentUser, DISPATCH_ROLES);
   else requireAnyRole(currentUser, ["advisor", "manager", "technician", "warehouse", "outsourcing"]);
   if(await handleVehicleLicenseHistory(req,res,url,currentUser))return true;
 

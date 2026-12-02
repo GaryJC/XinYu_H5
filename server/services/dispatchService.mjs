@@ -31,6 +31,7 @@ import { transaction } from '../database/pool.mjs';
 import { HttpError } from '../http/HttpError.mjs';
 import { applyDispatchAction, technicianIds, validateDispatchRequest, dispatchMetric, completionRange } from '../domain/dispatchPolicy.mjs';
 import { getDispatchTask, saveDispatchTask, dispatchPeople, readDispatchPeople, dispatchDetail, listDispatchTasks, assertRepairPhotoRecorded } from '../repositories/dispatchRepository.mjs';
+import {enqueueInspectionCompletion} from '../repositories/dispatchNotificationRepository.mjs';
 export { dispatchPeople, readDispatchPeople, dispatchDetail };
 export const metricKeys=['pendingAccept','unstarted','working','paused','inspection','completed','overdue','rework'];
 export async function queryDispatchTasks(actor, query={}) {
@@ -123,10 +124,12 @@ export async function executeDispatchActionInTransaction(client,actor,id,raw,pen
       if(pending.items.some(p=>p.source==='inspection'&&p.inspectionState!=='completed'&&input.reworkItemIds.includes(p.itemId)))throw new HttpError(409,'待定或已撤销项目不能通过普通返工恢复，请使用待定项目入口');
     }
     const next=applyDispatchAction(task,input,currentActor,people);
+    let inspectionPendingItems;
     if(['inspect','complete-outsourced'].includes(input.action)) {
       const pending=await readPendingRepairs(client,id,true);
       const updated=reconcileInspectionDeferred(pending.items,task,next,input,currentActor,new Date().toISOString());
       if(JSON.stringify(updated)!==JSON.stringify(pending.items))await writePendingRepairs(client,id,updated);
+      inspectionPendingItems=updated;
     }
     const remainingIds=input.repairItems ? new Set(next.items.map(item=>item.id)) : undefined;
     const removedProjects=remainingIds ? task.items.filter(item=>!remainingIds.has(item.id)) : [];
@@ -181,6 +184,8 @@ export async function executeDispatchActionInTransaction(client,actor,id,raw,pen
       if(withdrawn.length)await enqueueRoundWithdrawals(client,next,event.id,withdrawn);
     }
     if(input.action==='edit-repair-items'&&task.stage!=='维修完成'&&next.stage==='维修完成')await enqueueRepairWriteback(client,next,event.id,{deferValidation:true});
+    if(['inspect','complete-outsourced','edit-repair-items'].includes(input.action))
+      await enqueueInspectionCompletion(client,task,next,event.id,currentActor,people,inspectionPendingItems);
     await client.query('insert into audit_logs(order_id,actor,action) values($1,$2,$3)',[id,actor.name,`派工：${input.action}${input.reason?` · ${input.reason}`:''}`]);
     if(input.action==='retry-scheduler-notifications') {
       if(!input.notificationJobId) throw new HttpError(400,'请选择派工通知任务');

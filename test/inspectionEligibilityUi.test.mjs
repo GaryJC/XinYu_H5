@@ -53,7 +53,8 @@ function setup(user,claimedBy) {
   const task={orderId:'o',shopId:'s',plate:'HB11035',dispatchNo:'A67673',stage:'待检验',orderStatus:'待结算',executionMode:'internal',version:2,repairRound:1,
     technicianIds:['worker'],participantIds:[user.id,'worker'],inspectorId:claimedBy,inspectorName:claimedBy,
     items:[{id:1,name:'追加维修',status:'待检验',responsibleId:'worker',responsibleName:'维修工'}]};
-  const controller={manager:roles.hasAnyRole(user,['manager','advisor']),inspectionLead:true,detail:{task,events:[],notifications:[],files:[]},people:{inspectors:[user],technicians:[],contractors:[]},busy:false,act:async request=>calls.push(request),setError:message=>assert.fail(message)};
+  const readOnly=roles.hasRole(user,'frontdesk');
+  const controller={manager:!readOnly&&roles.hasAnyRole(user,['manager','advisor']),inspectionLead:!readOnly,readOnly,detail:{task,events:[],notifications:[],files:[]},people:{inspectors:[user],technicians:[],contractors:[]},busy:false,act:async request=>calls.push(request),setError:message=>assert.fail(message)};
   const render=()=>{cursor=0;return DispatchTaskDetail({controller,user});};
   return {render,calls,task};
 }
@@ -72,10 +73,20 @@ for(const role of ['advisor','manager'])test(`${role} with historical participat
   submit.props.onClick();tree=claimed.render();
   const dialog=find(tree,node=>node.type==='DispatchActionDialog')[0];assert.equal(dialog.props.action,'inspect');assert.equal(dialog.props.inspectionReview.choices[1],'pass');
 });
-for(const role of ['frontdesk','technician','inspector'])test(`${role} without inspection permission has no claim or result submission`,()=>{
+for(const role of ['technician','inspector','frontdesk'])test(`${role} without inspection permission has no claim or result submission`,()=>{
   const {render}=setup(person(role));const tree=render();
   assert.ok(!buttons(tree).some(button=>button.props.children==='开始检验'||String(button.props.children).startsWith('提交检验结果')));
   assert.equal(find(tree,node=>node.type==='InspectionItems')[0].props.disabled,true);
+});
+test('front desk and advisor dual member sees read-only inspection items and task controls',()=>{
+  const user={...person('advisor'),roles:['advisor','frontdesk']};
+  const tree=setup(user,'operator').render();
+  const items=find(tree,node=>node.type==='InspectionItems')[0];
+  assert.equal(items.props.readOnly,true);
+  assert.equal(items.props.disabled,true);
+  assert.equal(find(tree,node=>node.type==='TaskOverview')[0].props.dueEditor,false);
+  assert.equal(find(tree,node=>node.type==='PendingRepairsPanel')[0].props.user,undefined);
+  assert.ok(!buttons(tree).some(button=>['开始检验','发送回审','重新分配检验'].includes(button.props.children)));
 });
 test('ordinary inspector cannot submit another inspector claim or use revoked membership',()=>{
   for(const [user,claim] of [[person('advisor'),'someone-else'],[{...person('advisor'),inspectorRoleMember:false},undefined]]){

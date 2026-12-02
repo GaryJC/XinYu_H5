@@ -9,7 +9,8 @@ import { dispatchApi,type DispatchFilters } from './dispatchApi';
 export type ActionInput=Omit<DispatchActionRequest,'expectedVersion'|'requestId'>;
 export function useDispatchController(user:UserProfile,view:string,initialOrderId?:string,initialStage?:string,mode:'list'|'detail'='list') {
   const feedback = useActionFeedback();
-  const manager=hasAnyRole(user, ['manager','advisor']);
+  const readOnly=view==='检验任务'&&hasRole(user,'frontdesk');
+  const manager=!readOnly&&hasAnyRole(user, ['manager','advisor']);
   const inspectionLead=manager;
   const [filters,setFilters]=useState<DispatchFilters>({...(view==='配件申请'?{partsStatus:'待备料',partsSort:'newest'}:{}),stage:initialStage ?? (view==='检验任务'?'待检验':view==='我的维修'?'回审&维修中':undefined)});
   const [taskCounts,setTaskCounts]=useState<RepairTaskCounts>();
@@ -36,7 +37,7 @@ export function useDispatchController(user:UserProfile,view:string,initialOrderI
   const peopleGeneration=useRef(0);
   const peopleFlights=useRef(new Map<string,Promise<void>>());
   const refreshPeople=useCallback(async()=>{
-    if(!selectedId)return;
+    if(!selectedId||readOnly)return;
     const key=JSON.stringify([user.id,selectedId]);
     const existing=peopleFlights.current.get(key);if(existing)return existing;
     const current=++peopleGeneration.current;setPeopleLoading(true);setPeopleError('');
@@ -46,13 +47,13 @@ export function useDispatchController(user:UserProfile,view:string,initialOrderI
       finally {if(current===peopleGeneration.current)setPeopleLoading(false);}
     })();peopleFlights.current.set(key,run);
     try {await run;} finally {if(peopleFlights.current.get(key)===run)peopleFlights.current.delete(key);}
-  },[selectedId,user.id]);
+  },[selectedId,user.id,readOnly]);
   // Personnel are needed by detail editors, not by the list or its polling.
   useEffect(()=>{
     setPeople({technicians:[],inspectors:[],contractors:[]});setPeopleError('');
-    if(selectedId)void refreshPeople();else setPeopleLoading(false);
+    if(selectedId&&!readOnly)void refreshPeople();else setPeopleLoading(false);
     return()=>{peopleGeneration.current++;peopleFlights.current.clear();};
-  },[refreshPeople,selectedId]);
+  },[refreshPeople,selectedId,readOnly]);
   const from=filters.from,to=filters.to;
   const refresh=useCallback(async()=> {
     const key=JSON.stringify([user.id,from,to,view,mode]);
@@ -100,7 +101,7 @@ export function useDispatchController(user:UserProfile,view:string,initialOrderI
     history.replaceState(null,'',url);
   }
   async function act(input:ActionInput):Promise<boolean> {
-    if(!detail || detail.task.orderId!==selection.current || actionBusy.current) return false;
+    if(readOnly || !detail || detail.task.orderId!==selection.current || actionBusy.current) return false;
     actionBusy.current=true;setBusy(true);setError('');
     generation.current++;detailGeneration.current++;refreshFlights.current.clear();detailFlights.current.clear();
     const id=detail.task.orderId;
@@ -118,7 +119,7 @@ export function useDispatchController(user:UserProfile,view:string,initialOrderI
       await refreshDetail();return false;
     } finally {actionBusy.current=false;setBusy(false);}
   }
-  return {list,manager,inspectionLead,taskCounts,filters,setFilters,tasks,people,summaries,selectedId,detail,error:error||peopleError||list.error,setError:(message:string)=>{setError(message);if(message)feedback.warning(message);},loading:loading||peopleLoading||list.loading,detailLoading,busy,updatedAt,refresh:refreshAll,refreshDetail,select,act};
+  return {list,manager,inspectionLead,readOnly,taskCounts,filters,setFilters,tasks,people,summaries,selectedId,detail,error:error||peopleError||list.error,setError:(message:string)=>{setError(message);if(message)feedback.warning(message);},loading:loading||peopleLoading||list.loading,detailLoading,busy,updatedAt,refresh:refreshAll,refreshDetail,select,act};
 }
 export type DispatchController=ReturnType<typeof useDispatchController>;
 

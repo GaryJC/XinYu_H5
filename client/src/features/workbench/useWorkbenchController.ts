@@ -85,7 +85,7 @@ export function useWorkbenchController() {
     useVehicleLicenseOcr({ actor, draft, setDraft, onRecognized: lookupVehicleLicense });
   const visibleNavItems = useMemo(() => {
     const user = currentUser || { role };
-    const items = navItems.filter(item => hasAnyRole(user, item.roles) && (item.label !== "检验任务" || hasInspectionRole(user)) && (dispatchEnabled || !isDispatchNavigation(item.label)));
+    const items = navItems.filter(item => hasAnyRole(user, item.roles) && (item.label !== "检验任务" || hasInspectionRole(user) || hasRole(user,'frontdesk')) && (dispatchEnabled || !isDispatchNavigation(item.label)));
     const primaryIndex = items.findIndex(item => item.label === primaryNavByRole[user.role]);
     if (primaryIndex > 0) items.unshift(...items.splice(primaryIndex, 1));
     return items;
@@ -127,7 +127,8 @@ export function useWorkbenchController() {
   const counters=['待客户签字','待派工','维修中','待检验'].map(label=>({label,value:label==='待客户签字'?dashboard?.statusCounts['待客户签字'] ?? 0:!hasAnyRole(currentUser,['manager','advisor'])?dashboard?.statusCounts[label]??0:dispatchEnabled?todoCounts[label]:orders.filter(item=>workOrderDisplayStatus(item)===label).length}));
   function openTodo(stage:string) {
     homeScroll.current=window.scrollY;
-    const nav=stage==='待客户签字'||!dispatchEnabled||!hasAnyRole(currentUser,['manager','advisor'])?'工单全览':stage==='待检验'&&hasAnyRole(currentUser,['manager','advisor'])?'检验任务':'派工台';
+    const nav=dispatchEnabled&&stage==='待检验'&&(hasInspectionRole(currentUser)||hasRole(currentUser,'frontdesk'))?'检验任务'
+      :dispatchEnabled&&stage!=='待检验'&&stage!=='待客户签字'&&hasAnyRole(currentUser,['manager','advisor'])?'派工台':'工单全览';
     const url=new URL(location.href);for(const key of ['dispatchOrder','dispatchSection','partsOwnerId','workOrder','paperOrder'])url.searchParams.delete(key);history.replaceState(null,'',url);
     setLinkedOrderDetail(undefined);
     if(nav==='工单全览')archive.setFilters({...defaultArchiveFilters(),statuses:[stage]});
@@ -303,7 +304,16 @@ export function useWorkbenchController() {
     const paperLink=params.has('paperOrder'),orderLink=params.has('workOrder'),dispatchLink=params.has('dispatchOrder');
     const procurementLink=params.has('procurementTender')||params.has('procurementReport');
     const partsLink=dispatchLink&&params.has('partsOwnerId')&&hasRole(user,'warehouse');
-    const landing=params.has('vehicleTrip')?'出车申请':partsLink?'配件申请':nextRole==='employee'||(hasRole(user,'technician')&&!user.legacyEmployeeCode)?'出车申请':procurementLink&&hasAnyRole(user,['manager','warehouse'])?'配件竞价':(paperLink||orderLink)&&hasAnyRole(user,['advisor','manager','frontdesk'])?'工作台':nextRole==='warehouse'?'配件申请':nextRole==='technician'?'我的维修':nextRole==='frontdesk'?primaryNavByRole.frontdesk:dispatchLink&&['advisor','manager'].includes(nextRole)?'派工台':(user.homeRoute==='order-create'||nextRole==='advisor')&&canCreateOrder(user)?'委托开单':'工作台';
+    let frontdeskDispatchNav;
+    if(dispatchLink&&hasRole(user,'frontdesk')){
+      if(params.get('dispatchSection')==='inspection')frontdeskDispatchNav='检验任务';
+      else if(hasAnyRole(user,['advisor','manager']))frontdeskDispatchNav='派工台';
+      else if(hasRole(user,'warehouse'))frontdeskDispatchNav='配件申请';
+      else if(hasAnyRole(user,['technician','outsourcing']))frontdeskDispatchNav='我的维修';
+      else frontdeskDispatchNav='检验任务';
+    }
+    const landing=params.has('vehicleTrip')?'出车申请':partsLink?'配件申请':frontdeskDispatchNav??(
+      nextRole==='employee'||(hasRole(user,'technician')&&!user.legacyEmployeeCode)?'出车申请':procurementLink&&hasAnyRole(user,['manager','warehouse'])?'配件竞价':(paperLink||orderLink)&&hasAnyRole(user,['advisor','manager','frontdesk'])?'工作台':nextRole==='warehouse'?'配件申请':nextRole==='technician'?'我的维修':nextRole==='frontdesk'?primaryNavByRole.frontdesk:dispatchLink&&['advisor','manager'].includes(nextRole)?'派工台':(user.homeRoute==='order-create'||nextRole==='advisor')&&canCreateOrder(user)?'委托开单':'工作台');
     if (!preserveEditor) setActiveNav(!dispatchEnabled && isDispatchNavigation(landing) ? "工作台" : landing);
     setDraft((current) => ({ ...current, advisor: user.name }));
     return true;
@@ -558,7 +568,7 @@ export function useWorkbenchController() {
     if (!dispatchEnabled) return;
     const url=new URL(location.href);url.searchParams.delete('workOrder');url.searchParams.delete('paperOrder');url.searchParams.delete('partsOwnerId');url.searchParams.set('dispatchOrder',orderId);
     if(section) url.searchParams.set('dispatchSection',section); else url.searchParams.delete('dispatchSection');
-    history.replaceState(null,'',url);setActiveNav('派工台');
+    history.replaceState(null,'',url);setActiveNav(hasAnyRole(currentUser,['manager','advisor'])?'派工台':'检验任务');
   }
 
   return {

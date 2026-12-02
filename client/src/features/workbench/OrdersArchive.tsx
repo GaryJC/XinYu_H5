@@ -1,6 +1,7 @@
 import { canCreateOrder } from "../work-orders/domain/permissions";
 import {RefreshButton} from '../../shared/ui/RefreshButton';
 import { isOrderAdvisor } from "../../../../shared/orderOwnership.mjs";
+import { hasRole } from "../../../../shared/roles.mjs";
 const ArchiveOrderTable=lazy(()=>import("./ArchiveOrderTable").then(m=>({default:m.ArchiveOrderTable})));
 import { lazy } from "../../shared/ui/recoverableLazy";
 import { workOrderApi } from "../work-orders/api/workOrderApi";
@@ -71,7 +72,7 @@ export function OrdersArchive({ controller, overview = false }: { controller: Wo
       <li key={failure.id}>{failure.id}：{failure.message}</li>)}</ul> : "委托单已更新，可查看详情或打印。"} /> : null;
   const [dispatchOrder, setDispatchOrder] = useState<WorkOrder>();
   const canAssign = (order: WorkOrder) => dispatchEnabled && ["advisor","manager"].includes(role) && order.shop.id===currentUser?.shopId && workOrderDisplayStatus(order) === "待派工" && (!order.technician || order.technician === "待派工");
-  const canOpenDispatch = Boolean(detailOrder && dispatchEnabled && ["advisor","manager"].includes(role)
+  const canOpenDispatch = Boolean(detailOrder && dispatchEnabled && (["advisor","manager"].includes(role)||hasRole(currentUser,'frontdesk'))
     && detailOrder.shop.id === currentUser?.shopId && !["草稿","待客户签字","待处理纸质委托书"].includes(detailOrder.status));
   const openRepairProjects = canOpenDispatch && detailOrder ? () => {
     const orderId = detailOrder.id;

@@ -10,6 +10,7 @@ import {saveRepairRound,repairCatalog} from '../repositories/repairRoundReposito
 import {writePendingRepairs,recordPendingRequest} from '../repositories/pendingRepairsRepository.mjs';
 import {enqueueRepairRemoval,enqueueRepairWriteback} from '../repositories/repairWritebackRepository.mjs';
 import {enqueueDeferredNotifications,enqueueDeferredReminder} from '../repositories/inspectionDeferredRepository.mjs';
+import {enqueueInspectionCompletion} from '../repositories/dispatchNotificationRepository.mjs';
 
 export async function processInspectionDeferred(client,actor,id,input,row) {
  const items=structuredClone(row.items),entry=items.find(p=>p.id===input.id);
@@ -18,8 +19,20 @@ export async function processInspectionDeferred(client,actor,id,input,row) {
  await client.query('select id from users where shop_id=$1 order by id for share',[actor.shopId]);
  const people=await dispatchPeople(actor,client);
  const current=people.find(p=>p.id===actor.id);
- if(!current?.active||current.shopId!==task.shopId||!hasInspectionRole(current))throw new HttpError(403,'仅本店服务顾问或管理员可处理检验待定项目');
+ if(!current?.active||current.shopId!==task.shopId||!hasInspectionRole(current))throw new HttpError(403,'无权处理该门店的检验待定项目');
  const owner=inspectionDeferredOwner(entry);
+ if(input.action==='take-over-inspection') {
+  if(!['pending','scheduled'].includes(entry.inspectionState))throw new HttpError(409,'待定项目已处理，请刷新');
+  const previous=people.find(person=>person.id===owner.id);
+  if(!hasRole(previous,'frontdesk')||!canInspect(task,current))throw new HttpError(403,'仅可接手由前台负责的待定项目');
+  entry.assignedInspectorId=current.id;
+  entry.assignedInspectorName=current.name;
+  delete entry.lastReminderAt;
+  entry.history.push({action:'接手检验待定项目',actor:current.name,actorId:current.id,at:new Date().toISOString(),note:`原负责人：${owner.name}`});
+  await writePendingRepairs(client,id,items);
+  await recordPendingRequest(client,id,current,input);
+  return {items,version:row.version+1};
+ }
  if(input.action==='remind-inspector') {
   if(!['pending','scheduled'].includes(entry.inspectionState))throw new HttpError(409,'待定项目已处理，请刷新');
   if(owner.id===current.id)throw new HttpError(409,'您就是原检验人，请直接处理');
@@ -98,6 +111,7 @@ export async function processInspectionDeferred(client,actor,id,input,row) {
   // invalid full snapshots remain visible and recoverable through retry.
   if(task.stage!=='维修完成'&&next.stage==='维修完成')await enqueueRepairWriteback(client,next,event.id,{deferValidation:true});
   else await enqueueRepairRemoval(client,next,event.id,entry);
+  await enqueueInspectionCompletion(client,task,next,event.id,current,people,items);
  }
  await enqueueDeferredNotifications(client,operation==='cancel'&&!task.items.some(i=>i.id===entry.itemId)?{...task,items:[...task.items,entry.originalItem]}:task,next,event.id,current,operation,[entry.itemId],input.note||entry.reason,people,input.requestId);
  await recordPendingRequest(client,id,current,input);

@@ -1423,7 +1423,7 @@ test('dispatch PostgreSQL migrations, concurrency, HTTP permissions and notifica
         await run(dual,'inspect');assert.equal(current.items[0].status,'已完工');
       }
     });
-    await t.test('prior outsourced operator can inspect a later internal round and receive its notifications',async()=>{
+    await t.test('front desk and advisor dual member can view inspection after outsourcing and receives only the result',async()=>{
       const operator={id:'outsourced-operator-inspector',name:'外包经办兼检验',role:'advisor',roles:['frontdesk','advisor'],inspectorRoleMember:true,active:true,shopId:'shop-hq'};
       await pool.query("insert into users(id,name,role,roles,active,shop_id,inspector_role_member,dingtalk_user_id) values($1,$2,$3,$4,true,'shop-hq',true,'ding-operator')",[operator.id,operator.name,operator.role,operator.roles]);
       const id='outsourced-operator-later-inspection';await seed(id);
@@ -1432,14 +1432,18 @@ test('dispatch PostgreSQL migrations, concurrency, HTTP permissions and notifica
       await run(operator,'assign',{executionMode:'outsourced',outsourcingMode:'onsite',contractor:'外包单位',dueAt});
       await run(operator,'record-parts',{partsRequirement:{mode:'none'}});await progressPhoto(id);
       assert.ok(current.items.every(item=>item.startedBy===operator.id));await run(operator,'complete-outsourced');
+      const inspectionNotices=()=>pool.query("select kind from dispatch_notifications where order_id=$1 and recipient_id=$2 and kind in ('待检验','委托单检验完成')",[id,operator.id]);
+      assert.equal((await inspectionNotices()).rowCount,0);
       assert.ok(current.participantIds.includes(operator.id));
       await run(operator,'reopen-repair',{executionMode:'internal',technicianIds:[tech.id],additionalItems:['追加店内维修'],reason:'追加',dueAt});
       await run(tech,'accept',{partsRequirement:{mode:'none'}});await progressPhoto(id,1);await run(tech,'submit-order');
       assert.ok(current.participantIds.includes(operator.id));
       await drainInspectionNotifications();
-      assert.ok((await pool.query("select id from dispatch_notifications where order_id=$1 and recipient_id=$2 and kind='待检验'",[id,operator.id])).rowCount>0);
-      await run(operator,'claim-inspection');assert.equal(current.inspectorId,operator.id);
-      await run(operator,'inspect');assert.equal(current.stage,'维修完成');
+      assert.equal((await inspectionNotices()).rowCount,0);
+      await assert.rejects(()=>run(operator,'claim-inspection'),e=>e.status===403);
+      await run(inspector,'claim-inspection');assert.equal(current.inspectorId,inspector.id);
+      await run(inspector,'inspect');assert.equal(current.stage,'维修完成');
+      assert.deepEqual((await inspectionNotices()).rows,[{kind:'委托单检验完成'}]);
       assert.ok(current.participantIds.includes(operator.id));
     });
     await t.test('A67808 mixed inspection, rollback isolation, and same-round withdrawal',async()=>{
@@ -1590,6 +1594,189 @@ test('dispatch PostgreSQL migrations, concurrency, HTTP permissions and notifica
           finally {for(const context of contexts)await context.close();}
         }
       } finally {await browser.close();}
+    });
+    await t.test('front desk inspection is read-only and completion notifications link to the order',async()=>{
+      const id='frontdesk-inspection',dispatchNo='A69321';
+      const frontdesk={id:'inspection-frontdesk',name:'前台业务员',role:'frontdesk',shopId:'shop-hq',active:true};
+      const dual={...frontdesk,id:'inspection-dual',role:'advisor',roles:['advisor','frontdesk']};
+      const former={...frontdesk,id:'inspection-disabled',active:false};
+      const remote={...frontdesk,id:'inspection-remote',shopId:'other'};
+      for(const person of [frontdesk,dual,former,remote])await pool.query(
+        'insert into users(id,name,role,roles,shop_id,active,dingtalk_user_id) values($1,$2,$3,$4,$5,$6,$1)',
+        [person.id,person.name,person.role,person.roles??[person.role],person.shopId,person.active]);
+      await seed(id);
+      const longProject='检查制动系统并逐项核对制动片及液压管路的装配与渗漏情况'.repeat(3);
+      await pool.query('update work_orders set dispatch_no=$2 where id=$1',[id,dispatchNo]);
+      await pool.query('update repair_items set name=$2 where order_id=$1 and client_item_id=2',[id,longProject]);
+      await progressPhoto(id);
+      const {createTokenForUser}=await import('../server/auth.mjs');
+      const {createAuthSession}=await import('../server/repositories/userRepository.mjs');
+      const token=createTokenForUser(frontdesk.id);
+      await createAuthSession({token,userId:frontdesk.id,expiresAt:new Date(Date.now()+3600000)});
+      const base=`http://127.0.0.1:${server.address().port}`;
+      const taskPath=`/api/dispatch/tasks/${id}`;
+      const call=(pathname,body)=>fetch(base+pathname,{method:body?'POST':'GET',headers:{Authorization:`Bearer ${token}`,'Content-Type':'application/json'},body:body?JSON.stringify(body):undefined});
+      let current=(await service.dispatchDetail(manager,id)).task;
+      const command=(action,extra={})=>({action,expectedVersion:current.version,requestId:randomUUID(),...extra});
+      const run=async (actor,action,extra)=>{current=(await service.executeDispatchAction(actor,id,command(action,extra))).task;};
+      const completion=()=>pool.query("select * from dispatch_notifications where order_id=$1 and kind='委托单检验完成' order by recipient_id",[id]);
+      assert.equal((await call(taskPath+'/actions',command('assign',{technicianId:tech.id,dueAt}))).status,403);
+      await run(manager,'assign',{technicianId:tech.id,dueAt});
+      await run(tech,'accept',{partsRequirement:{mode:'none',items:[],photoIds:[]}});
+      await run(tech,'submit-order');
+      const tasks=await call('/api/dispatch/tasks?stage='+encodeURIComponent('待检验'));
+      assert.equal(tasks.status,200);assert.ok((await tasks.json()).some(item=>item.orderId===id));
+      assert.equal((await call(taskPath)).status,200);
+      assert.equal((await call('/api/work-orders/'+id+'/pending-repairs')).status,200);
+      await assert.rejects(()=>service.dispatchDetail(remote,id),e=>e.status===403);
+      await drainInspectionNotifications();
+      const recipients=await pool.query("select recipient_id from dispatch_notifications where order_id=$1 and kind='待检验'",[id]);
+      assert.ok(recipients.rows.some(row=>row.recipient_id===advisor.id));
+      assert.ok(!recipients.rows.some(row=>[frontdesk.id,dual.id].includes(row.recipient_id)));
+      assert.equal((await pool.query("select 1 from personal_inbox where target_id=$1 and title='待检验' and recipient_id=any($2)",[id,[frontdesk.id,dual.id]])).rowCount,0);
+      for(const [name,extra] of [['claim-inspection'],['inspect'],['send-review'],['reassign-inspection',{inspectorId:advisor.id,reason:'交接'}]]) {
+        assert.equal((await call(taskPath+'/actions',command(name,extra))).status,403);
+        await assert.rejects(()=>run(dual,name,extra),e=>e.status===403);
+      }
+      await run(advisor,'claim-inspection');
+      await run(advisor,'inspect',{rejectedItemIds:[1],reason:'返工复查'});
+      assert.equal((await completion()).rowCount,0);
+      await run(tech,'start-order');await run(tech,'submit-order');
+      assert.equal(current.inspectorId,undefined);
+      await run(advisor,'claim-inspection');
+      const pass=command('inspect');
+      current=(await service.executeDispatchAction(advisor,id,pass)).task;
+      assert.equal(current.stage,'维修完成');
+      await service.executeDispatchAction(advisor,id,pass);
+      const notices=(await completion()).rows;
+      assert.deepEqual(notices.map(row=>row.recipient_id),[dual.id,frontdesk.id,'outsourced-operator-inspector']);
+      const inbox=await pool.query("select recipient_id,target_key from personal_inbox where target_id=$1 and title='委托单检验完成' order by recipient_id",[id]);
+      assert.deepEqual(inbox.rows,notices.map(row=>({recipient_id:row.recipient_id,target_key:'dispatchOrder'})));
+      const notice={...notices.find(row=>row.recipient_id===frontdesk.id),previous_status:'pending'};
+      const prepared=await worker.processNotification({claim:async()=>notice,prepareOnly:true});
+      assert.equal(prepared.recipient,frontdesk.id);
+      await pool.query("update users set role='employee',roles=array['employee'] where id=$1",[frontdesk.id]);
+      const revoked=await worker.processNotification({claim:async()=>notice,prepareOnly:true});
+      assert.equal(revoked.result.status,'suppressed');
+      await pool.query("update users set role='frontdesk',roles=array['frontdesk'] where id=$1",[frontdesk.id]);
+      const {messageBody}=await import('../server/integrations/dingtalk/notifications.mjs');
+      const message=messageBody(notice,frontdesk.id,{DISPATCH_APP_URL:base,DINGTALK_AGENT_ID:'1'}).msg.markdown;
+      assert.match(message.title,new RegExp(dispatchNo));
+      const detailUrl=message.text.match(/\[查看检验任务详情\]\(([^)]+)\)/)[1];
+      assert.equal(new URL(detailUrl).searchParams.get('dispatchOrder'),id);
+      assert.equal(new URL(detailUrl).searchParams.get('dispatchSection'),'inspection');
+      if(process.env.FRONTDESK_INSPECTION_UI_TEST==='true'){
+        const {chromium}=await import(process.env.DISPATCH_PLAYWRIGHT_MODULE||'playwright');
+        const browser=await chromium.launch({headless:true,executablePath:process.env.DISPATCH_CHROME_PATH});
+        try {
+          const page=await browser.newPage({viewport:{width:360,height:800},isMobile:true,hasTouch:true});
+          page.setDefaultTimeout(12000);
+          await page.addInitScript(value=>localStorage.setItem('repair-h5-auth-token',value),token);
+          const requests=[];
+          page.on('request',request=>requests.push(new URL(request.url()).pathname));
+          await page.goto(detailUrl);
+          const detail=page.getByRole('region',{name:'检验任务详情',exact:true});
+          await detail.locator('.task-overview-ref').getByText(dispatchNo,{exact:true}).waitFor();
+          assert.ok(requests.includes(taskPath));
+          assert.ok(!requests.includes('/api/dispatch/tasks'));
+          assert.equal(await page.getByRole('dialog',{name:/维修任务/}).count(),0);
+          const project=detail.getByRole('region',{name:'派工单维修项目'}).getByText(longProject,{exact:true});
+          await project.scrollIntoViewIfNeeded();
+          const layout=await project.evaluate(element=>{
+            const range=document.createRange();
+            range.selectNodeContents(element);
+            const body=element.closest('main')||element.closest('.main');
+            const style=getComputedStyle(element.closest('.ant-card-head')||element.closest('.task-projects'));
+            return {lines:range.getClientRects().length,padded:parseFloat(style.paddingLeft)>0&&parseFloat(style.paddingRight)>0,
+              gap:parseFloat(getComputedStyle(element.closest('.task-projects')).rowGap),
+              fits:body.scrollWidth<=body.clientWidth&&document.documentElement.scrollWidth<=innerWidth};
+          });
+          assert.ok(layout.lines>1&&layout.padded&&layout.gap>0&&layout.fits,JSON.stringify(layout));
+          await Promise.all([
+            page.waitForResponse(response=>new URL(response.url()).pathname==='/api/dispatch/tasks'&&response.ok()),
+            detail.getByRole('button',{name:'返回检验任务列表',exact:true}).click()
+          ]);
+          await page.getByRole('region',{name:'检验任务'}).getByRole('tab',{name:/待检验/}).waitFor();
+          assert.equal(new URL(page.url()).searchParams.has('dispatchOrder'),false);
+          await run(advisor,'send-review');
+          await run(tech,'submit-review');
+          const oldLink=new URL(detailUrl);
+          oldLink.searchParams.delete('dispatchSection');
+          await page.goto(oldLink.href);
+          const pending=detail.getByRole('region',{name:'派工单维修项目'});
+          await pending.getByText(longProject,{exact:true}).waitFor();
+          assert.equal(await pending.getByRole('radio').count(),0);
+          assert.equal(await detail.getByRole('button',{name:/开始检验|提交检验结果|重新分配检验|发送回审/}).count(),0);
+          const dualToken=createTokenForUser(dual.id);
+          await createAuthSession({token:dualToken,userId:dual.id,expiresAt:new Date(Date.now()+3600000)});
+          const dualPage=await browser.newPage({viewport:{width:360,height:800}});
+          await dualPage.addInitScript(value=>localStorage.setItem('repair-h5-auth-token',value),dualToken);
+          await dualPage.goto(oldLink.href);
+          await dualPage.getByRole('region',{name:'派工台',exact:true}).waitFor();
+          await dualPage.getByRole('dialog',{name:/维修任务/}).waitFor();
+          await dualPage.goto(detailUrl);
+          await dualPage.getByRole('region',{name:'检验任务详情',exact:true}).getByText(dispatchNo,{exact:true}).first().waitFor();
+        } finally {await browser.close();}
+      }
+    });
+    await t.test('an inspector takes over a front desk deferral and outsourced completion publishes the previous inspection',async()=>{
+      const id='takeover-outsourced-completion';
+      await seed(id);await progressPhoto(id);
+      let current=(await service.dispatchDetail(manager,id)).task;
+      const run=async(actor,action,extra={})=>{current=(await service.executeDispatchAction(actor,id,{action,expectedVersion:current.version,requestId:randomUUID(),...extra})).task;};
+      await run(manager,'assign',{technicianId:tech.id,dueAt});
+      await run(tech,'accept',{partsRequirement:{mode:'none'}});
+      await run(tech,'submit-order');await run(inspector,'claim-inspection');
+      await run(inspector,'inspect',{deferredItemIds:[2],deferredReason:'需要进一步检查'.repeat(12)});
+      const notices=()=>pool.query("select recipient_id from dispatch_notifications where order_id=$1 and kind='委托单检验完成'",[id]);
+      assert.equal((await notices()).rowCount,0);
+      const {pendingRepairList,pendingRepairCommand}=await import('../server/services/pendingRepairsService.mjs');
+      const pending=await pendingRepairList(advisor,id);
+      const claim={action:'take-over-inspection',id:pending.items[0].id,expectedVersion:pending.version,requestId:randomUUID()};
+      await assert.rejects(()=>pendingRepairCommand(advisor,id,claim),e=>e.status===403);
+      const savedRoles=(await pool.query('select roles from users where id=$1',[inspector.id])).rows[0].roles;
+      await pool.query("update users set roles=array['advisor','frontdesk'] where id=$1",[inspector.id]);
+      try {
+        assert.equal((await pendingRepairList(advisor,id)).items[0].canTakeOver,true);
+        await assert.rejects(()=>pendingRepairCommand(inspector,id,claim),e=>e.status===403);
+        if(process.env.FRONTDESK_INSPECTION_UI_TEST==='true'){
+          const {chromium}=await import(process.env.DISPATCH_PLAYWRIGHT_MODULE||'playwright');
+          const {createTokenForUser}=await import('../server/auth.mjs');
+          const {createAuthSession}=await import('../server/repositories/userRepository.mjs');
+          const token=createTokenForUser(advisor.id);
+          await createAuthSession({token,userId:advisor.id,expiresAt:new Date(Date.now()+3600000)});
+          const browser=await chromium.launch({headless:true,executablePath:process.env.DISPATCH_CHROME_PATH});
+          try{
+            const page=await browser.newPage({viewport:{width:360,height:800}});
+            await page.addInitScript(value=>localStorage.setItem('repair-h5-auth-token',value),token);
+            await page.goto(`http://127.0.0.1:${server.address().port}/?dispatchOrder=${id}`);
+            const button=page.getByRole('button',{name:'接手待定项目',exact:true});
+            await button.scrollIntoViewIfNeeded();
+            const layout=await button.evaluate(element=>{
+              const card=element.closest('article'),reason=card.querySelector('.pending-repair-reason p');
+              const range=document.createRange();range.selectNodeContents(reason);
+              const css=getComputedStyle(card);
+              return {wrapped:range.getClientRects().length>1,padded:parseFloat(css.paddingLeft)>0,
+                fits:card.scrollWidth<=card.clientWidth&&document.documentElement.scrollWidth<=innerWidth};
+            });
+            assert.deepEqual(layout,{wrapped:true,padded:true,fits:true});
+          } finally {await browser.close();}
+        }
+        const taken=await pendingRepairCommand(advisor,id,claim);
+        assert.equal(taken.items[0].assignedInspectorId,advisor.id);
+        assert.equal(taken.items[0].sourceInspectorId,inspector.id);
+        await pendingRepairCommand(advisor,id,claim);
+        await assert.rejects(()=>pendingRepairCommand(manager,id,{...claim,expectedVersion:taken.version,requestId:randomUUID()}),e=>e.status===403);
+        await pendingRepairCommand(advisor,id,{action:'schedule',id:claim.id,expectedVersion:taken.version,requestId:randomUUID(),
+          executionMode:'outsourced',contractor:'外包师傅',outsourcingMode:'onsite',dueAt});
+        current=(await service.dispatchDetail(advisor,id)).task;
+        await progressPhoto(id,current.repairRound);
+        await run(advisor,'record-parts',{partsRequirement:{mode:'none'}});
+        await run(advisor,'complete-outsourced');
+        const recipients=(await notices()).rows.map(r=>r.recipient_id);
+        assert.ok(recipients.includes('inspection-frontdesk'));
+        assert.equal(new Set(recipients).size,recipients.length);
+      } finally {await pool.query('update users set roles=$2 where id=$1',[inspector.id,savedRoles]);}
     });
     if(process.env.DISPATCH_OPTIMIZATION_UI_TEST==='true') await t.test('archive summary, detail-only dispatch and mobile wrapped layouts',async()=>{
       const {chromium}=await import(process.env.DISPATCH_PLAYWRIGHT_MODULE||'playwright');

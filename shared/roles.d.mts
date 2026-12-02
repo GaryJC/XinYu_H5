@@ -6,5 +6,6 @@ export function hasAnyRole(user: RoleIdentity | null | undefined, roles: readonl
 export const vehicleManagerRoles: RoleKey[];
 export const repairTenderRoles: RoleKey[];
 export const orderCreatorRoles: RoleKey[];
+export const inspectionRoles: RoleKey[];
 export const applicationRoles: RoleKey[];
 export function hasInspectionRole(user: RoleIdentity | null | undefined): boolean;

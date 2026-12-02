@@ -33,7 +33,7 @@
       "前台业务员"
     ],
     "homeRoute": "workbench",
-    "page": "工作台",
+    "page": "工作台、检验任务",
     "priority": 60
   },
   {

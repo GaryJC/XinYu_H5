@@ -3,21 +3,37 @@ import {processInspectionDeferred} from './inspectionDeferredService.mjs';
 import {pendingRepairScheduleBlock} from '../../shared/pendingRepairScheduling.mjs';
 import { pool,transaction } from '../database/pool.mjs';
 import { HttpError } from '../http/HttpError.mjs';
-import { hasAnyRole } from '../../shared/roles.mjs';
+import {inspectionDeferredOwner} from '../../shared/inspectionDeferredOwnership.mjs';
+import { hasInspectionRole,hasRole,hasAnyRole } from '../../shared/roles.mjs';
+import { DISPATCH_ROLES } from '../domain/dispatchPolicy.mjs';
 import { readPendingRepairs,readPendingRepairProgress,newPendingRepair,writePendingRepairs,listPendingFollowups,readPendingRequest,recordPendingRequest } from '../repositories/pendingRepairsRepository.mjs';
-import { getDispatchTask } from '../repositories/dispatchRepository.mjs';
+import { getDispatchTask,localDispatchPeople } from '../repositories/dispatchRepository.mjs';
 import { executeDispatchActionInTransaction } from './dispatchService.mjs';
 import { wakeRepairWriteback } from '../workers/repairWritebackWorker.mjs';
 function access(actor,row,write=false) {
- if(!actor?.active||actor.shopId!==row.shop_id||!(write==='add'?canRegisterPendingRepair(actor):write?canManagePendingRepair(actor):hasAnyRole(actor,['manager','advisor','technician','warehouse','outsourcing'])))throw new HttpError(403,'无权处理待确认项目');
+ if(!actor?.active||actor.shopId!==row.shop_id||!(write==='add'?canRegisterPendingRepair(actor):write?canManagePendingRepair(actor):hasAnyRole(actor,DISPATCH_ROLES)))throw new HttpError(403,'无权处理待确认项目');
 }
-export async function pendingRepairList(actor,id) {const row=await readPendingRepairs(pool,id);access(actor,row);if(!hasAnyRole(actor,['manager','advisor']))await getDispatchTask(pool,id,actor);return {items:await readPendingRepairProgress(pool,id,row.items),version:row.version};}
+export async function pendingRepairList(actor,id) {
+ const row=await readPendingRepairs(pool,id);
+ access(actor,row);
+ if(!hasAnyRole(actor,['manager','advisor']))await getDispatchTask(pool,id,actor);
+ const items=await readPendingRepairProgress(pool,id,row.items);
+ if(hasInspectionRole(actor)){
+  const open=items.filter(item=>item.source==='inspection'&&['pending','scheduled'].includes(item.inspectionState));
+  if(open.length){
+   const people=await localDispatchPeople(actor,pool);
+   const frontdesk=new Set(people.filter(person=>hasRole(person,'frontdesk')).map(person=>person.id));
+   for(const item of open)if(frontdesk.has(inspectionDeferredOwner(item).id))item.canTakeOver=true;
+  }
+ }
+ return {items,version:row.version};
+}
 export async function pendingRepairFollowups(actor) {
  if(!actor?.active||!hasAnyRole(actor,['manager','advisor']))throw new HttpError(403,'无权查看待确认跟进');
  return listPendingFollowups(pool,actor.shopId);
 }
 export async function pendingRepairCommand(actor,id,input) {
- if(!input||!['add','approve','decline','schedule','approve-and-schedule','cancel','remind-inspector'].includes(input.action)||!Number.isInteger(input.expectedVersion)||typeof input.requestId!=='string'||!/^[\w-]{8,100}$/.test(input.requestId))throw new HttpError(400,'待确认操作参数无效');
+ if(!input||!['add','approve','decline','schedule','approve-and-schedule','cancel','remind-inspector','take-over-inspection'].includes(input.action)||!Number.isInteger(input.expectedVersion)||typeof input.requestId!=='string'||!/^[\w-]{8,100}$/.test(input.requestId))throw new HttpError(400,'待确认操作参数无效');
  const result=await transaction(async client=>{
   const row=await readPendingRepairs(client,id,true);access(actor,row);
   const previous=await readPendingRequest(client,id,actor.id,input.requestId);
@@ -25,7 +41,7 @@ export async function pendingRepairCommand(actor,id,input) {
   if(row.version!==input.expectedVersion)throw new HttpError(409,'待确认项目已更新，请刷新');
   if(row.items.find(p=>p.id===input.id)?.source==='inspection')return processInspectionDeferred(client,actor,id,input,row);
   access(actor,row,input.action==='add'?'add':true);
-  if(['cancel','remind-inspector'].includes(input.action))throw new HttpError(400,'仅检验待定项目支持撤销');
+  if(['cancel','remind-inspector','take-over-inspection'].includes(input.action))throw new HttpError(400,'仅检验待定项目支持撤销');
   const items=structuredClone(row.items);
   if(input.action==='add') {if(items.length>=100)throw new HttpError(400,'待确认项目最多 100 项');items.push(await newPendingRepair(client,input,actor));}
   else {

@@ -8,7 +8,7 @@ import {prepareSettlementAssignment} from './settlementAssignment.mjs';
 import {hasPendingInspection,allWorkersHaveItems,canStartRepairWithParts,declinedWorkOffers,canChangeProjectContractor} from '../../shared/repairProgress.mjs';
 import {canEditDispatchTechnicians,requiredDispatchTechnicians} from '../../shared/dispatchTechniciansPolicy.mjs';
 import { canEditDispatchDue } from '../../shared/dispatchDuePolicy.mjs';
-import { hasInspectionRole, hasRole, hasAnyRole } from "../../shared/roles.mjs";
+import { hasInspectionRole, hasRole, hasAnyRole, inspectionRoles } from "../../shared/roles.mjs";
 import {validatePartsIssue,issueParts,prepareParts} from './partsIssue.mjs';
 import {applyIndividualAction} from './individualRepair.mjs';
 import {resolveRepairResponsibilities,transferUnfinishedResponsibilities} from './repairResponsibilities.mjs';
@@ -18,7 +18,7 @@ import { validatePartsRequirement,preserveHandledParts,beginPendingItems,assertP
 import { reopenRepairTask,validateReopenItems } from './repairRounds.mjs';
 import { sendReview } from './repairReview.mjs';
 import { HttpError } from '../http/HttpError.mjs';
-export const DISPATCH_ROLES = ['manager','advisor','technician','warehouse','outsourcing'];
+export const DISPATCH_ROLES = [...inspectionRoles,'frontdesk','technician','warehouse','outsourcing'];
 export const technicianIds = task => task.technicianIds ?? (task.technicianId ? [task.technicianId] : []);
 export const canInspect = (task, actor) => actor?.active && hasInspectionRole(actor) && actor.shopId===task.shopId && allowsInspectionParticipation(task,actor);
 function reconcileInspectionClaim(task, action, people) {
@@ -34,6 +34,7 @@ export function assertDispatchAccess(task, actor) {
   if (!actor?.active || !hasAnyRole(actor, DISPATCH_ROLES) || task.shopId !== actor.shopId) fail('无权访问该门店任务',403);
   if (hasAnyRole(actor, scheduling)) return;
   if (['草稿','待客户签字','待处理纸质委托书'].includes(task.orderStatus)) fail('客户尚未签字，无权访问该维修任务',403);
+  if (hasRole(actor, 'frontdesk')) return;
   if (hasRole(actor, 'warehouse') && (task.partsRequirement || task.partsRequests?.length || task.hasPartsHistory)) return;
   if (task.executionMode!=='outsourced' && hasRole(actor, 'technician') && technicianIds(task).includes(actor.id)) return;
   fail('任务已改派或不属于当前员工',403);
@@ -426,14 +427,14 @@ export function applyDispatchAction(task, input, actor, people, now = new Date()
   } else if(action==='claim-inspection' || action==='reassign-inspection') {
     if(!hasPendingInspection(task))fail('当前没有待检验项目');
     let inspector=actor;
-    if(action==='reassign-inspection') {if(!hasInspectionRole(actor)) fail('仅服务顾问或管理员可重新分配检验',403);reason();inspector=person(input.inspectorId,['advisor','manager']);}
+    if(action==='reassign-inspection') {if(!hasInspectionRole(actor)) fail('无权重新分配检验',403);reason();inspector=person(input.inspectorId,inspectionRoles);}
     else if(task.inspectorId) fail('任务已被领取，请刷新');
     if(!canInspect(task,inspector)) fail('不能自检，或没有当前任务检验权限',403);
     Object.assign(next,{inspectorId:inspector.id,inspectorName:inspector.name,inspectionClaimedAt:now});
   } else if(action==='retry-scheduler-notifications') {
     requireSchedule();
   } else if(action==='retry-inspection-notifications') {
-    if(!hasAnyRole(actor, scheduling)) fail('仅服务顾问或管理员可重试检验通知',403);
+    if(!hasAnyRole(actor, scheduling)||hasRole(actor,'frontdesk')) fail('无权重试检验通知',403);
     if(!hasPendingInspection(task))fail('当前没有待检验项目');
   } else if(['start','finish','pick'].includes(action)) {
     requireOwner(); stage('待开工','维修中');
@@ -453,7 +454,7 @@ export function applyDispatchAction(task, input, actor, people, now = new Date()
     requireOwner(); if((task.technicianIds||[]).length>1)fail('请分别提交本人项目完工'); stage('维修中');assertPartsIssued(task);resolveRepairResponsibilities(next,people,{required:true});
     if(!next.items.length || next.items.some(i=>!['待检验','已完工'].includes(i.status))) fail('全部维修项目完成后才能提报');
     if(hasPendingInspection(task)&&task.inspectorId&&input.inspectorId!==task.inspectorId) fail('检验任务已被领取，请由检验人交接后再提交');
-    const inspector=person(input.inspectorId,['advisor','manager']);
+    const inspector=person(input.inspectorId,inspectionRoles);
     if(!canInspect(next,inspector)) fail('不能选择维修工本人检验',403);
     next.inspectorId=inspector.id; next.inspectorName=inspector.name; next.stage='待检验'; next.submittedAt=now; next.submissionNote=input.note || '';
   } else if(action==='inspect') {

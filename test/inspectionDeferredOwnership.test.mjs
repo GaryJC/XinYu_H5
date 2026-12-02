@@ -54,7 +54,7 @@ test('reminder queues exactly one task link recipient and leaves task and owners
  const recent=fixture({item:result.items[0]});await assert.rejects(()=>recent.run(manager,'remind-inspector'),e=>e.status===409&&e.message.includes('刚刚'));
 });
 test('reminders reject closed items, missing owners, disabled owners and unauthorized senders',async()=>{
- for(const options of [{item:{...entry(),inspectionState:'completed'}},{item:{...entry(),history:[]}},{owner:{...original,active:false}},{owner:{...original,role:'frontdesk'}},{owner:{...original,shopId:'other'}}]) {
+ for(const options of [{item:{...entry(),inspectionState:'completed'}},{item:{...entry(),history:[]}},{owner:{...original,active:false}},{owner:{...original,role:'employee'}},{owner:{...original,shopId:'other'}}]) {
   const f=fixture(options);await assert.rejects(()=>f.run(other,'remind-inspector'),e=>e.status===409);assert.equal(f.notifications.length,0);
  }
  const f=fixture();await assert.rejects(()=>f.run(tech,'remind-inspector'),e=>e.status===403);

@@ -18,24 +18,25 @@ test('DingTalk retains all recognized memberships, deduplicates aliases and pres
   assert.deepEqual(userRoles({role:'advisor'}),['advisor']);
 });
 
-test('advisor and front desk permissions are additive without granting administrator privileges',()=>{
+test('advisor and front desk memberships grant access while front desk inspection is read-only',()=>{
   assert.equal(requireAnyRole(employee,['advisor']),employee);
   assert.equal(requireAnyRole(employee,['frontdesk']),employee);
   assert.throws(()=>requireAnyRole(employee,['manager']),error=>error.status===403);
-  const claimed=action(task(),'claim-inspection',employee);
-  assert.equal(claimed.inspectorId,employee.id);
-  assert.equal(action(claimed,'inspect',employee).stage,'维修完成');
+  assertDispatchAccess(task(),employee);
+  assert.throws(()=>action(task(),'claim-inspection',employee),error=>error.status===403);
+  assert.throws(()=>action({...task(),inspectorId:employee.id},'inspect',employee),error=>error.status===403);
 });
 
 test('advisor membership permits participation but never disabled or cross-shop access',()=>{
+  const advisor={...employee,roles:['advisor']};
   for(const own of [
     {...task(),technicianId:employee.id},
     {...task(),participantIds:[employee.id]},
     {...task(),items:[{...task().items[0],startedBy:employee.id}]},
     {...task(),items:[{...task().items[0],responsibleId:employee.id}]}
   ]) {
-    assert.equal(canInspect(own,employee),true);
-    assert.equal(action(own,'claim-inspection',employee).inspectorId,employee.id);
+    assert.equal(canInspect(own,advisor),true);
+    assert.equal(action(own,'claim-inspection',advisor).inspectorId,advisor.id);
   }
   for(const actor of [{...employee,active:false},{...employee,shopId:'other'}]) {
     assert.throws(()=>assertDispatchAccess(task(),actor),error=>error.status===403);
@@ -43,7 +44,7 @@ test('advisor membership permits participation but never disabled or cross-shop 
 });
 
 test('revoked inspection membership removes inspection while keeping advisor access',()=>{
-  for(const actor of [{...employee,inspectorRoleMember:false}]) {
+  for(const actor of [{...employee,roles:['advisor'],inspectorRoleMember:false}]) {
     assert.equal(hasRole(actor,'advisor'),true);
     assert.equal(canInspect(task(),actor),false);
     assert.throws(()=>action(task(),'claim-inspection',actor),error=>error.status===403);

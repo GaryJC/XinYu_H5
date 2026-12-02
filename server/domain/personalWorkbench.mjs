@@ -25,7 +25,7 @@ export function personalOrderTodos(task,user,review,pending=[],signatureOwnerCan
   if(['待接单','待开工','维修中','回审','暂停'].includes(stage)&&parts.some(p=>p.mode!=='none'&&(p.ownerId===user.id||p.items?.some(i=>i.recipientId===user.id))&&!p.issuedAt&&(p.preparedAt||p.items?.some(i=>i.recipientId===user.id&&i.preparedAt&&!i.issuedAt))))categories.add('配件可领取');
  }
  if(hasPendingInspection(task)&&(!task.inspectorId||task.inspectorId===user.id)&&canReceiveInspectionNotification(task,user))categories.add('待检验');
- if(canReceiveInspectionNotification(task,user)&&pending.some(p=>p.sourceInspectorId===user.id&&p.inspectionState==='pending'))categories.add('待定项目待处理');
+ if(canReceiveInspectionNotification(task,user)&&pending.some(p=>(p.assignedInspectorId||p.sourceInspectorId)===user.id&&p.inspectionState==='pending'))categories.add('待定项目待处理');
  const partsTodos=hasRole(user,'warehouse')?warehouseRequests([task]).filter(request=>matchesPartsStatus(request,'待备料')||matchesPartsStatus(request,'部分备齐')).map(request=>{
   const parts=request.partsRequirement;
   const partsOwnerId=parts.ownerId||'';

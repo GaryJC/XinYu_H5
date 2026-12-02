@@ -34,13 +34,13 @@ for(const kind of ['维修已提检','回审已提交'])test(`${kind}: legacy sc
  assert.equal(f.queries.filter(sql=>sql.startsWith('insert into dispatch_inspection_notifications')).length,1);
  assert.ok(f.queries.some(sql=>sql.includes('insert into dispatch_inspection_notifications')&&sql.includes('on conflict do nothing')));
  await f.inspect();
- assert.deepEqual(f.notices.map(n=>n.recipient).sort(),['advisor','both','inspector']);
+ assert.deepEqual(f.notices.map(n=>n.recipient).sort(),['advisor','inspector']);
  assert.ok(f.notices.every(n=>n.kind==='待检验'));
  assert.ok(f.queries.some(sql=>sql.includes('from work_orders')&&sql.includes('for update')));
 });
 test('inspection completed before legacy scheduler migration does not add a second recipient notice',async()=>{
  const f=fixture();await f.inspect();await f.schedule();await f.inspect();
- assert.deepEqual(f.notices.map(n=>n.recipient).sort(),['advisor','both','inspector']);
+ assert.deepEqual(f.notices.map(n=>n.recipient).sort(),['advisor','inspector']);
 });
 test('pending, accepted, unknown and sent counterparts suppress a second notice, failed ones allow fallback',async()=>{
  for(const status of ['pending','accepted','unknown','sent','failed']) {
@@ -50,7 +50,7 @@ test('pending, accepted, unknown and sent counterparts suppress a second notice,
 });
 test('legacy scheduler notices for plain managers cannot suppress real inspector notifications',async()=>{
  const f=fixture({existing:[{orderId:'o',eventId:99,recipient:'manager',kind:'维修已提检',status:'pending'}]});await f.inspect();
- assert.deepEqual(f.notices.filter(n=>n.kind==='待检验').map(n=>n.recipient).sort(),['advisor','both','inspector']);
+ assert.deepEqual(f.notices.filter(n=>n.kind==='待检验').map(n=>n.recipient).sort(),['advisor','inspector']);
 });
 test('different submissions and non-submission scheduler kinds retain their notifications',async()=>{
  const f=fixture({existing:[{orderId:'o',eventId:98,recipient:'inspector',kind:'待检验',status:'sent'}]});await f.inspect();await f.schedule();

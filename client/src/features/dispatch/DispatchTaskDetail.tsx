@@ -59,9 +59,10 @@ export function DispatchTaskDetail({controller,user,readyForFocus=true}:{control
   const outsourcedItems=task.projectExecutions?.outsourced?task.items.filter(item=>item.executionMode==='outsourced'):[];
   const externalOpen=outsourcedItems.some(item=>item.status!=='已完工');
   const externalApplicant=externalOpen&&task.assignedBy===user.id&&controller.manager;
-  const owner=outsourced?controller.manager:workers.includes(user.id)&&hasRole(user,'technician');
-  const partsApplicant=outsourced?task.assignedBy===user.id&&hasAnyRole(user,['manager','advisor']):owner;
+  const owner=!controller.readOnly&&(outsourced?controller.manager:workers.includes(user.id)&&hasRole(user,'technician'));
+  const partsApplicant=!controller.readOnly&&(outsourced?task.assignedBy===user.id&&hasAnyRole(user,['manager','advisor']):owner);
   const inspect=hasPendingInspection(task) && (hasRole(user,'manager')||task.inspectorId===user.id) && hasInspectionRole(user) && allowsInspectionParticipation(task,user);
+  const canRetryInspection=controller.inspectionLead&&!hasRole(user,'frontdesk');
   const waitingForParts=hasUnpreparedParts(task);
   const mayRecordExternalParts=externalApplicant&&['待接单','待开工','维修中','暂停','回审'].includes(task.stage);
   const actions:DispatchActionName[]=[];
@@ -76,7 +77,7 @@ export function DispatchTaskDetail({controller,user,readyForFocus=true}:{control
     }
     if(!['待派工','维修完成'].includes(task.stage)) actions.push('remind');
   }
-  if(task.stage==='维修完成'&&!unsigned&&!task.needsReview&&hasAnyRole(user, ['manager','advisor'])) actions.push('reopen-repair');
+  if(!controller.readOnly&&task.stage==='维修完成'&&!unsigned&&!task.needsReview&&hasAnyRole(user, ['manager','advisor'])) actions.push('reopen-repair');
   if(owner&&!unsigned&&!task.needsReview&&!personalWorkOffer(task,user.id)) {
     if(task.stage==='待接单'&&!task.feedback&&(!outsourced||partsApplicant)) actions.push('accept','decline');
     if(['待开工','维修中'].includes(task.stage)) actions.push('pause');
@@ -91,20 +92,20 @@ export function DispatchTaskDetail({controller,user,readyForFocus=true}:{control
   if(hasPendingInspection(task)&&!task.inspectorId&&independent&&hasInspectionRole(user)&&!task.needsReview) actions.push('claim-inspection');
   if(hasPendingInspection(task)&&task.inspectorId&&hasInspectionRole(user)) actions.push('reassign-inspection');
   if(inspect&&task.inspectorId&&!unsigned&&!task.needsReview) actions.push('inspect');
-  if(controller.inspectionLead&&hasPendingInspection(task)&&!task.inspectorId&&detail.inspectionNotification?.error) actions.push('retry-inspection-notifications');
+  if(canRetryInspection&&hasPendingInspection(task)&&!task.inspectorId&&detail.inspectionNotification?.error) actions.push('retry-inspection-notifications');
   async function openFile(id:string,name:string) {
     try {const blob=await requestBlob(`/api/files/${encodeURIComponent(id)}/content`);const url=URL.createObjectURL(blob);const a=document.createElement('a');a.href=url;a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(url),10000);}
     catch(e){controller.setError(e instanceof Error?e.message:'附件加载失败');}
   }
   return <div className={`dispatch-detail task-detail-layout${actions.length?" has-task-actions":""}`} style={actions.length?{paddingBottom:Math.max(90,actionBarHeight+16)}:undefined}>
-    <TaskOverview compact task={task} techniciansEditor={<TaskTechniciansEditor controller={controller} user={user} blocked={photoBlocked}/>} dueEditor={<TaskDueDateEditor key={`${task.orderId}-${user.id}`} controller={controller} user={user} blocked={photoBlocked} />}><Space wrap><Tag className="dispatch-execution-tag">{executionSummary}</Tag><Tag color="blue">{taskStatusLabel(task)}</Tag>{task.urgent?<Tag color="red">加急</Tag>:null}{task.overdue?<Tag color="red">超期</Tag>:null}{task.rework&&!task.repairRound?<Tag color="orange">返工第 {task.reworkCount} 次</Tag>:null}</Space></TaskOverview>
+    <TaskOverview compact task={task} techniciansEditor={!controller.readOnly&&<TaskTechniciansEditor controller={controller} user={user} blocked={photoBlocked}/>} dueEditor={!controller.readOnly&&<TaskDueDateEditor key={`${task.orderId}-${user.id}`} controller={controller} user={user} blocked={photoBlocked} />}><Space wrap><Tag className="dispatch-execution-tag">{executionSummary}</Tag><Tag color="blue">{taskStatusLabel(task)}</Tag>{task.urgent?<Tag color="red">加急</Tag>:null}{task.overdue?<Tag color="red">超期</Tag>:null}{task.rework&&!task.repairRound?<Tag color="orange">返工第 {task.reworkCount} 次</Tag>:null}</Space></TaskOverview>
     <nav className="task-section-nav" aria-label="维修任务区域导航">
       <Button onClick={()=>scrollToTaskSection(projectsRef.current)}>维修项目 · {task.items.length}</Button>
       <Button onClick={()=>scrollToTaskSection(pendingRef.current)}>待确认事项</Button>
       <Button onClick={()=>scrollToTaskSection(recordsRef.current)}>配件与记录</Button>
     </nav>
     <div ref={pendingRef} tabIndex={-1} className="task-section-anchor task-pending-anchor" role="region" aria-label="待定与待确认事项">
-    <PendingRepairsPanel onOpenRepair={item=>scrollToTaskSection(projectsRef.current, item.itemId)} stage={task.stage} refreshVersion={task.version} orderId={task.orderId} user={user} onChanged={()=>{void controller.refreshDetail();void controller.refresh();}}/>
+    <PendingRepairsPanel onOpenRepair={item=>scrollToTaskSection(projectsRef.current, item.itemId)} stage={task.stage} refreshVersion={task.version} orderId={task.orderId} user={controller.readOnly?undefined:user} onChanged={()=>{void controller.refreshDetail();void controller.refresh();}}/>
     </div>
     {unsigned?<Alert type="info" showIcon title="确认客户签字后才能派工" description="请在委托开单中完成工单与客户签字，确认客户签字后即可从派工台安排维修。"/>:null}
     {outsourced?<Alert type="info" title="外包维修由内部人员登记完工，无需提检" description={partsApplicant?'配件由您申请，备齐后由仓库通知您领取。':'配件由本单派工人申请。'}/>:null}
@@ -117,8 +118,8 @@ export function DispatchTaskDetail({controller,user,readyForFocus=true}:{control
     <div ref={projectsRef} tabIndex={-1} role="region" aria-label="派工单维修项目" className="dispatch-projects-anchor">
     {hasPendingInspection(task)?<section className="task-projects">
       <h3>待检项目 · {inspectionDraft.pending.length} 项</h3>
-      <InspectionItems items={task.items} choices={inspectionDraft.choices} onChange={inspectionDraft.change} disabled={!inspect||!task.inspectorId||unsigned||task.needsReview||controller.busy}/>
-      <p className="inspection-progress">{inspect&&task.inspectorId?`已选择 ${inspectionDraft.pending.filter(item=>inspectionDraft.choices[item.id]).length} / ${inspectionDraft.pending.length} 项，请逐项确认通过、退回或待定。`:'领取检验任务后，可逐项选择通过、退回或待定。'}</p>
+      <InspectionItems items={task.items} choices={inspectionDraft.choices} onChange={inspectionDraft.change} readOnly={controller.readOnly} disabled={!inspect||!task.inspectorId||unsigned||task.needsReview||controller.busy}/>
+      {!controller.readOnly&&<p className="inspection-progress">{inspect&&task.inspectorId?`已选择 ${inspectionDraft.pending.filter(item=>inspectionDraft.choices[item.id]).length} / ${inspectionDraft.pending.length} 项，请逐项确认通过、退回或待定。`:'领取检验任务后，可逐项选择通过、退回或待定。'}</p>}
     </section>:null}
     {!hasPendingInspection(task)||task.items.some(item=>!['待检验','已完工'].includes(item.status))?<section className="task-projects">
     <h3>维修项目 · {task.items.filter(i=>['待检验','已完工'].includes(i.status)).length}/{task.items.length} {outsourced?'已完成':'已提报或通过'}</h3>
@@ -132,13 +133,13 @@ export function DispatchTaskDetail({controller,user,readyForFocus=true}:{control
     {hasPendingInspection(task)?<PassedInspectionItems items={task.items}/>:null}
     </div>
     <div ref={recordsRef} tabIndex={-1} className="task-section-anchor" role="region" aria-label="配件与处理记录">
-    <RepairWritebackStatus controller={controller} admin={hasRole(user, 'manager')}/>
+    <RepairWritebackStatus controller={controller} admin={!controller.readOnly&&hasRole(user, 'manager')}/>
     <TaskPartsSummary task={task}/>
     {(outsourced||externalOpen)&&waitingForParts?<Alert type="info" showIcon title="配件尚未全部备齐，请等待仓库确认后再开工或登记完工。"/>:null}
     {owner||partsApplicant||controller.manager?<RepairPhotoPanel user={user} controller={controller} editable={(owner||partsApplicant||externalOpen&&controller.manager)&&!unsigned&&!task.needsReview&&(['待开工','维修中','暂停','回审'].includes(task.stage)||outsourced&&task.stage==='待检验')} onBlocked={setPhotoBlocked}/>:null}
     {(mayRecordExternalParts||partsApplicant&&['待开工','维修中','暂停','回审'].includes(task.stage))&&!unsigned&&!task.needsReview?<Button onClick={()=>setPartsDialog(true)} disabled={controller.busy}>{(task.partsRequirement?.issuedAt||task.partsRequirement?.preparedAt)?(externalApplicant?"追加外包配件申请":"追加配件申请"):(externalApplicant?"外包配件需求":"补充／修改配件需求")}</Button>:null}
     {files.length?<><h3>维修附件</h3><Space wrap>{files.map(file=>file.mimeType.startsWith('image/')?<AuthenticatedImage key={file.id} fileId={file.id} alt={file.originalName} width={140} height={100}/>:<Button key={file.id} onClick={()=>void openFile(file.id,file.originalName)}>{file.originalName}</Button>)}</Space></>:null}
-    {hasPendingInspection(task)&&!task.inspectorId&&controller.inspectionLead&&detail.inspectionNotification&&detail.inspectionNotification.status!=='ready'&&detail.inspectionNotification.status!=='obsolete'?<Alert type={detail.inspectionNotification.error?'warning':'info'} title={detail.inspectionNotification.error||'正在安排检验通知'} description="工单已进入待检验队列，可重试检验通知。"/>:null}
+    {hasPendingInspection(task)&&!task.inspectorId&&canRetryInspection&&detail.inspectionNotification&&detail.inspectionNotification.status!=='ready'&&detail.inspectionNotification.status!=='obsolete'?<Alert type={detail.inspectionNotification.error?'warning':'info'} title={detail.inspectionNotification.error||'正在安排检验通知'} description="工单已进入待检验队列，可重试检验通知。"/>:null}
     {controller.manager?detail.schedulerNotifications?.filter(job=>job.error).map(job=><Alert key={job.eventId} type="warning" showIcon title={`${job.kind}通知未完成`} description={job.error} action={<Button loading={controller.busy} disabled={controller.busy} onClick={()=>void controller.act({action:'retry-scheduler-notifications',notificationJobId:job.eventId})}>重试</Button>}/>):null}
     <Collapse size="small" items={[{key:"info",label:"任务信息与关键时间",children:<Descriptions column={1} size="small" items={[
       {key:'number',label:'委托单',children:task.orderId},

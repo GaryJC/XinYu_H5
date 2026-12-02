@@ -115,6 +115,7 @@ export type VehicleHistoryLookupResult = {
 };
 
 export type PendingRepair = {
+ canTakeOver?: boolean; assignedInspectorId?: string; assignedInspectorName?: string;
  sourceInspectorId?: string; sourceInspectorName?: string; lastReminderAt?: string;
  source?: "inspection" | "customer"; inspectionState?: "pending" | "scheduled" | "completed" | "cancelled"; sourceRound?:number; sourceRequestId?:string; lastOperationRequestId?:string; originalItem?:DispatchItem; cancelledItem?:DispatchItem;
  id: string; itemId: number; draftItemId?: number; name: string; reason: string;
@@ -126,7 +127,7 @@ export type PendingRepair = {
 };
 export type PendingRepairList = { items: PendingRepair[]; version: number };
 export type PendingRepairCommand = DispatchExecution & {
- action: 'add' | 'approve' | 'decline' | 'schedule' | 'approve-and-schedule' | 'cancel' | 'remind-inspector';
+ action: 'add' | 'approve' | 'decline' | 'schedule' | 'approve-and-schedule' | 'cancel' | 'remind-inspector' | 'take-over-inspection';
  id?: string; name?: string; reason?: string; respondent?: string; note?: string;
  technicianId?: string; dueAt?: string; expectedVersion: number; requestId: string;
 };

@@ -24,7 +24,7 @@ export function usePendingRepairs(orderId:string,onChanged?:()=>void,refreshVers
   try{
    const key=JSON.stringify([orderId,input]),body=pending.current?.key===key?pending.current.body:{...input,expectedVersion:data.version,requestId:createRequestId()};
    pending.current={key,body};
-   setData(await request<PendingRepairList>(`/api/work-orders/${encodeURIComponent(orderId)}/pending-repairs`,{method:'POST',body}));pending.current=undefined;feedback.success(({add:'待确认项目已添加',approve:'客户确认已记录',decline:'客户拒绝已记录',schedule:'派工成功','approve-and-schedule':'已确认并派工',cancel:'项目已取消','remind-inspector':'提醒已发送'})[input.action]);await load();onChanged?.();return true;}
+   setData(await request<PendingRepairList>(`/api/work-orders/${encodeURIComponent(orderId)}/pending-repairs`,{method:'POST',body}));pending.current=undefined;feedback.success(({add:'待确认项目已添加',approve:'客户确认已记录',decline:'客户拒绝已记录',schedule:'派工成功','approve-and-schedule':'已确认并派工',cancel:'项目已取消','remind-inspector':'提醒已发送','take-over-inspection':'已接手待定项目'})[input.action]);await load();onChanged?.();return true;}
   catch(e){feedback.error(e);setError(String(e instanceof Error?e.message:e));// Only definitive rejections discard the idempotency key. A gateway or
    // server error can arrive after the transaction has already committed.
    if(e instanceof Error&&'status' in e&&[400,401,403,404,409,422].includes(Number(e.status)))pending.current=undefined;await load();return false;}

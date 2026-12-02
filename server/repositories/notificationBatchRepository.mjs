@@ -1,6 +1,7 @@
 import {randomUUID} from 'node:crypto';
 import {pool,transaction} from '../database/pool.mjs';
 import {notificationNextState,repairActionNotificationKinds} from './dispatchNotificationRepository.mjs';
+import {canReceiveInspectionCompletion,inspectionCompletedKind,inspectionRequestKinds,isInspectionRequestRecipient} from '../domain/inspectionNotificationAudience.mjs';
 const definitions={
  dispatch:{table:'dispatch_notifications',same:"n.order_id=a.order_id and n.kind=a.kind and coalesce(n.event_id::text,n.id::text)=coalesce(a.event_id::text,a.id::text) and (n.payload->>'repairRound') is not distinct from (a.payload->>'repairRound')"},
  procurement:{table:'procurement_notifications',same:"n.shop_id=a.shop_id and n.tender_id is not distinct from a.tender_id and n.report_id is not distinct from a.report_id and coalesce(nullif(n.payload->>'notificationBatchId',''),n.id::text)=coalesce(nullif(a.payload->>'notificationBatchId',''),a.id::text)"},
@@ -38,9 +39,15 @@ export async function sealNotificationBatch(source,members,messageHash,runTransa
    }))throw Error('Repair task changed before sealing');
   }
   const ids=members.map(m=>String(m.row.id)),leases=members.map(m=>m.row.lease_id);
-  const rows=(await db.query(`select n.id::text,n.recipient_id,u.name,u.dingtalk_user_id,n.lease_id from ${table} n join users u on u.id=n.recipient_id ${join}
+  const dispatchRoles=source==='dispatch'?',u.role,u.roles,u.active,u.shop_id as "shopId",u.inspector_role_member as "inspectorRoleMember"':'';
+  const rows=(await db.query(`select n.id::text,n.recipient_id,u.name,u.dingtalk_user_id,n.lease_id${dispatchRoles} from ${table} n join users u on u.id=n.recipient_id ${join}
    where n.id=any($1::${idType}[]) and n.status='pending' and n.locked_until>now() and u.active and u.shop_id=${shop} for update of n`,[ids])).rows;
   if(rows.length!==members.length||rows.some(r=>{const i=ids.indexOf(r.id);return r.lease_id!==leases[i]||r.dingtalk_user_id!==members[i].recipient;}))throw Error('Batch lease or recipient changed');
+  if(source==='dispatch'&&rows.some(user=>{
+   const {kind,payload}=members[ids.indexOf(user.id)].row;
+   if(kind===inspectionCompletedKind)return !canReceiveInspectionCompletion(payload.shopId,user);
+   return inspectionRequestKinds.includes(kind)&&!isInspectionRequestRecipient(user);
+  }))throw Error('Inspection notification recipient changed');
   await db.query('insert into notification_delivery_batches(id,source,message_hash) values($1,$2,$3)',[id,source,messageHash]);
   await db.query(`insert into notification_delivery_batch_members(batch_id,notification_id,recipient_id,recipient_name,delivery_user_id)
    select $1,x.id,x.recipient_id,x.name,x.dingtalk_user_id from jsonb_to_recordset($2::jsonb) x(id text,recipient_id text,name text,dingtalk_user_id text)`,[id,JSON.stringify(rows)]);
