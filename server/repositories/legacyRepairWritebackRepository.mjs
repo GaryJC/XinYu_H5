@@ -202,11 +202,21 @@ async function writeInternalRound(execute,target,source,snapshot,header) {
 // Read-only preflight uses the target database's real code page before inspection commits.
 export async function validateLegacyRepairStrings(snapshot,{execute=executeSqlServerQuery}={}) {
  validateWritebackSnapshot(snapshot);
- const values=snapshot.items.flatMap(item=>[
-  {value:item.name,maxBytes:projectNameMaxBytes},
-  {value:item.pendingConfirmation?'':`${item.employeeCode.trim()} ${item.employeeName.trim()}`,maxBytes:workerMaxBytes}
- ]);
- if(!values.length)return;
- const query=values.map(({maxBytes},i)=>`if DATALENGTH(CONVERT(varchar(8000),@v${i}))>${maxBytes} or CONVERT(nvarchar(200),CONVERT(varchar(8000),@v${i}))<>@v${i} raiserror(N'维修项目或负责人超出润丰字段长度或包含不支持字符，请修改后重新检验',16,1)`).join('\n');
- await execute(query,(request,sql)=>values.forEach(({value},i)=>request.input(`v${i}`,sql.NVarChar(200),value)));
+ // Both the statement and the driver's parameter declaration must fit nvarchar(4000).
+ const projectsPerBatch=80;
+ for(let start=0;start<snapshot.items.length;start+=projectsPerBatch) {
+  const batch=snapshot.items.slice(start,start+projectsPerBatch);
+  const rows=batch.map((_,i)=>`select @v${2*i},@v${2*i+1}`).join(' union all ');
+  const query=`if exists(select 1 from (${rows}) as projects(projectName,worker)
+   where DATALENGTH(CONVERT(varchar(8000),projectName))>${projectNameMaxBytes}
+    or CONVERT(nvarchar(200),CONVERT(varchar(8000),projectName))<>projectName
+    or DATALENGTH(CONVERT(varchar(8000),worker))>${workerMaxBytes}
+    or CONVERT(nvarchar(200),CONVERT(varchar(8000),worker))<>worker)
+   raiserror(N'维修项目或负责人超出润丰字段长度或包含不支持字符，请修改后重新检验',16,1)`;
+  await execute(query,(request,sql)=>batch.forEach((item,i)=>{
+   request.input(`v${2*i}`,sql.NVarChar(200),item.name);
+   const worker=item.pendingConfirmation?'':`${item.employeeCode.trim()} ${item.employeeName.trim()}`;
+   request.input(`v${2*i+1}`,sql.NVarChar(200),worker);
+  }));
+ }
 }

@@ -30,7 +30,7 @@ export async function processNotification({claim=claimNotification,finish=finish
     else if(['检验项目待定','待定项目派工','待定维修已撤销','待定项目处理提醒'].includes(row.kind)&&!await validateDeferred(row,user)) result={status:'failed',error:'待定项目状态或接收人权限已变化',retryable:false};
     else if(row.kind==='需确认用户签字' && !await validateSignatureReviewRecipient(row,user)) result={status:'failed',error:'签字已确认或收件人已无权限',retryable:false};
     else if(repairActionNotificationKinds.includes(row.kind)&&!(repairActionNotification=await validateRepairAction(row,user))) result={status:'suppressed',error:'项目已处理、转交或收件人权限已变化',retryable:false};
-    else if(['新增维修项目','追加维修派工'].includes(row.kind) && !await validateAddedRepair(row,user)) result={status:'failed',error:'项目进度、维修轮次或负责人已变化，旧追加维修通知已取消',retryable:false};
+    else if(['新增维修项目','追加维修派工'].includes(row.kind) && !(repairActionNotification=await validateAddedRepair(row,user))) result={status:'failed',error:'项目进度、维修轮次或负责人已变化，旧追加维修通知已取消',retryable:false};
     else if(['待检验','维修已提检','回审已提交'].includes(row.kind) && !await validateInspection(row,user)) result={status:'failed',error:'任务状态、检验人或本店独立检验权限已变化，旧检验通知已取消',retryable:false};
     else if(row.kind==='无法接单' && !await validateScheduler(row,user)) result={status:'failed',error:'收件人已无本店调度权限',retryable:false};
     else if(['配件申请','配件申请已更新'].includes(row.kind) && (!user?.active || !hasRole(user, 'warehouse') || user.shopId!==row.payload.shopId)) result={status:'failed',error:'收件人已无本店仓管权限',retryable:false};

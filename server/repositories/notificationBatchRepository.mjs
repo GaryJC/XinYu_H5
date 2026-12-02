@@ -23,7 +23,7 @@ export async function sealNotificationBatch(source,members,messageHash,runTransa
  const shop=source==='procurement'?'n.shop_id':'resource.shop_id';
  const idType=source==='vehicle-trip'?'text':'uuid';
  return runTransaction(async db=>{
-  const repairActions=source==='dispatch'?members.filter(({row})=>repairActionNotificationKinds.includes(row.kind)):[];
+  const repairActions=source==='dispatch'?members.filter(({row})=>[...repairActionNotificationKinds,'新增维修项目','追加维修派工'].includes(row.kind)):[];
   if(repairActions.length){
    const orders=[...new Set(repairActions.map(({row})=>row.order_id))];
    // Follow the dispatch writer's parent-first lock order. Read the version in a

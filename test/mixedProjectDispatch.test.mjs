@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import {dispatchReminderTargets,dispatchReminderProjects} from '../server/domain/dispatchReminderTargets.mjs';
 import {openTaskProjects} from '../server/domain/operationsDashboard.mjs';
 import {technicianCompletedProjects} from '../server/domain/technicianCompletedProjects.mjs';
 import {pendingPhotoWaivers} from '../shared/repairPhotoWaiver.mjs';
@@ -63,6 +64,8 @@ test('inspection can finish first and external parts cannot start or block emplo
   const inspected=act(submitted,{action:'inspect'},inspector);
   assert.deepEqual(statuses(inspected),['已完工','已完工','待开工']);
   assert.notEqual(inspected.stage,'维修完成');
+  assert.deepEqual(dispatchReminderTargets(inspected),[advisor.id]);
+  assert.deepEqual(dispatchReminderProjects(inspected,advisor.id).map(item=>item.id),[3]);
   const prepared=act(inspected,{action:'confirm-parts',partsPreparation:[{index:0,recipientId:advisor.id}]},warehouse);
   const started=prepared.items[2].startAt?prepared:act(prepared,{action:'start',itemId:3});
   const completed=act(started,{action:'complete-outsourced'});

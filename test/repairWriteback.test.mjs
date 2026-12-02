@@ -117,9 +117,39 @@ test('code page preflight only issues parameterized validation SQL and propagate
  let query,params={};
  await validateLegacyRepairStrings(snapshot,{execute:async(text,configure)=>{query=text;configure({input:(key,type,value)=>{params[key]=value;}},{NVarChar:()=>null});}});
  assert.ok(query.includes('DATALENGTH'));assert.ok(!/insert|delete|update/i.test(query));assert.equal(params.v0,'更换机油');assert.equal(params.v1,'027 李富强');
- assert.match(query,/DATALENGTH\(CONVERT\(varchar\(8000\),@v0\)\)>200/);
- assert.match(query,/DATALENGTH\(CONVERT\(varchar\(8000\),@v1\)\)>100/);
+ assert.match(query,/DATALENGTH\(CONVERT\(varchar\(8000\),projectName\)\)>200/);
+ assert.match(query,/DATALENGTH\(CONVERT\(varchar\(8000\),worker\)\)>100/);
  await assert.rejects(()=>validateLegacyRepairStrings(snapshot,{execute:async()=>{throw new Error('不支持字符');}}),/不支持字符/);
+});
+
+test('legacy preflight bounds every RPC and checks every project across repair rounds',async()=>{
+ const {validateLegacyRepairStrings}=await import('../server/repositories/legacyRepairWritebackRepository.mjs');
+ for(const count of [17,80,81,200]) {
+  const items=Array.from({length:count},(_,i)=>({...snapshot.items[0],id:i+1,name:`维修项目${i+1}`}));
+  const checked=[];
+  let calls=0;
+  const execute=async(query,configure)=>{
+   assert.ok(query.length<=4000);
+   const values=[];
+   configure({input:(key,type,value)=>{
+    assert.equal(key,`v${values.length}`);
+    values.push(value);
+   }},{NVarChar:()=>null});
+   assert.ok(values.map((_,i)=>`@v${i} nvarchar(200)`).join(', ').length<=4000);
+   checked.push(...values);
+   calls++;
+  };
+  await validateLegacyRepairStrings({...snapshot,items},{execute});
+  assert.equal(calls,Math.ceil(count/80));
+  assert.deepEqual(checked,items.flatMap(item=>[item.name,'027 李富强']));
+  if(count===81){
+   calls=0;
+   await assert.rejects(()=>validateLegacyRepairStrings({...snapshot,items},{execute:async(...args)=>{
+    await execute(...args);
+    if(calls===2)throw new Error('末批字段校验失败');
+   }}),/末批字段校验失败/);
+  }
+ }
 });
 
 test('replacement preserves a 100-Chinese-character project while retaining the employee byte limit',async()=>{

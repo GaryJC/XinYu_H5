@@ -103,7 +103,7 @@ test('pending repairs persist, enforce ownership, schedule once, and preserve cl
   const teamNotices=(await notices()).filter(n=>n.payload.summary==='第二人新增项目');
   assert.deepEqual(teamNotices.map(n=>[n.recipient_id,n.kind]),[[secondTech.id,'新增维修项目']]);
   const {validateAddedRepairRecipient}=await import('../server/repositories/dispatchNotificationRepository.mjs');
-  assert.equal(await validateAddedRepairRecipient({...teamNotices[0],order_id:'p-order'},secondTech,pool),true);
+  assert.ok(await validateAddedRepairRecipient({...teamNotices[0],order_id:'p-order'},secondTech,pool));
   await pool.query("insert into work_orders(id,status,advisor,technician,inspector,shop_id,old_parts_handling,vehicle_plate,arrival_date) values('p-outsourced','已委托','顾问','待派工','待检验','shop-hq','客户带走','鲁B54321','2026-10-23')");
   const {saveDispatchTask}=await import('../server/repositories/dispatchRepository.mjs');
   await saveDispatchTask(pool,{...task,orderId:'p-outsourced',shopId:'shop-hq',version:1,stage:'维修中',executionMode:'outsourced',technicianIds:[],technicianId:undefined,items:[{id:1,name:'原外包维修',status:'维修中'}]});
@@ -111,7 +111,7 @@ test('pending repairs persist, enforce ownership, schedule once, and preserve cl
   await s.pendingRepairCommand(manager,'p-outsourced',{action:'approve-and-schedule',id:outsourced.items[0].id,expectedVersion:outsourced.version,requestId:randomUUID()});
   const outsourcedNotices=(await pool.query("select * from dispatch_notifications where order_id='p-outsourced'")).rows;
   assert.deepEqual(outsourcedNotices.map(n=>[n.recipient_id,n.kind]),[[manager.id,'新增维修项目']]);
-  assert.equal(await validateAddedRepairRecipient(outsourcedNotices[0],manager,pool),true);
+  assert.ok(await validateAddedRepairRecipient(outsourcedNotices[0],manager,pool));
 
 
   {

@@ -1,5 +1,5 @@
 import {canInspect,technicianIds} from '../domain/dispatchPolicy.mjs';
-import {dispatchReminderProjectKey,dispatchReminderProjects,dispatchReminderTargets} from '../domain/dispatchReminderTargets.mjs';
+import {dispatchReminderProjectKey,dispatchReminderProjects,dispatchReminderTargets,hasOnlyOutsourcedWorkRemaining} from '../domain/dispatchReminderTargets.mjs';
 import {hasDeclinedWork,hasPendingInspection} from '../../shared/repairProgress.mjs';
 import { hasAnyRole } from '../../shared/roles.mjs';
 import { outsourcingMembership } from './outsourcingMembership.mjs';
@@ -43,7 +43,7 @@ export async function notificationRecipient(id,database=pool) {
 // New-project messages are actionable only while that recipient still owns the work.
 export async function validateAddedRepairRecipient(row,user,database=pool) {
   if(!user?.active || user.id!==row.recipient_id || !Array.isArray(row.payload?.itemIds) || !row.payload.itemIds.length) return false;
-  const {rows}=await database.query(`select w.shop_id,d.stage,d.data from work_orders w
+  const {rows}=await database.query(`select w.shop_id,w.status as order_status,d.version,d.stage,d.data from work_orders w
     join dispatch_tasks d on d.order_id=w.id where w.id=$1`,[row.order_id]);
   const task=rows[0];
   if(!task || user.shopId!==task.shop_id || !['待接单','待开工','维修中','暂停','回审'].includes(task.stage)
@@ -53,8 +53,13 @@ export async function validateAddedRepairRecipient(row,user,database=pool) {
   const allowed=data.executionMode==='outsourced'
     ? user.id===data.assignedBy&&hasAnyRole(user,['manager','advisor'])
     : ids.includes(user.id)&&hasAnyRole(user,['technician']);
-  return allowed && row.payload.itemIds.every(id=>data.items?.some(item=>item.id===id
-    && !['待检验','已完工'].includes(item.status) && (!item.responsibleId || item.responsibleId===user.id)));
+  if(!allowed||data.needsReview||['草稿','待客户签字','待处理纸质委托书'].includes(task.order_status))return false;
+  const original=new Set(row.payload.itemIds);
+  const items=(data.items||[]).filter(item=>original.has(item.id)
+    && !['待检验','已完工'].includes(item.status) && (!item.responsibleId || item.responsibleId===user.id));
+  if(!items.length)return false;
+  return {...row,repairActionTaskVersion:task.version,repairActionOrderStatus:task.order_status,
+    payload:{...row.payload,itemIds:items.map(item=>item.id),summary:items.map(item=>item.name).join('、').slice(0,200)}};
 }
 
 export const repairActionNotificationKinds=Object.freeze(['维修单回审','退回返工','人工催办']);
@@ -70,7 +75,7 @@ export async function validateRepairActionRecipient(row,user,database=pool) {
   if(row.kind==='人工催办'){
     if(!dispatchReminderTargets(task).includes(user.id))return false;
     const allowed=task.inspectorId===user.id&&hasPendingInspection(task)?canInspect(task,user)
-      :task.executionMode==='outsourced'||hasDeclinedWork(task)?hasAnyRole(user,['manager','advisor']):hasAnyRole(user,['technician']);
+      :task.executionMode==='outsourced'||hasOnlyOutsourcedWorkRemaining(task)||hasDeclinedWork(task)?hasAnyRole(user,['manager','advisor']):hasAnyRole(user,['technician']);
     if(!allowed)return false;
     const current=dispatchReminderProjects(task,user.id);
     const {reminderProjectKeys,itemIds}=row.payload||{};

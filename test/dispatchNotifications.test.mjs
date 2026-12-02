@@ -175,7 +175,7 @@ test('additional repair notices cancel after reassignment, shop transfer, comple
  const row={order_id:'o',recipient_id:'t',kind:'新增维修项目',previous_status:'pending',payload:{repairRound:1,itemIds:[1000000000]}};
  const task={shop_id:'s',stage:'维修中',data:{repairRound:1,technicianIds:['t','other'],items:[{id:1000000000,name:'追加项目',status:'待开工',responsibleId:'t'}]}};
  const database={query:async()=>({rows:[task]})};
- assert.equal(await validate(row,user,database),true);
+ assert.deepEqual((await validate(row,user,database)).payload.itemIds,row.payload.itemIds);
  for(const patch of [{active:false},{shopId:'other'},{role:'advisor'},{id:'other'}])assert.equal(await validate(row,{...user,...patch},database),false);
  for(const data of [{repairRound:2},{technicianIds:['other']},{items:[]},{items:[{id:1000000000,status:'已完工',responsibleId:'t'}]},{items:[{id:1000000000,status:'待开工',responsibleId:'other'}]}]) {
   assert.equal(await validate(row,user,{query:async()=>({rows:[{...task,data:{...task.data,...data}}]})}),false);
@@ -186,8 +186,14 @@ test('additional repair notices cancel after reassignment, shop transfer, comple
  assert.equal(await validate(row,contractor,{query:async()=>({rows:[outsourced]})}),false);
  assert.equal(await validate(row,user,{query:async()=>({rows:[outsourced]})}),false);
  const legacyOutsourced={...task,data:{...task.data,executionMode:'outsourced',assignedBy:user.id,technicianIds:[],items:[{id:1000000000,status:'待开工'}]}};
- assert.equal(await validate(row,{...user,role:'manager'},{query:async()=>({rows:[legacyOutsourced]})}),true);
+ assert.ok(await validate(row,{...user,role:'manager'},{query:async()=>({rows:[legacyOutsourced]})}));
  for(const kind of ['新增维修项目','追加维修派工']) {
+  const queued={...row,kind,payload:{...row.payload,itemIds:[1000000000,1,2],summary:'追加项目、已转交、已完成'}};
+  const current={...task,data:{...task.data,items:[...task.data.items,{id:1,responsibleId:'other',status:'待开工'},{id:2,responsibleId:'t',status:'已完工'}]}};
+  const delivery=await processNotification({claim:async()=>queued,recipient:async()=>user,prepareOnly:true,
+    validateAddedRepair:(r,u)=>validate(r,u,{query:async()=>({rows:[current]})})});
+  assert.deepEqual(delivery.notification.payload.itemIds,row.payload.itemIds);
+  assert.equal(delivery.notification.payload.summary,'追加项目');
   let sent=0,finished;
   const deps={claim:async()=>({...row,kind}),recipient:async()=>user,send:async()=>{sent++;return {status:'sent'};},finish:async(_,r)=>{finished=r;}};
   await processNotification({...deps,validateAddedRepair:async()=>false});assert.equal(sent,0);assert.equal(finished.retryable,false);

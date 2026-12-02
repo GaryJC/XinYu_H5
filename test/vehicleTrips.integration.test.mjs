@@ -110,6 +110,7 @@ test('company fleet and vehicle trips: migrations, auth, transaction retries, ph
     // Existing approved records with missing evidence can still be completed without a new application.
     const another=await create(employee,{...key(),vehicleId:cars[0].id,reason:'旧申请补拍'});
     await pool.query("update vehicle_trip_requests set status='待出车',departure_evidence='mileage',approved_by=$2 where id=$1",[another.id,manager.id]);
+    await fails(svc.act(employee,another.id,'cancel',key()),409);
     await pool.query('delete from vehicle_trip_attachments where trip_id=$1',[another.id]);
     await fails(svc.act(employee,another.id,'depart',key()),400);
     const legacyPhoto=await upload(employee,another.id,'departure');
@@ -298,7 +299,25 @@ test('company fleet and vehicle trips: migrations, auth, transaction retries, ph
         const firstDrawer=applicantPage.getByRole('dialog',{name:'出车申请详情',exact:true});
         await firstDrawer.getByText('待审批',{exact:true}).waitFor();
         assert.equal(await firstDrawer.getByRole('button',{name:'确认出车',exact:true}).count(),0);
+        await firstDrawer.getByRole('button',{name:'取消申请',exact:true}).waitFor();
         await firstDrawer.getByRole('button',{name:'关闭',exact:true}).click();
+        const legacyReason='送维修配件并到客户现场确认车辆情况，办理完毕后返回门店。'.repeat(4);
+        const legacyRequest=await create(employee,{...key(),vehicleId:cars[5].id,reason:legacyReason});
+        await pool.query("update vehicle_trip_requests set status='待出车',approved_by=$2 where id=$1",[legacyRequest.id,manager.id]);
+        const legacyPage=await openNotice(employee,'approve',legacyRequest,true);
+        await legacyPage.setViewportSize({width:360,height:800});
+        const legacyDrawer=legacyPage.getByRole('dialog',{name:'出车申请详情',exact:true});
+        await legacyDrawer.getByRole('button',{name:'确认出车',exact:true}).waitFor();
+        assert.equal(await legacyDrawer.getByRole('button',{name:'取消申请',exact:true}).count(),0);
+        const legacyLayout=await legacyDrawer.getByText(legacyReason,{exact:true}).evaluate(reason => {
+          const range=document.createRange();
+          range.selectNodeContents(reason);
+          const body=reason.closest('.ant-drawer-body');
+          const styles=getComputedStyle(body);
+          return { lines:range.getClientRects().length, fits:body.scrollWidth<=body.clientWidth, padded:parseFloat(styles.paddingLeft)>0 && parseFloat(styles.paddingRight)>0 };
+        });
+        assert.ok(legacyLayout.lines>1 && legacyLayout.fits && legacyLayout.padded);
+        await legacyPage.context().close();
         const form=applicantPage.locator('form#vehicle-trip-create');
         await form.getByRole('combobox').fill(cars[5].plate);
         await form.getByRole('combobox').press('ArrowDown');await form.getByRole('combobox').press('Enter');
@@ -339,6 +358,7 @@ test('company fleet and vehicle trips: migrations, auth, transaction retries, ph
         const drawer=driver.getByRole('dialog',{name:'出车申请详情',exact:true});
         await drawer.getByRole('heading',{name:'还车登记',exact:true}).waitFor();
         assert.equal(await drawer.getByRole('button',{name:'确认出车',exact:true}).count(),0);
+        assert.equal(await drawer.getByRole('button',{name:'取消申请',exact:true}).count(),0);
         const returnCamera=drawer.getByLabel('上传收车公里数照片',{exact:true});assert.equal(await returnCamera.getAttribute('capture'),'environment');
         await returnCamera.setInputFiles(file);
         await drawer.getByRole('button',{name:'确认还车',exact:true}).click();

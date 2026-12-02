@@ -29,6 +29,7 @@ test('workflow transitions require exact state and owner even for managers', () 
   assert.throws(() => assertTripAction({ ...trip, status: '待收车审核' }, { ...manager, id: employee.id }, 'approve-return'), status(403));
   assert.throws(() => assertTripAction({ ...trip, status: '待收车审核' }, employee, 'return'), status(409));
   assert.throws(() => assertTripAction({ ...trip, status: '已还车' }, employee, 'return'), status(409));
+  assert.throws(() => assertTripAction({ ...trip, status: '待出车' }, employee, 'cancel'), status(409));
   assert.throws(() => assertTripAction({ ...trip, status: '用车中' }, employee, 'cancel'), status(409));
   assert.throws(() => assertTripAction({ ...trip, status: '待出车' }, manager, 'depart'), status(403));
 });
