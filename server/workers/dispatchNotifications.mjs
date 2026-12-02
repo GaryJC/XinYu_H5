@@ -1,9 +1,11 @@
+import {processRoleBroadcast,processDispatchInboxCheck} from '../repositories/roleNotificationRepository.mjs';
+import {currentRoleUser,liveRolesEnabled,RoleLookupError} from '../integrations/dingtalk/liveRoles.mjs';
 import {deliverNotificationGroup} from './notificationBatches.mjs';
 import {validateNameplateNotification} from '../repositories/vehicleNameplateRepository.mjs';
 import {validatePaperNotification} from '../repositories/paperOrderRepository.mjs';
 import {isDispatchNotificationSuppressed} from '../domain/notificationPolicy.mjs';
 import {validateDeferredNotification} from '../repositories/inspectionDeferredRepository.mjs';
-import { hasRole } from "../../shared/roles.mjs";
+import { hasAnyRole,hasRole } from "../../shared/roles.mjs";
 import {canReceiveInspectionCompletion,inspectionCompletedKind,inspectionRequestKinds} from '../domain/inspectionNotificationAudience.mjs';
 import { validateSignatureReviewRecipient } from '../repositories/customerSignatureReviewRepository.mjs';
 import { validateInspectionRecipient } from '../repositories/dispatchRepository.mjs';
@@ -12,8 +14,8 @@ import { currentPartsNotification } from '../repositories/partsRequirementReposi
 import { processSchedulerNotifications, validateSchedulerRecipient } from './schedulerNotifications.mjs';
 import { processInspectionNotifications } from './inspectionNotifications.mjs';
 import { notificationConfiguration,sendWorkNotification } from '../integrations/dingtalk/notifications.mjs';
-import { claimNotification,finishNotification,notificationRecipient,validateAddedRepairRecipient,validateRepairActionRecipient,repairActionNotificationKinds } from '../repositories/dispatchNotificationRepository.mjs';
-export async function processNotification({claim=claimNotification,finish=finishNotification,recipient=notificationRecipient,send=sendWorkNotification,validateParts=(row,user)=>currentPartsNotification(row,user,pool),validateInspection=validateInspectionRecipient,validateScheduler=validateSchedulerRecipient,validateAddedRepair=validateAddedRepairRecipient,validateRepairAction=validateRepairActionRecipient,validateNameplate=(row,user)=>validateNameplateNotification(row,user,pool),validateDeferred=(row,user)=>validateDeferredNotification(row,user,pool),validatePaper=(row,user)=>validatePaperNotification(row,user,pool),prepareOnly=false}={}) {
+import { legacyAssignmentRoles,claimNotification,finishNotification,notificationRecipient,validateAddedRepairRecipient,validateRepairActionRecipient,repairActionNotificationKinds } from '../repositories/dispatchNotificationRepository.mjs';
+export async function processNotification({claim=claimNotification,finish=finishNotification,recipient=notificationRecipient,send=sendWorkNotification,validateParts=(row,user)=>currentPartsNotification(row,user,pool),validateInspection=validateInspectionRecipient,validateScheduler=validateSchedulerRecipient,validateAddedRepair=validateAddedRepairRecipient,validateRepairAction=validateRepairActionRecipient,validateNameplate=(row,user)=>validateNameplateNotification(row,user,pool),validateDeferred=(row,user)=>validateDeferredNotification(row,user,pool),validatePaper=(row,user)=>validatePaperNotification(row,user,pool),verify=currentRoleUser,prepareOnly=false}={}) {
   const row=await claim(); if(!row) return false;
   // Do not read recipients or invoke any remote integration for retired pushes.
   // Already-submitted history keeps its actual result and remains queryable.
@@ -25,8 +27,11 @@ export async function processNotification({claim=claimNotification,finish=finish
   }
   let result,partsNotification,repairActionNotification,deliveryUserId; let sendStarted=false;
   try {
-    const user=await recipient(row.recipient_id);
-    if(row.kind==='纸质委托书已创建'&&!await validatePaper(row,user)) result={status:'suppressed',error:'纸质委托书已处理或收件人已无录入权限'};
+    const user=await verify(await recipient(row.recipient_id));
+    const assignmentKinds=['新派工','返工派工','派工已撤销','任务已改派','项目改派','维修项目已删除'];
+    const roles=row.payload?.handlerRoles||(liveRolesEnabled()&&assignmentKinds.includes(row.kind)?await legacyAssignmentRoles(row):undefined);
+    if(roles&&!hasAnyRole(user,roles))result={status:'suppressed',error:'收件人已无此派工岗位'};
+    else if(row.kind==='纸质委托书已创建'&&!await validatePaper(row,user)) result={status:'suppressed',error:'纸质委托书已处理或收件人已无录入权限'};
     else if(row.kind==='车辆铭牌已更新'&&!await validateNameplate(row,user)) result={status:'failed',error:'铭牌已再次更新或收件人已无仓管权限',retryable:false};
     else if(['检验项目待定','待定项目派工','待定维修已撤销','待定项目处理提醒'].includes(row.kind)&&!await validateDeferred(row,user)) result={status:'failed',error:'待定项目状态或接收人权限已变化',retryable:false};
     else if(row.kind==='需确认用户签字' && !await validateSignatureReviewRecipient(row,user)) result={status:'failed',error:'签字已确认或收件人已无权限',retryable:false};
@@ -44,19 +49,24 @@ export async function processNotification({claim=claimNotification,finish=finish
       if(prepareOnly)return {notification,recipient:user.dingtalk_user_id};
       sendStarted=true;deliveryUserId=user.dingtalk_user_id;result=await send(notification,user.dingtalk_user_id);
     }
-  } catch { result=!sendStarted&&row.previous_status==='pending'?{status:'failed',error:'发送前校验失败，将重试',retryable:true}:{status:'unknown',error:'通知处理异常，需查询或核对平台结果'}; }
+  } catch(error) { result=!sendStarted&&row.previous_status==='pending'?{status:'failed',error:'发送前校验失败，将重试',retryable:true,...(error instanceof RoleLookupError?{roleLookupFailed:true}:{})}:{status:'unknown',error:'通知处理异常，需查询或核对平台结果'}; }
  if(prepareOnly)return {result};
  if(sendStarted && deliveryUserId) result={...result,deliveryUserId};
   await finish(row,result); return true;
 }
 export function startDispatchNotifications() {
   const mode=notificationConfiguration();
-  if(mode==='disabled') {console.log('Dispatch notifications disabled; tasks remain queued.');return async()=>{};}
+  if(mode==='disabled'&&!liveRolesEnabled()) {console.log('Dispatch notifications disabled; tasks remain queued.');return async()=>{};}
   let stopped=false; let running;
   const tick=()=>{if(stopped || running) return; running=(async()=>{
+    if(liveRolesEnabled()){
+      for(let i=0;i<10&&!stopped;i++)if(!await processRoleBroadcast())break;
+      for(let i=0;i<20&&!stopped;i++)if(!await processDispatchInboxCheck(row=>processNotification({claim:async()=>row,prepareOnly:true})))break;
+    }
     await processInspectionNotifications();
     await processSchedulerNotifications();
-    for(let i=0;i<10 && !stopped;i++) if(!await deliverNotificationGroup('dispatch',{prepare:row=>processNotification({claim:async()=>row,prepareOnly:true}),finish:finishNotification})) break;
+    if(mode==='disabled')return;
+    for(let i=0;i<10 && !stopped;i++) if(!await deliverNotificationGroup('dispatch',{prepare:(row,verify)=>processNotification({claim:async()=>row,prepareOnly:true,verify}),finish:finishNotification})) break;
   })().catch(error=>console.error('Dispatch notification worker:',error.message)).finally(()=>{running=undefined;});};
   const timer=setInterval(tick,5000); timer.unref(); tick();
   return async()=>{stopped=true;clearInterval(timer);await running;};

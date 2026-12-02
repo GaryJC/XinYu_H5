@@ -1,9 +1,9 @@
+import {liveRolesEnabled,RoleLookupError} from '../integrations/dingtalk/liveRoles.mjs';
 import { hasAnyRole } from "../../shared/roles.mjs";
 import {isDispatchNotificationSuppressed} from '../domain/notificationPolicy.mjs';
 import {randomUUID} from 'node:crypto';
 import {pool,transaction} from '../database/pool.mjs';
 import {syncSchedulerRoster} from '../integrations/dingtalk/schedulerRoster.mjs';
-import {notificationConfiguration} from '../integrations/dingtalk/notifications.mjs';
 export async function processSchedulerNotifications({database=pool,runTransaction=transaction,sync=syncSchedulerRoster,env=process.env}={}) {
   const lease=randomUUID();
   const {rows}=await database.query(`with candidate as (
@@ -31,7 +31,7 @@ export async function processSchedulerNotifications({database=pool,runTransactio
     const {rows:tasks}=await database.query('select shop_id from dispatch_tasks where order_id=$1',[job.order_id]);
     if(!tasks[0])throw new Error('维修任务不存在');
     const shopId=tasks[0].shop_id;
-    const ids=notificationConfiguration(env)==='dingtalk'?await sync(shopId):undefined;
+    const ids=liveRolesEnabled(env)?await sync(shopId):undefined;
     await runTransaction(async client=>{
       const {rows:orders}=await client.query('select id,advisor,advisor_user_id from work_orders where id=$1 for update',[job.order_id]);
       const {rows:current}=await client.query('select lease_id from dispatch_scheduler_notifications where event_id=$1 for update',[job.event_id]);
@@ -40,13 +40,14 @@ export async function processSchedulerNotifications({database=pool,runTransactio
         and (id=$3 or ($3::text is null and name=$2 and btrim(name)<>'')) and (role in ('advisor','manager') or roles && array['advisor','manager']::text[])`,[shopId,orders[0]?.advisor,orders[0]?.advisor_user_id??null]);
       const recipients=owners.filter(p=>!ids||ids.includes(p.id));
       if(!recipients.length)throw new Error('本单暂无有效经办服务顾问或管理员，请核对经办人及钉钉角色后重试');
+      if(ids)await client.query("set local repair.verified_inbox='on'");
       for(const p of recipients) {
        await client.query(`insert into dispatch_notifications(id,order_id,event_id,recipient_id,kind,payload) values($1,$2,$3,$4,$5,$6) on conflict(event_id,recipient_id,kind) do nothing`,[randomUUID(),job.order_id,job.event_id,p.id,job.kind,JSON.stringify(job.payload)]);
       }
       await client.query("update dispatch_scheduler_notifications set status='ready',error='',locked_until=null,lease_id=null where event_id=$1",[job.event_id]);
     });
   } catch(error) {
-    await database.query(`update dispatch_scheduler_notifications set status=case when attempts<5 then 'pending' else 'failed' end,error=$3,next_attempt_at=now()+interval '1 minute',locked_until=null,lease_id=null where event_id=$1 and lease_id=$2`,[job.event_id,lease,error.message||'派工员通知解析失败']);
+    await database.query(`update dispatch_scheduler_notifications set status=case when attempts<5 or $4 then 'pending' else 'failed' end,error=$3,next_attempt_at=now()+interval '1 minute',locked_until=null,lease_id=null where event_id=$1 and lease_id=$2`,[job.event_id,lease,error.message||'派工员通知解析失败',error instanceof RoleLookupError]);
   }
   return true;
 }

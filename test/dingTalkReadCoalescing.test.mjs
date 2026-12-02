@@ -76,7 +76,7 @@ test('malformed or mismatched employee profiles reject every waiter and never be
 test('concurrent manager notification discovery still validates local role, shop and active state separately',async()=>{
  let calls=0;const profiles=[];
  const options={token:async()=> 'token',fetcher:async url=>{calls++;await flush();return response(url.pathname.endsWith('/list')?{list:[{roles:[{id:1,name:'公司管理员'}]}]}:{list:['yes','disabled','other','revoked'].map(userid=>({userid}))});},
-  profile:async input=>{profiles.push(input);return {userId:input.userId,active:true,roles:[{name:input.userId==='revoked'?'服务顾问':'公司管理员'}]};},find:async()=>undefined,snapshot:async()=>{},
+  profile:async input=>{profiles.push(input);return {userId:input.userId,active:true,roles:[{name:input.userId==='revoked'?'服务顾问':'公司管理员'}]};},find:async()=>({shopId:'s'}),snapshot:async()=>{},
   upsert:async({profile,mapping})=>({id:profile.userId,active:profile.userId!=='disabled',shopId:profile.userId==='other'?'elsewhere':mapping.shopId,roles:['manager']})};
  const result=await Promise.all([syncManagerRoster('s',options),syncManagerRoster('s',options)]);
  assert.deepEqual(result,[['yes'],['yes']]);assert.equal(calls,2);assert.ok(profiles.every(p=>p.coalesce===true));

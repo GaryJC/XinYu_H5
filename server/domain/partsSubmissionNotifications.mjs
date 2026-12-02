@@ -2,7 +2,7 @@ import {hasRole} from '../../shared/roles.mjs';
 import {actionParts} from './individualRepair.mjs';
 
 // A submission and its notifications are persisted in the same transaction.
-export function partsSubmissionNotifications(task,next,input,actor,people) {
+export function partsSubmissionNotifications(task,next,input,actor,people,{roleBroadcast=false}={}) {
   if(!['accept','record-parts'].includes(input.action))return [];
   const parts=actionParts(next,input,actor);
   if(!parts)return [];
@@ -14,8 +14,9 @@ export function partsSubmissionNotifications(task,next,input,actor,people) {
   const notices=[];
   if(edited||pending) {
     const notice=edited?(parts.mode==='none'?'维修工已将本次申请改为无需配件，请停止按原清单备料。':pending?'维修工已重新提交配件需求，请按最新清单备料；已备齐、已出库记录保留。':'维修工已更新申请，本批已无待备料项，请核对最新清单，停止按旧清单备料。'):'维修工已提交配件申请，请查看清单并安排备料。';
-    for(const person of people.filter(p=>p.active&&p.shopId===next.shopId&&hasRole(p,'warehouse'))) {
-      notices.push({recipient:person.id,kind:edited?'配件申请已更新':'配件申请',payload:{...scope,summary:`${parts.ownerName||parts.applicantName||actor.name}：${summary}`.slice(0,200),notice}});
+    const audience=roleBroadcast?[{role:'warehouse'}]:people.filter(p=>p.active&&p.shopId===next.shopId&&hasRole(p,'warehouse')).map(p=>({recipient:p.id}));
+    for(const target of audience) {
+      notices.push({...target,kind:edited?'配件申请已更新':'配件申请',payload:{...scope,summary:`${parts.ownerName||parts.applicantName||actor.name}：${summary}`.slice(0,200),notice}});
     }
   }
   // Editing bumps the request revision and can move indices. Refresh pickup

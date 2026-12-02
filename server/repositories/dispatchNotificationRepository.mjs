@@ -1,3 +1,5 @@
+import {liveRolesEnabled} from '../config/liveRoles.mjs';
+import {queueRoleBroadcast} from './dispatchRoleBroadcastRepository.mjs';
 import {canInspect,technicianIds} from '../domain/dispatchPolicy.mjs';
 import {dispatchReminderProjectKey,dispatchReminderProjects,dispatchReminderTargets,hasOnlyOutsourcedWorkRemaining} from '../domain/dispatchReminderTargets.mjs';
 import {hasDeclinedWork,hasPendingInspection} from '../../shared/repairProgress.mjs';
@@ -22,10 +24,11 @@ export async function enqueueInspectionCompletion(client,task,next,eventId,actor
         and i->>'inspectedAt' is not null and coalesce(i->>'executionMode','internal')<>'outsourced') limit 1`,[next.orderId,next.repairRound]);
     if(!history.rowCount)return;
   }
-  const recipients=people.filter(person=>canReceiveInspectionCompletion(next.shopId,person));
-  if(!recipients.length)return;
   const payload={orderId:next.orderId,shopId:next.shopId,dispatchNo:next.dispatchNo,plate:next.plate,repairRound:next.repairRound||0,
     actorName:actor.name,summary:next.items.map(item=>item.name).join('、').slice(0,200)};
+  if(liveRolesEnabled())return queueRoleBroadcast(client,{eventId,orderId:next.orderId,shopId:next.shopId,kind:inspectionCompletedKind,role:'frontdesk',payload});
+  const recipients=people.filter(person=>canReceiveInspectionCompletion(next.shopId,person));
+  if(!recipients.length)return;
   await client.query(`insert into dispatch_notifications(id,order_id,event_id,recipient_id,kind,payload)
     select recipient.id,$1,$2,recipient.user_id,$3,$4 from jsonb_to_recordset($5::jsonb) as recipient(id uuid,user_id text)
     on conflict(event_id,recipient_id,kind) do nothing`,[next.orderId,eventId,inspectionCompletedKind,JSON.stringify(payload),
@@ -49,6 +52,7 @@ export async function claimNotification(database=pool) {
   return rows[0];
 }
 export function notificationNextState(row,result) {
+  if(result.roleLookupFailed)return {status:'pending',delay:60};
   let status=result.status; let delay=null;
   if(status==='failed' && result.retryable && row.attempts<5) {status='pending';delay=Math.min(3600,30*2**row.attempts);}
   // Platform acceptance is retained without paid automatic result polling.
@@ -142,4 +146,9 @@ export async function hasSubmissionNotification(client,orderId,eventId,recipient
   where order_id=$1 and event_id=$2 and recipient_id=$3
    and kind in ('维修已提检','回审已提交','待检验') and status<>'failed' limit 1`,[orderId,eventId,recipientId]);
  return rows.length>0;
+}
+
+export async function legacyAssignmentRoles(row,db=pool) {
+  const {rows:[event]}=await db.query('select detail from dispatch_events where id=$1 and order_id=$2',[row.event_id,row.order_id]);
+  return event?.detail?.executionMode==='outsourced'?['advisor','manager']:['technician'];
 }

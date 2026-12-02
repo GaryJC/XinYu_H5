@@ -1,3 +1,5 @@
+import {liveRolesEnabled} from '../config/liveRoles.mjs';
+import {queueRoleBroadcast} from './dispatchRoleBroadcastRepository.mjs';
 import {randomUUID} from 'node:crypto';
 import {hasRole} from '../../shared/roles.mjs';
 import {normalizeVehicleIdentity} from './vehicleNameplateHistoryRepository.mjs';
@@ -14,10 +16,12 @@ export async function recordVehicleNameplate(client,task,actor,fileId,requestId,
   task.orderId,actor.id,actor.name,`nameplate:${requestId}`,JSON.stringify({fileId}), sourceFileId?'vehicle-nameplate-reuse':'vehicle-nameplate-upload',JSON.stringify({fileId,previousFileId,...(sourceFileId?{sourceFileId}:{})})
  ]);
  if(!previousFileId)return;
+ const payload={orderId:task.orderId,shopId:task.shopId,plate:task.plate,dispatchNo:task.dispatchNo,actorName:actor.name,fileId,summary:'车辆铭牌照片已重新上传，请按最新铭牌核对车型、发动机型号和 VIN。'};
+ if(liveRolesEnabled())return queueRoleBroadcast(client,{eventId:event.id,orderId:task.orderId,shopId:task.shopId,kind:'车辆铭牌已更新',role:'warehouse',payload});
  const {rows:people}=await client.query('select id,role,roles from users where active=true and shop_id=$1',[task.shopId]);
  for(const person of people.filter(person=>hasRole(person,'warehouse'))) {
   await client.query('insert into dispatch_notifications(id,order_id,event_id,recipient_id,kind,payload) values($1,$2,$3,$4,$5,$6) on conflict(event_id,recipient_id,kind) do nothing',[
-   randomUUID(),task.orderId,event.id,person.id,'车辆铭牌已更新',JSON.stringify({orderId:task.orderId,shopId:task.shopId,plate:task.plate,dispatchNo:task.dispatchNo,actorName:actor.name,fileId,summary:'车辆铭牌照片已重新上传，请按最新铭牌核对车型、发动机型号和 VIN。'})
+   randomUUID(),task.orderId,event.id,person.id,'车辆铭牌已更新',JSON.stringify(payload)
   ]);
  }
 }

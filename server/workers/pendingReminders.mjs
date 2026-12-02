@@ -1,13 +1,20 @@
+import {currentRoleUser} from '../integrations/dingtalk/liveRoles.mjs';
 import {pool} from '../database/pool.mjs';
 import {notificationConfiguration,sendWorkNotification} from '../integrations/dingtalk/notifications.mjs';
 import {pendingMessageBody} from '../integrations/dingtalk/pendingReminders.mjs';
 import {isBusinessTime,businessMinutesBetween} from '../domain/pendingReminders.mjs';
 import {pendingTraceRecorder,projectPendingEvents,queuePendingReminders,claimPendingDigest,sealPendingDigest,pendingDeliveryContext,finishPendingDelivery} from '../repositories/pendingReminderRepository.mjs';
-export async function deliverPendingDigest({database=pool,send=sendWorkNotification,env=process.env,claim=claimPendingDigest,seal=rows=>sealPendingDigest(database,rows),context=row=>pendingDeliveryContext(database,row),finish=(row,result)=>finishPendingDelivery(database,row,result)}={}){
+export async function deliverPendingDigest({database=pool,send=sendWorkNotification,env=process.env,claim=claimPendingDigest,seal=rows=>sealPendingDigest(database,rows),context=(row,verify)=>pendingDeliveryContext(database,row,verify),finish=(row,result)=>finishPendingDelivery(database,row,result)}={}){
  const rows=await claim();if(!rows.length)return false;
  const valid=[];let started=false;
  try{
-  for(const row of rows){const value=await context(row);if(!value.user?.dingtalk_user_id?.trim()){await finish(row,{status:'cancelled',error:'事项已处理、岗位变化或无钉钉账号'});continue;}valid.push({row,...value});}
+  const profiles=new Map();
+  const verify=user=>{
+   if(!user?.active)return user;
+   if(!profiles.has(user.dingtalk_user_id))profiles.set(user.dingtalk_user_id,currentRoleUser(user,{env}));
+   return profiles.get(user.dingtalk_user_id);
+  };
+  for(const row of rows){const value=await context(row,verify);if(!value.user?.dingtalk_user_id?.trim()){await finish(row,{status:'cancelled',error:'事项已处理、岗位变化或无钉钉账号'});continue;}valid.push({row,...value});}
   if(!valid.length)return true;
   const grouped=new Map();
   for(const v of valid){const key=`${v.subject.source_key}:${v.subject.target_id}:${v.slot.kind}`,item={kind:v.slot.kind,title:v.slot.title,level:v.row.level,error:v.slot.error,waitingMinutes:Math.floor(businessMinutesBetween(v.subject.entered_at))};const previous=grouped.get(key);if(previous){item.level=Math.max(previous.level,item.level);item.waitingMinutes=Math.max(previous.waitingMinutes,item.waitingMinutes);}grouped.set(key,item);}

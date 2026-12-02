@@ -136,5 +136,76 @@ test('durable notification batches preserve claims, snapshots, retries, partial 
    assert.equal(sends,1);assert.equal(recipients.split(',').length,2);assert.ok(!recipients.includes('ding-u2'));
    console.log('three-member batch local preparation/persistence ms',performance.now()-start);
   });
+  await t.test('live front desk broadcast defers inbox, selects by shop, and checks again after queueing',async()=>{
+   const {enqueueInspectionCompletion}=await import('../server/repositories/dispatchNotificationRepository.mjs');
+   const {processRoleBroadcast}=await import('../server/repositories/roleNotificationRepository.mjs');
+   const {transaction}=await import('../server/database/pool.mjs');
+   const transact=fn=>transaction(async client=>{
+    await client.query("set local repair.live_roles='on'");
+    return fn(client);
+   });
+   const env={APP_ENV:'test',DISPATCH_NOTIFICATION_MODE:'dingtalk',DINGTALK_AGENT_ID:'1',DINGTALK_APP_KEY:'fixture',DINGTALK_APP_SECRET:'fixture',DISPATCH_APP_URL:'https://example.test'};
+   const role='frontdesk',other='other';
+   await pool.query("update users set dingtalk_user_id='ding-u1' where id='u1'");
+   await pool.query("update users set active=true where id='u2'");
+   await pool.query("insert into users(id,name,role,roles,shop_id,dingtalk_user_id) values('other','other',$1,array[$1],$2,'ding-other')",[role,other]);
+   await pool.query("update users set role=$1,roles=array[$1] where id='u3'",[role]); // cached member, already revoked
+   const {rows:[event]}=await pool.query("insert into dispatch_events(order_id,actor_id,actor_name,request_id,request_body,action,detail) values('order','manager','manager',$1,'{}','inspect','{}') returning id",[randomUUID()]);
+   const next={orderId:'order',shopId:'s',stage:'维修完成',items:[{name:'维修',status:'已完工',inspectedAt:'2026-12-02'}]};
+   const inbox=async()=>(await pool.query('select recipient_id from personal_inbox where event_key=$1 order by recipient_id',['dispatch:'+event.id+':委托单检验完成'])).rows.map(r=>r.recipient_id);
+   const previous=process.env.DISPATCH_NOTIFICATION_MODE;
+   try{
+    process.env.DISPATCH_NOTIFICATION_MODE='dingtalk';
+    await transact(client=>enqueueInspectionCompletion(client,{stage:'待检验'},next,event.id,actor,[]));
+   }finally{if(previous===undefined)delete process.env.DISPATCH_NOTIFICATION_MODE;else process.env.DISPATCH_NOTIFICATION_MODE=previous;}
+   let reads=0;
+   await processRoleBroadcast({transact,list:async()=>{reads++;throw Error('offline');}});
+   assert.deepEqual(await inbox(),[]);
+   await pool.query('update dispatch_role_broadcasts set next_attempt_at=now() where event_id=$1',[event.id]);
+   await processRoleBroadcast({transact,list:async keys=>{
+    assert.deepEqual(keys,['frontdesk']);reads++;return {ids:['ding-u1','ding-u2','ding-other']};
+   }});
+   assert.equal(reads,2);assert.deepEqual(await inbox(),['u1','u2']);
+   const options={env,prepare:(row,verify)=>processNotification({claim:async()=>row,verify,prepareOnly:true}),finish:finishNotification};
+   await pool.query('update dispatch_notifications set attempts=6 where event_id=$1',[event.id]);
+   await deliverNotificationGroup('dispatch',{...options,list:async()=>{reads++;throw Error('offline');},send:()=>assert.fail('unverified send')});
+   const states=async()=>(await pool.query('select status from dispatch_notifications where event_id=$1 order by recipient_id',[event.id])).rows.map(r=>r.status);
+   assert.equal(reads,3);assert.deepEqual(await states(),['pending','pending']);
+   await pool.query('update dispatch_notifications set next_attempt_at=now() where event_id=$1',[event.id]);
+   let sent;
+   await deliverNotificationGroup('dispatch',{...options,list:async()=>{reads++;return {ids:['ding-u2']};},send:async(_row,ids)=>{sent=ids;return {status:'accepted',taskId:'test'};}});
+   assert.equal(reads,4);assert.equal(sent,'ding-u2');assert.deepEqual(await states(),['suppressed','accepted']);
+   assert.deepEqual(await inbox(),['u1','u2']);
+  });
+  await t.test('an existing bearer session loses its role on the next protected request and upstream failure returns 503',async()=>{
+   const {authenticateRequest,createTokenForUser}=await import('../server/auth.mjs');
+   const {createAuthSession,findUserById}=await import('../server/repositories/userRepository.mjs');
+   const {requireAnyRole}=await import('../server/domain/accessPolicy.mjs');
+   const savedEnv={...process.env},originalFetch=globalThis.fetch;
+   try{
+    Object.assign(process.env,{DINGTALK_APP_KEY:'fixture',DINGTALK_APP_SECRET:'fixture',DISPATCH_NOTIFICATION_MODE:'dingtalk',JWT_SECRET:'fixture-session-secret'});
+    const token=createTokenForUser('u3');
+    await createAuthSession({token,userId:'u3',expiresAt:new Date(Date.now()+60000)});
+    let roles=[{id:7,name:'前台业务员'}],offline=false,profiles=0;
+    globalThis.fetch=async url=>{
+     if(url.pathname.endsWith('/gettoken'))return Response.json({errcode:0,access_token:'fixture'});
+     assert.ok(url.pathname.endsWith('/user/get'));profiles++;
+     if(offline)throw Error('offline');
+     return Response.json({errcode:0,result:{userid:'ding-u3',role_list:roles}});
+    };
+    const request={headers:{authorization:'Bearer '+token}};
+    requireAnyRole(await authenticateRequest(request),['frontdesk']);
+    roles=[];const user=await authenticateRequest(request);
+    assert.throws(()=>requireAnyRole(user,['frontdesk']),error=>error.status===403);
+    assert.deepEqual((await findUserById('u3')).roles,['employee']);
+    offline=true;await assert.rejects(()=>authenticateRequest(request),error=>error.status===503);
+    assert.equal(profiles,3);
+   }finally{
+    globalThis.fetch=originalFetch;
+    for(const key of ['DINGTALK_APP_KEY','DINGTALK_APP_SECRET','DISPATCH_NOTIFICATION_MODE','JWT_SECRET']){
+     if(savedEnv[key]===undefined)delete process.env[key];else process.env[key]=savedEnv[key];
+    }
+   }
+  });
  }finally{if(pool)await pool.end();await admin.query(`drop database if exists "${name}" with(force)`);await admin.end();}
 });

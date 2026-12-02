@@ -43,7 +43,7 @@ test('scheduler roster selects only service advisors and managers and preserves 
  const {syncSchedulerRoster}=await import('../server/integrations/dingtalk/schedulerRoster.mjs');
  const profiles=['服务顾问','公司管理员','服务顾问','服务顾问'].map((name,index)=>({userId:String(index),active:true,roles:[{id:String(index),name}]}));
  const audience=await syncSchedulerRoster('s',{list:async()=>({ids:['0','1','2','3'],accessToken:''}),profile:async({userId})=>profiles[Number(userId)],find:async id=>id==='0'?undefined:{id,active:id!=='2',shopId:id==='3'?'other':'s'},snapshot:async()=>{},upsert:async({profile,mapping,existingUser})=>({id:profile.userId,role:mapping.role,shopId:mapping.shopId,active:profile.active&&existingUser?.active!==false})});
- assert.deepEqual(audience,['0','1']);
+ assert.deepEqual(audience,['1'],'an unknown account does not acquire the store that requested the broadcast');
 });
 
 test('inspection role discovery reads only inspector members, including dual memberships',async()=>{

@@ -5,7 +5,7 @@ const {queueInsuranceReminders,deliverInsuranceReminder,startVehicleInsuranceNot
 test('disabled notification mode performs no insurance database, roster or sending work',async()=>{
  const unexpected=()=>assert.fail('insurance notifications must not perform I/O');
  const database={query:unexpected},env={DISPATCH_NOTIFICATION_MODE:'disabled'};
- await queueInsuranceReminders({database,env,sync:unexpected});
+ await queueInsuranceReminders({database,env,list:unexpected});
  assert.equal(await deliverInsuranceReminder({database,env,send:unexpected}),false);
  await startVehicleInsuranceNotifications()();
 });

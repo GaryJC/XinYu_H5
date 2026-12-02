@@ -56,13 +56,13 @@ export async function cacheTender(db, id, revision, summary) {
     set revision=excluded.revision, summary=excluded.summary, read_at=now()`, [id, revision, summary]);
 }
 
-export async function tenderEmployeeRecipients(db) {
+export async function tenderEmployeeRecipients(db,liveIds=null) {
   const { rows } = await db.query(`
     select distinct dingtalk_user_id from users
     where active and dingtalk_user_id ~ '^[A-Za-z0-9_-]+$'
-      and (case when cardinality(roles)>0 then roles else array[role] end)
-        && $1::text[]
-    order by dingtalk_user_id`, [repairTenderRoles]);
+      and (case when $2::text[] is null then (case when cardinality(roles)>0 then roles else array[role] end) && $1::text[]
+        else dingtalk_user_id=any($2) end)
+    order by dingtalk_user_id`, [repairTenderRoles,liveIds]);
   return rows.map(row => row.dingtalk_user_id);
 }
 

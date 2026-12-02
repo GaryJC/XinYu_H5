@@ -16,8 +16,8 @@ export async function queueInsurance(database, car, ids) {
     from company_vehicles v join users u on u.shop_id=v.shop_id
     where v.id=$2 and v.active and v.insurance_end=$3
       and v.insurance_end - (now() at time zone 'Asia/Shanghai')::date=$4 and $4 in (1,7)
-      and u.active and (u.role='frontdesk' or 'frontdesk'=any(u.roles))
-      and ($5::text[] is null or u.id=any($5))
+      and u.active and (case when $5::text[] is null then u.role='frontdesk' or 'frontdesk'=any(u.roles)
+        else u.dingtalk_user_id=any($5) end)
     on conflict(vehicle_id,insurance_end,milestone,recipient_id) do update
       set status='pending',next_attempt_at=now(),error='',retryable=false,locked_until=null,lease_id=null
       where vehicle_insurance_notifications.status='suppressed'

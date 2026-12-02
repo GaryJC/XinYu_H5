@@ -1,3 +1,4 @@
+import {liveRolesEnabled} from '../config/liveRoles.mjs';
 import pg from "pg";
 import {measureStage} from "../http/requestTiming.mjs";
 import { requiredEnv } from "../config/env.mjs";
@@ -6,6 +7,7 @@ const { Pool } = pg;
 
 export const pool = new Pool({
   connectionString: requiredEnv("DATABASE_URL"),
+  options: liveRolesEnabled() ? undefined : '-c repair.live_roles=off',
   connectionTimeoutMillis: 5000
 });
 

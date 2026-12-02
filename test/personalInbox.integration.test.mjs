@@ -7,7 +7,7 @@ test('personal inbox commits independently, deduplicates and isolates read state
  const name=`inbox_${randomUUID().replaceAll('-','')}`;let db,pool;
  try{
   await admin.query(`create database "${name}"`);url.pathname=`/${name}`;process.env.DATABASE_URL=url.toString();
-  db=new pg.Client({connectionString:url.toString()});await db.connect();
+  db=new pg.Client({connectionString:url.toString(),options:'-c repair.live_roles=off'});await db.connect();
   for(const file of (await readdir('supabase/migrations')).filter(f=>f.endsWith('.sql')&&f!=='202608070005_remove_obsolete_runfeng_sync_role.sql').sort())await db.query(await readFile(`supabase/migrations/${file}`,'utf8'));
   ({pool}=await import('../server/database/pool.mjs'));
   const {readInbox,markInboxRead,readPersonalWorkbench}=await import('../server/repositories/personalWorkbenchRepository.mjs');

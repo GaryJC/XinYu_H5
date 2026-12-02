@@ -30,13 +30,14 @@ export async function queueTripRecipients(job,managerIds,runTransaction) {
     const {rows}=await database.query('select id,shop_id as "shopId",active,role,roles from users where shop_id=$1 and active',[trip.shopId]);
     const targets=rows.filter(user=>tripNotificationRecipient(job.action,trip,user,job.payload)&&(!tripManagerFanout(job.action)||!managerIds||managerIds.includes(user.id)));
     if(!targets.length)throw new Error('本店暂无有效通知接收人，请核对管理员和申请人的在职状态');
+    if(managerIds)await database.query("set local repair.verified_inbox='on'");
     for(const user of targets)await database.query('insert into vehicle_trip_notifications(id,job_id,recipient_id) values($1,$2,$3) on conflict(job_id,recipient_id) do nothing',[randomUUID(),job.id,user.id]);
     await database.query("update vehicle_trip_notification_jobs set status='queued',error='',locked_until=null,lease_id=null,next_attempt_at=null where id=$1",[job.id]);
   });
 }
-export async function failTripResolution(job,error,database) {
-  await database.query(`update vehicle_trip_notification_jobs set status=case when attempts<5 then 'pending' else 'failed' end,
-    error=$3,next_attempt_at=case when attempts<5 then now()+interval '1 minute' else null end,locked_until=null,lease_id=null where id=$1 and lease_id=$2`,[job.id,job.lease_id,error]);
+export async function failTripResolution(job,error,database,roleLookupFailed=false) {
+  await database.query(`update vehicle_trip_notification_jobs set status=case when attempts<5 or $4 then 'pending' else 'failed' end,
+    error=$3,next_attempt_at=case when attempts<5 or $4 then now()+interval '1 minute' else null end,locked_until=null,lease_id=null where id=$1 and lease_id=$2`,[job.id,job.lease_id,error,roleLookupFailed]);
 }
 export async function claimTripDelivery(database) {
   return (await database.query(`with candidate as (

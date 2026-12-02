@@ -1,3 +1,4 @@
+import {currentRoleUser} from './integrations/dingtalk/liveRoles.mjs';
 import { getDingTalkAccessToken } from "./integrations/dingtalk/accessToken.mjs";
 import crypto from "node:crypto";
 import { HttpError } from "./http/HttpError.mjs";
@@ -6,6 +7,7 @@ import {
   findUserByDingTalkUserId,
   findUserById,
   findActiveSessionUser,
+  saveVerifiedRoles,
   markUserLogin,
   saveDingTalkUserSnapshot,
   upsertDevelopmentUser,
@@ -103,7 +105,7 @@ function defaultHomeRoute(role) {
   return role === "employee" ? "vehicle-trips" : role === "advisor" ? "order-create" : "workbench";
 }
 
-export async function authenticateRequest(req) {
+export async function authenticateRequest(req,{verifyRoles=true}={}) {
   const header = req.headers.authorization || "";
   const match = header.match(/^Bearer\s+(.+)$/i);
   if (!match) return null;
@@ -115,7 +117,18 @@ export async function authenticateRequest(req) {
   if (!payload) throw new HttpError(401, "登录已失效，请重新进入钉钉应用");
   const user = await findActiveSessionUser(token, payload.userId);
   if (!user || !user.active) throw new HttpError(401, "登录用户不存在或已停用");
-  return user;
+  if(!verifyRoles)return user;
+  let verified;
+  try {verified=await currentRoleUser(user,{coalesce:false});}
+  catch {throw new HttpError(503,'暂时无法核对钉钉角色，请稍后重试');}
+  if(!verified.active)throw new HttpError(403,'当前账号无有效钉钉身份');
+  if(verified!==user&&(user.role!==verified.role||JSON.stringify(user.roles)!==JSON.stringify(verified.roles)
+      ||Boolean(user.inspectorRoleMember)!==verified.inspectorRoleMember
+      ||Boolean(user.outsourcingRoleMember)!==verified.outsourcingRoleMember)) {
+    if(!await saveVerifiedRoles(verified))throw new HttpError(403,'当前账号状态已变化');
+  }
+  const {dingTalkRoles,...actor}=verified;
+  return actor;
 }
 
 async function verifySessionToken(token) {

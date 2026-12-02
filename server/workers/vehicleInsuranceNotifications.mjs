@@ -1,18 +1,18 @@
+import {currentRoleUser,listDingTalkRoleMembers,RoleLookupError} from '../integrations/dingtalk/liveRoles.mjs';
 import { pool } from '../database/pool.mjs';
 import { notificationConfiguration, sendWorkNotification } from '../integrations/dingtalk/notifications.mjs';
-import { syncManagerRoster } from '../integrations/dingtalk/managerRoster.mjs';
 import { insuranceMessageBody } from '../integrations/dingtalk/vehicleInsuranceNotifications.mjs';
 import { dueInsurance, queueInsurance, claimInsurance, sealInsurance, insuranceContext, finishInsurance } from '../repositories/vehicleInsuranceRepository.mjs';
 import { hasRole } from '../../shared/roles.mjs';
 import { insuranceReminder } from '../../shared/vehicleInsurance.mjs';
 
-export async function queueInsuranceReminders({ database = pool, sync = syncManagerRoster, env = process.env } = {}) {
+export async function queueInsuranceReminders({ database = pool, list = listDingTalkRoleMembers, env = process.env } = {}) {
   const mode = notificationConfiguration(env);
   if (mode === 'disabled') return;
   const shops = new Map();
   for (const car of await dueInsurance(database)) {
     if (mode === 'dingtalk' && !shops.has(car.shop_id)) {
-      shops.set(car.shop_id, await sync(car.shop_id, { roleKeys: ['frontdesk'] }));
+      shops.set(car.shop_id, (await list(['frontdesk'],{coalesce:true})).ids);
     }
     await queueInsurance(database, car, shops.get(car.shop_id));
   }
@@ -25,7 +25,7 @@ export async function deliverInsuranceReminder({ database = pool, send = sendWor
   let result;
   let started = false;
   try {
-    const context = await insuranceContext(database, row);
+    const context = await currentRoleUser(await insuranceContext(database, row),{env});
     if (!context?.active || !context.vehicle_active || context.shop_id !== context.vehicle_shop ||
         !hasRole(context, 'frontdesk') || context.end_date !== row.end_date ||
         insuranceReminder(context.end_date) !== row.milestone) {
@@ -38,9 +38,9 @@ export async function deliverInsuranceReminder({ database = pool, send = sendWor
       result = await send({ ...row, payload: context }, context.dingtalk_user_id,
         { env, buildMessage: insuranceMessageBody, source: 'vehicle-insurance' });
     }
-  } catch {
+  } catch(error) {
     result = started ? { status: 'unknown', error: '发送结果不确定，请核对通知记录' }
-      : { status: 'failed', error: '发送前校验失败，将重试', retryable: true };
+      : { status: 'failed', error: '发送前校验失败，将重试', retryable: true,...(error instanceof RoleLookupError?{roleLookupFailed:true}:{}) };
   }
   await finishInsurance(database, row, result);
   return true;

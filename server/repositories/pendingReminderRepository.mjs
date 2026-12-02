@@ -1,3 +1,4 @@
+import {currentRoleUser,liveRolesEnabled,listDingTalkRoleMembers} from '../integrations/dingtalk/liveRoles.mjs';
 import {randomUUID} from 'node:crypto';
 import {finishNotificationTrace} from './notificationUsageRepository.mjs';
 import {notificationNextState} from './dispatchNotificationRepository.mjs';
@@ -47,13 +48,29 @@ export async function pendingUsers(db,shop){
   where active and shop_id=$1 and nullif(btrim(dingtalk_user_id),'') is not null`,[shop])).rows;
 }
 export async function queuePendingReminders(now=new Date(),runTransaction=transaction){
+ let memberships;
+ if(liveRolesEnabled()){
+  const due=await pool.query('select 1 from personal_pending_subjects where closed_at is null and eligible and next_reminder_at<=$1 limit 1',[now]);
+  if(!due.rowCount)return 0;
+  memberships=await Promise.all(['manager','advisor','frontdesk'].map(async role=>{
+   const {ids}=await listDingTalkRoleMembers([role],{coalesce:true});
+   return [role,new Set(ids)];
+  }));
+ }
  return runTransaction(async db=>{
   const rows=(await db.query('select * from personal_pending_subjects where closed_at is null and eligible and next_reminder_at<=$1 order by next_reminder_at,id limit 100 for update skip locked',[now])).rows;
   const users=new Map();
   for(const row of rows){
    const snapshot=await currentPendingSnapshot(db,row.source_key,row.target_id),slot=pendingSnapshotSlots(snapshot).find(s=>s.key===row.slot_key);
    if(!slot){await db.query('update personal_pending_subjects set closed_at=$2,next_reminder_at=null where id=$1',[row.id,now]);continue;}
-   if(!users.has(row.shop_id))users.set(row.shop_id,await pendingUsers(db,row.shop_id));
+   if(!users.has(row.shop_id)){
+    let people=await pendingUsers(db,row.shop_id);
+    if(memberships)people=people.map(user=>{
+     const roles=memberships.filter(([,ids])=>ids.has(user.dingtalk_user_id)).map(([role])=>role);
+     return {...user,roles,role:roles[0]||'employee',inspectorRoleMember:roles.includes('advisor')};
+    });
+    users.set(row.shop_id,people);
+   }
    const stage=row.level<2?String(row.level):new Date(now.getTime()+8*3600000).toISOString().slice(0,10);
    // Daily digests return to the actual handler; escalation adds administrators once.
    const audience=users.get(row.shop_id).filter(u=>reminderRecipient(slot,snapshot,u,row.level===1?1:0));
@@ -101,10 +118,11 @@ export async function finishPendingDelivery(db,row,result){
    where id=$1 and lease_id=$5 and (status='unknown' or (status='pending' and lease_until>now()))`,
  [row.id,status,result.taskId||null,result.error||'',row.lease_id,delay]);
 }
-export async function pendingDeliveryContext(db,row){const subject=(await db.query('select * from personal_pending_subjects where id=$1',[row.subject_id])).rows[0];if(!subject||subject.closed_at)return {};
+export async function pendingDeliveryContext(db,row,verify=currentRoleUser){const subject=(await db.query('select * from personal_pending_subjects where id=$1',[row.subject_id])).rows[0];if(!subject||subject.closed_at)return {};
  const snapshot=await currentPendingSnapshot(db,subject.source_key,subject.target_id),slot=pendingSnapshotSlots(snapshot).find(s=>s.key===subject.slot_key);
  const {rows:[user]}=await db.query(`select ${pendingUserFields} from users where id=$1 and shop_id=$2 and active`,[row.recipient_id,subject.shop_id]);
- return slot&&reminderRecipient(slot,snapshot,user,row.level===1?1:0)?{subject,snapshot,slot,user}:{};
+ const verified=await verify(user);
+ return slot&&reminderRecipient(slot,snapshot,verified,row.level===1?1:0)?{subject,snapshot,slot,user:verified}:{};
 }
 export async function addEscalatedTodos(db,user,todos){
  if(!user.active)return;

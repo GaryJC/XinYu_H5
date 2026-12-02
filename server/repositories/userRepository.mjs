@@ -1,6 +1,6 @@
 import { outsourcingMembership } from './outsourcingMembership.mjs';
 import crypto from "node:crypto";
-import { pool } from "../database/pool.mjs";
+import { pool, transaction } from "../database/pool.mjs";
 
 export async function listUsers(shopId) {
   const { rows } = await pool.query(
@@ -275,4 +275,17 @@ function hashToken(token) {
 function formatDate(value) {
   if (!value) return "";
   return new Date(value).toLocaleString("zh-CN", { hour12: false });
+}
+
+export async function saveVerifiedRoles(user) {
+  // Some business actions reload the actor under their own row lock.
+  return transaction(async db=>{
+    const result=await db.query(`update users set role=$3, roles=$4, inspector_role_member=$5
+      where id=$1 and dingtalk_user_id=$2 and shop_id=$6 and active returning id`,
+      [user.id,user.dingtalkUserId,user.role,user.roles,user.inspectorRoleMember,user.shopId]);
+    if(!result.rowCount)return false;
+    await db.query(`update dingtalk_user_snapshots set role_list=$2,synced_at=now() where dingtalk_user_id=$1`,
+      [user.dingtalkUserId,JSON.stringify(user.dingTalkRoles)]);
+    return true;
+  });
 }

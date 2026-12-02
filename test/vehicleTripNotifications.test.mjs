@@ -41,7 +41,7 @@ test('all trip messages link to the exact request with enterprise context and re
 });
 async function runWorker({row={},context={},...extra}={}) {
  let result,sends=0,queries=0;
- await processTripNotification({env,claim:async()=>({id:'n',recipient_id:'m',previous_status:'pending',attempts:1,polls:0,...row}),
+ await processTripNotification({env,verify:async user=>user,claim:async()=>({id:'n',recipient_id:'m',previous_status:'pending',attempts:1,polls:0,...row}),
   context:typeof context==='function'?context:async()=>({job:{action:'create',payload:trip},trip,user:manager,...context}),
   send:async(notification,recipient,options)=>{sends++;assert.equal(recipient,'ding-m');assert.equal(options.buildMessage,vehicleTripMessageBody);return {status:'accepted',taskId:'1'};},
   query:async()=>{queries++;return {status:'sent'};},finish:async(_,value)=>{result=value;},...extra});
@@ -85,4 +85,10 @@ test('obsolete return rounds never revive after resubmission', async()=>{
  assert.equal(tripNotificationRecipient('create',trip,manager,{...trip,status:'用车中'}),false);
  const {sends,result}=await runWorker({context:{trip:latest,job:{action:'return',payload:{...latest,returnRound:1}}}});
  assert.equal(sends,0);assert.equal(result.status,'suppressed');
+});
+
+test('revoking the manager role during a queued approval notice prevents sending',async()=>{
+ const delivery=await runWorker({verify:async user=>({...user,role:'employee',roles:['employee']})});
+ assert.equal(delivery.sends,0);
+ assert.equal(delivery.result.retryable,false);
 });

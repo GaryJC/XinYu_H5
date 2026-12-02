@@ -88,7 +88,7 @@ export async function handleApiRequest(req, res, url) {
   }
 
   if (!url.pathname.startsWith("/api/")) return false;
-  const currentUser = requireAuthenticatedUser(await authenticateRequest(req));
+  const currentUser = requireAuthenticatedUser(await authenticateRequest(req,{verifyRoles:!['/api/inbox','/api/inbox/read'].includes(url.pathname)}));
 
   if (await handleNotifications(req, res, url, currentUser)) return true;
 

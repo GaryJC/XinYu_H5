@@ -16,7 +16,9 @@ export async function getDingTalkUserProfile({ userId, accessToken, coalesce=fal
     });
     const payload = await response.json().catch(() => null);
     if (!response.ok || payload?.errcode !== 0 || !payload.result || typeof payload.result !== 'object' || Array.isArray(payload.result)
-      || String(payload.result.userid || '') !== String(userId)) {
+      || String(payload.result.userid || '') !== String(userId)
+      || (payload.result.role_list!=null && (!Array.isArray(payload.result.role_list)
+        || payload.result.role_list.some(role=>role?.id==null || typeof role.name!=='string')))) {
       throw new HttpError(502, `获取钉钉员工详情失败：${payload?.errmsg || response.status}`);
     }
     return payload;

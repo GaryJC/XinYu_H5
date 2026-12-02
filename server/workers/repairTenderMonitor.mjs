@@ -1,3 +1,5 @@
+import {listDingTalkRoleMembers,currentRoleUser} from '../integrations/dingtalk/liveRoles.mjs';
+import {hasAnyRole,repairTenderRoles} from '../../shared/roles.mjs';
 import { sendGroupMarkdown, signedGroupWebhook } from '../integrations/dingtalk/groupMessages.mjs';
 import { publicNotices } from '../integrations/qingdaoProcurement/publicNotices.mjs';
 import { notificationConfiguration, sendWorkNotification } from '../integrations/dingtalk/notifications.mjs';
@@ -31,6 +33,13 @@ async function deliverNotification(db, row, group, env) {
     return;
   }
   const payload = { ...row, notices: open.sort((a, b) => a.deadline - b.deadline) };
+  if(recipient!==group?.key){
+    const user=await currentRoleUser({active:true,dingtalk_user_id:recipient},{env});
+    if(!user.active||!hasAnyRole(user,repairTenderRoles)){
+      await updateTenderNotification(db,row,'skipped');
+      return;
+    }
+  }
   await updateTenderNotification(db, row, 'sending', null, payload.notices);
   const result = group?.key === recipient
     ? await sendGroupMarkdown(group, tenderMarkdown(payload))
@@ -69,7 +78,7 @@ export function startRepairTenderMonitor(env = process.env) {
   if (env.REPAIR_TENDER_ENABLED !== 'true' && !notifyEmployees && !group) return async () => {};
 
   async function recipientsFor(db) {
-    const recipients = notifyEmployees ? await tenderEmployeeRecipients(db) : [];
+    const recipients = notifyEmployees ? await tenderEmployeeRecipients(db,(await listDingTalkRoleMembers(repairTenderRoles,{coalesce:true})).ids) : [];
     if (group) recipients.push(group.key);
     return recipients;
   }

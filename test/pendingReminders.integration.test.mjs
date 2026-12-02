@@ -5,7 +5,7 @@ test('pending lifecycle persists committed transitions, excludes history, dedupl
  const admin=new pg.Client({connectionString:adminUrl});await admin.connect();const name='pending_'+randomUUID().replaceAll('-','');let db,pool;
  try{
  await admin.query(`create database "${name}"`);url.pathname='/'+name;process.env.DATABASE_URL=url.toString();
- db=new pg.Client({connectionString:url.toString()});await db.connect();
+ db=new pg.Client({connectionString:url.toString(),options:'-c repair.live_roles=off'});await db.connect();
  const files=(await readdir('supabase/migrations')).filter(f=>f.endsWith('.sql')&&f!=='202608070005_remove_obsolete_runfeng_sync_role.sql').sort();
  const reminderMigrations=files.filter(f=>f.includes('_personal_pending_reminders')||f.includes('_pending_reminder_'));
  for(const f of files.filter(f=>!reminderMigrations.includes(f)))await db.query(await readFile('supabase/migrations/'+f,'utf8'));

@@ -45,7 +45,8 @@ export async function sealNotificationBatch(source,members,messageHash,runTransa
   if(rows.length!==members.length||rows.some(r=>{const i=ids.indexOf(r.id);return r.lease_id!==leases[i]||r.dingtalk_user_id!==members[i].recipient;}))throw Error('Batch lease or recipient changed');
   if(source==='dispatch'&&rows.some(user=>{
    const {kind,payload}=members[ids.indexOf(user.id)].row;
-   if(kind===inspectionCompletedKind)return !canReceiveInspectionCompletion(payload.shopId,user);
+   if(kind===inspectionCompletedKind)return members[ids.indexOf(user.id)].liveBroadcastRole==='frontdesk'
+     ? user.shopId!==payload.shopId : !canReceiveInspectionCompletion(payload.shopId,user);
    return inspectionRequestKinds.includes(kind)&&!isInspectionRequestRecipient(user);
   }))throw Error('Inspection notification recipient changed');
   await db.query('insert into notification_delivery_batches(id,source,message_hash) values($1,$2,$3)',[id,source,messageHash]);
