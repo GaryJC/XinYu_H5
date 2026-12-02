@@ -119,7 +119,7 @@ export async function authenticateRequest(req,{verifyRoles=true}={}) {
   if (!user || !user.active) throw new HttpError(401, "登录用户不存在或已停用");
   if(!verifyRoles)return user;
   let verified;
-  try {verified=await currentRoleUser(user,{coalesce:false});}
+  try {verified=await currentRoleUser(user,{coalesce:req.method==='GET'});}
   catch {throw new HttpError(503,'暂时无法核对钉钉角色，请稍后重试');}
   if(!verified.active)throw new HttpError(403,'当前账号无有效钉钉身份');
   if(verified!==user&&(user.role!==verified.role||JSON.stringify(user.roles)!==JSON.stringify(verified.roles)

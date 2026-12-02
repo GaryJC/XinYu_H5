@@ -1,4 +1,4 @@
-import {currentRoleUser,liveRolesEnabled,RoleLookupError} from '../integrations/dingtalk/liveRoles.mjs';
+import {notificationRoleUser,liveRolesEnabled,RoleLookupError} from '../integrations/dingtalk/liveRoles.mjs';
 import {deliverNotificationGroup} from './notificationBatches.mjs';
 import {pool,transaction} from '../database/pool.mjs';
 import {notificationConfiguration,sendWorkNotification} from '../integrations/dingtalk/notifications.mjs';
@@ -14,7 +14,7 @@ export async function resolveTripRecipients({database=pool,runTransaction=transa
   } catch(error) {await failTripResolution(job,error.message,database,error instanceof RoleLookupError);}
   return true;
 }
-export async function processTripNotification({database=pool,claim=()=>claimTripDelivery(database),context=row=>tripDeliveryContext(row,database),finish=(row,result)=>finishTripDelivery(row,result,database),send=sendWorkNotification,env=process.env,verify=user=>currentRoleUser(user,{env}),prepareOnly=false}={}) {
+export async function processTripNotification({database=pool,claim=()=>claimTripDelivery(database),context=row=>tripDeliveryContext(row,database),finish=(row,result)=>finishTripDelivery(row,result,database),send=sendWorkNotification,env=process.env,verify=user=>notificationRoleUser(user,{env}),prepareOnly=false}={}) {
   const row=await claim();if(!row)return false;
   let result,deliveryUserId,started=false;
   try {
@@ -31,13 +31,19 @@ export async function processTripNotification({database=pool,claim=()=>claimTrip
   await finish(row,result);return true;
 }
 export function startVehicleTripNotifications() {
-  if(notificationConfiguration()==='disabled'&&!liveRolesEnabled())return async()=>{};
-  let running,stopped=false;
-  const tick=()=>{if(running||stopped)return;running=(async()=>{
-    for(let i=0;i<10&&!stopped;i++)if(!await resolveTripRecipients())break;
-    if(notificationConfiguration()==='disabled')return;
-    for(let i=0;i<10&&!stopped;i++)if(!await deliverNotificationGroup('vehicle-trip',{prepare:(row,verify)=>processTripNotification({claim:async()=>row,prepareOnly:true,verify}),finish:(row,result)=>finishTripDelivery(row,result,pool),buildMessage:vehicleTripMessageBody}))break;
-  })().catch(e=>console.error('出车申请通知：',e.message)).finally(()=>{running=undefined;});};
+  const mode=notificationConfiguration();
+  if(mode==='disabled'&&!liveRolesEnabled())return async()=>{};
+  let resolving,delivering,stopped=false;
+  const reportError=e=>console.error('出车申请通知：',e.message);
+  const tick=()=>{
+    if(stopped)return;
+    if(!resolving)resolving=(async()=>{
+      for(let i=0;i<10&&!stopped;i++)if(!await resolveTripRecipients())break;
+    })().catch(reportError).finally(()=>{resolving=undefined;});
+    if(mode!=='disabled'&&!delivering)delivering=(async()=>{
+      for(let i=0;i<10&&!stopped;i++)if(!await deliverNotificationGroup('vehicle-trip',{prepare:(row,verify)=>processTripNotification({claim:async()=>row,prepareOnly:true,verify}),finish:(row,result)=>finishTripDelivery(row,result,pool),buildMessage:vehicleTripMessageBody}))break;
+    })().catch(reportError).finally(()=>{delivering=undefined;});
+  };
   const timer=setInterval(tick,5000);timer.unref();tick();
-  return async()=>{stopped=true;clearInterval(timer);await running;};
+  return async()=>{stopped=true;clearInterval(timer);await Promise.all([resolving,delivering]);};
 }

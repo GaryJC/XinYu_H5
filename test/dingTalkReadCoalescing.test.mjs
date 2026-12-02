@@ -81,3 +81,45 @@ test('concurrent manager notification discovery still validates local role, shop
  const result=await Promise.all([syncManagerRoster('s',options),syncManagerRoster('s',options)]);
  assert.deepEqual(result,[['yes'],['yes']]);assert.equal(calls,2);assert.ok(profiles.every(p=>p.coalesce===true));
 });
+
+test('notification roster and profile snapshots expire and an unsuccessful refresh cannot reuse them',async t=>{
+ const {listNotificationRoleMembers,notificationRoleUser,currentRoleUser}=await import('../server/integrations/dingtalk/liveRoles.mjs');
+ let now=1000, members=['desk'], profileRoles=[{id:1,name:'前台业务员'}], offline=false;
+ const counts={catalog:0,members:0,profile:0};
+ t.mock.method(Date,'now',()=>now);
+ const fetcher=async url=>{
+  if(url.pathname.endsWith('/simplelist')){
+   counts.members++;
+   if(offline)throw Error('unavailable');
+   return response({list:members.map(userid=>({userid}))});
+  }
+  if(url.pathname.endsWith('/role/list')){
+   counts.catalog++;
+   return response({list:[{roles:[{id:1,name:'前台业务员'}]}]});
+  }
+  counts.profile++;
+  return response({userid:'desk',role_list:profileRoles});
+ };
+ const options={fetcher,token:async()=>'key',env:{APP_ENV:'production'}};
+ const roster=()=>listNotificationRoleMembers(['frontdesk'],options);
+ const user={active:true,dingtalkUserId:'desk'};
+ const profile=()=>notificationRoleUser(user,options);
+ assert.deepEqual((await roster()).ids,['desk']);
+ assert.deepEqual((await profile()).roles,['frontdesk']);
+ members=[];profileRoles=[];
+ assert.deepEqual((await roster()).ids,['desk']);
+ assert.deepEqual((await profile()).roles,['frontdesk']);
+ const fresh=await currentRoleUser(user,{...options,profile:input=>getDingTalkUserProfile({...input,fetcher})});
+ assert.deepEqual(fresh.roles,['employee'],'authorization bypasses the notification profile cache');
+ assert.deepEqual(counts,{catalog:1,members:1,profile:2});
+ now+=299_999;
+ assert.deepEqual((await roster()).ids,['desk']);
+ assert.deepEqual((await profile()).roles,['frontdesk']);
+ assert.deepEqual(counts,{catalog:1,members:1,profile:2});
+ now+=1;offline=true;
+ await assert.rejects(roster,/unavailable/);
+ offline=false;
+ assert.deepEqual((await roster()).ids,[]);
+ assert.deepEqual((await profile()).roles,['employee']);
+ assert.deepEqual(counts,{catalog:3,members:3,profile:3});
+});

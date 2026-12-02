@@ -1,8 +1,8 @@
 import {randomUUID} from 'node:crypto';
 import {pool,transaction} from '../database/pool.mjs';
-import {listDingTalkRoleMembers} from '../integrations/dingtalk/liveRoles.mjs';
+import {listNotificationRoleMembers} from '../integrations/dingtalk/liveRoles.mjs';
 
-export async function processRoleBroadcast({db=pool,transact=transaction,list=listDingTalkRoleMembers}={}) {
+export async function processRoleBroadcast({db=pool,transact=transaction,list=listNotificationRoleMembers}={}) {
   const lease=randomUUID();
   const {rows:[job]}=await db.query(`with due as (select event_id,kind from dispatch_role_broadcasts
     where next_attempt_at<=now() order by next_attempt_at for update skip locked limit 1)
@@ -10,7 +10,7 @@ export async function processRoleBroadcast({db=pool,transact=transaction,list=li
     from due where j.event_id=due.event_id and j.kind=due.kind returning j.*`,[lease]);
   if(!job)return false;
   try {
-    const {ids}=await list([job.role],{coalesce:true});
+    const {ids}=await list([job.role]);
     await transact(async client=>{
       const owned=await client.query('delete from dispatch_role_broadcasts where event_id=$1 and kind=$2 and lease_id=$3',[job.event_id,job.kind,lease]);
       if(!owned.rowCount)return;

@@ -6,7 +6,7 @@ import { applicationRoles, orderCreatorRoles } from "../../shared/roles.mjs";
 import { businessAnalytics, businessAnalyticsOrders } from '../services/businessAnalyticsService.mjs';
 import { onsiteDashboard } from '../services/onsiteDashboardService.mjs';
 import { operationsDashboard } from "../services/operationsDashboardService.mjs";
-import { handleVehicleTrips } from "./vehicleTripRouter.mjs";
+import { handleVehicleTrips, isSessionOnlyVehicleTripRequest } from "./vehicleTripRouter.mjs";
 import { handleOrderOverview, handleOrderPhotoDownload } from './orderOverviewRouter.mjs';
 import {handleVehicleLicenseHistory} from './vehicleLicenseHistoryRouter.mjs';
 import { handlePendingRepairs } from './pendingRepairsRouter.mjs';
@@ -88,7 +88,10 @@ export async function handleApiRequest(req, res, url) {
   }
 
   if (!url.pathname.startsWith("/api/")) return false;
-  const currentUser = requireAuthenticatedUser(await authenticateRequest(req,{verifyRoles:!['/api/inbox','/api/inbox/read'].includes(url.pathname)}));
+  const sessionOnly = (req.method==='GET'&&url.pathname==='/api/inbox')
+    || (req.method==='POST'&&url.pathname==='/api/inbox/read')
+    || isSessionOnlyVehicleTripRequest(req.method,url);
+  const currentUser = requireAuthenticatedUser(await authenticateRequest(req,{verifyRoles:!sessionOnly}));
 
   if (await handleNotifications(req, res, url, currentUser)) return true;
 

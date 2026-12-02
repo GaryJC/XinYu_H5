@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>钉钉角色实时核验方案评估</title>
+<style>
+  body { margin: 0; background: #f5f7fa; color: #202736; font: 16px/1.65 system-ui, sans-serif; }
+  main { max-width: 800px; margin: auto; padding: 26px 18px 40px; }
+  section { padding: 18px 20px; margin-block: 16px; background: white; border-radius: 10px; border: 1px solid #d8e0ea; }
+  h1, h2 { line-height: 1.3; margin: 0 0 10px; }
+  h2 { font-size: 19px; }
+  p { margin: 0 0 8px; }
+  p:last-child { margin-bottom: 0; }
+  code { overflow-wrap: anywhere; }
+</style>
+</head>
+<body>
+<main>
+<h1>通知岗位缓存改为 5 分钟后的评估</h1>
+<p>如果门店可以接受调岗后约 5 分钟的通知收件人偏差，建议采用这个窗口。受岗位保护的操作继续由服务端实时核验。</p>
+<section><h2>哪些调用会减少</h2>
+<p>假设同一进程和令牌在第 0、2、4 分钟使用同一份前台名单，且角色目录和成员各一页。原来需要刷新三轮，共 6 次通讯录请求；现在只刷新一轮，共 2 次。生成站内消息与发送前的校验都可复用名单。低频门店如果两批相隔超过 5 分钟，跨批收益有限。</p>
+<p>缓存按角色组合或员工区分。进程重启、令牌切换和条目淘汰都会触发重新读取。需要同步入库的流程仍会逐人读取资料，因此名单调用的降幅不能直接当作全部钉钉调用的降幅。</p></section>
+<section><h2>调岗和故障的影响</h2>
+<p>有效期从发起读取时算起，命中不会续期。原岗位员工在窗口内仍可能收到消息，新上岗员工也可能错过这段时间生成的通知。通知缓存不会授予业务操作权限。</p>
+<p>缓存到期后的首批推送仍需等钉钉。查询失败会暂缓依赖该名单的投递并重试，同一队列的后续批次仍可能等待。</p></section>
+<section><h2>如何判断是否合适</h2>
+<p>对照调整前后的每百批名单刷新次数、个人资料请求数和入队至发送的 P95 耗时，同时查看最旧待发消息的等待时长。上面的调用数是按代码路径计算的示例，实际收益取决于通知密度、分页数和进程分布。</p></section>
+</main></body></html>

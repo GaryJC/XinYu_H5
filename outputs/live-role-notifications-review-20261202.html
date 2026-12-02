@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>钉钉角色实时核验审查</title>
+<style>
+  body { margin: 0; background: #f5f6f8; color: #202736; font: 16px/1.65 system-ui, sans-serif; }
+  main { max-width: 790px; margin: auto; padding: 28px 18px 44px; }
+  article { background: white; border: 1px solid #dce1e9; border-radius: 12px; padding: 18px 20px; margin: 16px 0; }
+  h1, h2 { line-height: 1.3; margin: 0 0 10px; }
+  h2 { font-size: 19px; }
+  p { margin: 0 0 8px; }
+  p:last-child { margin-bottom: 0; }
+  code { overflow-wrap: anywhere; }
+</style>
+<main>
+<h1>钉钉角色实时核验审查</h1>
+<p>提交 <code>2e46d9e</code>。发现 2 项上线阻断问题和 2 项兼容性回归。</p>
+<article>
+<h2>P1 · 迁移上线和回滚期间会漏发站内消息</h2>
+<p>Windows 发布在旧进程仍运行时应用迁移，失败回滚只恢复旧进程。旧连接没有 <code>repair.live_roles</code>，迁移会关闭采购和用车等任务的原触发器。旧 worker 解析收件人时也没有 <code>repair.verified_inbox</code>，新触发器不会生成消息。已被旧 worker 标记就绪的任务不会由新版本重新解析。</p>
+<p>应仅在显式启用实时校验的新连接上切换触发器行为，并测试迁移后旧版本继续工作及回滚场景。</p>
+<p><code>supabase/migrations/202612020002_live_role_notifications.sql:25</code> · <code>scripts/deploy-windows.ps1:97</code></p>
+</article>
+<article>
+<h2>P1 · 名单查询成功也可能耗尽发送重试次数</h2>
+<p>名单查询允许分多次请求，每个请求可用 10 秒。发送器用含两轮准备的 15 秒总耗时判定普通失败。已用模拟时钟复现：第五次尝试中名单在第 16 秒成功返回，整批被标记为失败，后续无自动重试。</p>
+<p>应区分角色校验延期与实际送达重试，并限制校验时间以保持 90 秒发送租约有效。</p>
+<p><code>server/workers/notificationBatches.mjs:78</code> · <code>server/repositories/dispatchNotificationRepository.mjs:54</code></p>
+</article>
+<article>
+<h2>P2 · 旧队列会压掉外包转内修的改派通知</h2>
+<p>外包改派内修时，「任务已改派」发给原外包经办人。存量通知缺少 <code>handlerRoles</code>，只按事件记录的新模式推断，导致原服务顾问或管理员被当作维修工校验。已用模拟事件复现角色推断错误。</p>
+<p>应按原收件人的职责复核旧通知，并覆盖双向改派。</p>
+<p><code>server/repositories/dispatchNotificationRepository.mjs:151</code></p>
+</article>
+<article>
+<h2>P2 · 招标岗位名单查询失败会中断公告扫描</h2>
+<p>启用员工通知后，一轮任务在读取公告前先查角色名单。通讯录故障会直接跳过本轮公告更新，配置好的固定群也收不到新公告。员工通知的名单失败应只延后该渠道。</p>
+<p><code>server/workers/repairTenderMonitor.mjs:96</code></p>
+</article>
+</main>
+</html>

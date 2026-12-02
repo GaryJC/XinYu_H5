@@ -1,4 +1,4 @@
-import {currentRoleUser} from '../integrations/dingtalk/liveRoles.mjs';
+import {notificationRoleUser} from '../integrations/dingtalk/liveRoles.mjs';
 import {pool} from '../database/pool.mjs';
 import {notificationConfiguration,sendWorkNotification} from '../integrations/dingtalk/notifications.mjs';
 import {pendingMessageBody} from '../integrations/dingtalk/pendingReminders.mjs';
@@ -11,7 +11,7 @@ export async function deliverPendingDigest({database=pool,send=sendWorkNotificat
   const profiles=new Map();
   const verify=user=>{
    if(!user?.active)return user;
-   if(!profiles.has(user.dingtalk_user_id))profiles.set(user.dingtalk_user_id,currentRoleUser(user,{env}));
+   if(!profiles.has(user.dingtalk_user_id))profiles.set(user.dingtalk_user_id,notificationRoleUser(user,{env}));
    return profiles.get(user.dingtalk_user_id);
   };
   for(const row of rows){const value=await context(row,verify);if(!value.user?.dingtalk_user_id?.trim()){await finish(row,{status:'cancelled',error:'事项已处理、岗位变化或无钉钉账号'});continue;}valid.push({row,...value});}

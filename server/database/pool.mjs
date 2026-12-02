@@ -7,7 +7,7 @@ const { Pool } = pg;
 
 export const pool = new Pool({
   connectionString: requiredEnv("DATABASE_URL"),
-  options: liveRolesEnabled() ? undefined : '-c repair.live_roles=off',
+  options: liveRolesEnabled() ? '-c repair.live_roles=on' : undefined,
   connectionTimeoutMillis: 5000
 });
 

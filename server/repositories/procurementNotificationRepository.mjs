@@ -25,8 +25,8 @@ export async function claimDelivery(db=pool) {
 }
 export async function finishDelivery(row,result,db=pool) {
   const {status,delay}=notificationNextState(row,result);
-  await db.query(`update procurement_notifications set status=$3,task_id=coalesce($4,task_id),error=$5,retryable=$6,
-    delivery_user_id=coalesce($8::text,delivery_user_id),delivery_submitted_at=case when $8::text is not null then now() else delivery_submitted_at end,next_attempt_at=case when $7::integer is null then null else now()+make_interval(secs=>$7::integer) end,lease_id=null,locked_until=null,updated_at=now() where id=$1 and lease_id=$2`,[row.id,row.lease_id,status,result.taskId||null,result.error||'',!!result.retryable,delay,result.deliveryUserId||null]);
+  await db.query(`update procurement_notifications set status=$3,attempts=greatest(0,attempts-case when $9 then 1 else 0 end),task_id=coalesce($4,task_id),error=$5,retryable=$6,
+    delivery_user_id=coalesce($8::text,delivery_user_id),delivery_submitted_at=case when $8::text is not null then now() else delivery_submitted_at end,next_attempt_at=case when $7::integer is null then null else now()+make_interval(secs=>$7::integer) end,lease_id=null,locked_until=null,updated_at=now() where id=$1 and lease_id=$2`,[row.id,row.lease_id,status,result.taskId||null,result.error||'',!!result.retryable,delay,result.deliveryUserId||null,Boolean(result.roleLookupFailed)]);
 }
 export async function cleanupPortal(db=pool) {
   await db.query('delete from procurement_access_attempts where expires_at<now()');

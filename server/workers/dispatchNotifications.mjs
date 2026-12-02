@@ -1,5 +1,5 @@
 import {processRoleBroadcast,processDispatchInboxCheck} from '../repositories/roleNotificationRepository.mjs';
-import {currentRoleUser,liveRolesEnabled,RoleLookupError} from '../integrations/dingtalk/liveRoles.mjs';
+import {notificationRoleUser,liveRolesEnabled,RoleLookupError} from '../integrations/dingtalk/liveRoles.mjs';
 import {deliverNotificationGroup} from './notificationBatches.mjs';
 import {validateNameplateNotification} from '../repositories/vehicleNameplateRepository.mjs';
 import {validatePaperNotification} from '../repositories/paperOrderRepository.mjs';
@@ -15,7 +15,7 @@ import { processSchedulerNotifications, validateSchedulerRecipient } from './sch
 import { processInspectionNotifications } from './inspectionNotifications.mjs';
 import { notificationConfiguration,sendWorkNotification } from '../integrations/dingtalk/notifications.mjs';
 import { legacyAssignmentRoles,claimNotification,finishNotification,notificationRecipient,validateAddedRepairRecipient,validateRepairActionRecipient,repairActionNotificationKinds } from '../repositories/dispatchNotificationRepository.mjs';
-export async function processNotification({claim=claimNotification,finish=finishNotification,recipient=notificationRecipient,send=sendWorkNotification,validateParts=(row,user)=>currentPartsNotification(row,user,pool),validateInspection=validateInspectionRecipient,validateScheduler=validateSchedulerRecipient,validateAddedRepair=validateAddedRepairRecipient,validateRepairAction=validateRepairActionRecipient,validateNameplate=(row,user)=>validateNameplateNotification(row,user,pool),validateDeferred=(row,user)=>validateDeferredNotification(row,user,pool),validatePaper=(row,user)=>validatePaperNotification(row,user,pool),verify=currentRoleUser,prepareOnly=false}={}) {
+export async function processNotification({claim=claimNotification,finish=finishNotification,recipient=notificationRecipient,send=sendWorkNotification,validateParts=(row,user)=>currentPartsNotification(row,user,pool),validateInspection=validateInspectionRecipient,validateScheduler=validateSchedulerRecipient,validateAddedRepair=validateAddedRepairRecipient,validateRepairAction=validateRepairActionRecipient,validateNameplate=(row,user)=>validateNameplateNotification(row,user,pool),validateDeferred=(row,user)=>validateDeferredNotification(row,user,pool),validatePaper=(row,user)=>validatePaperNotification(row,user,pool),verify=notificationRoleUser,prepareOnly=false}={}) {
   const row=await claim(); if(!row) return false;
   // Do not read recipients or invoke any remote integration for retired pushes.
   // Already-submitted history keeps its actual result and remains queryable.
@@ -57,17 +57,23 @@ export async function processNotification({claim=claimNotification,finish=finish
 export function startDispatchNotifications() {
   const mode=notificationConfiguration();
   if(mode==='disabled'&&!liveRolesEnabled()) {console.log('Dispatch notifications disabled; tasks remain queued.');return async()=>{};}
-  let stopped=false; let running;
-  const tick=()=>{if(stopped || running) return; running=(async()=>{
-    if(liveRolesEnabled()){
-      for(let i=0;i<10&&!stopped;i++)if(!await processRoleBroadcast())break;
+  let stopped=false;
+  let resolving,buildingInbox,delivering;
+  const reportError=error=>console.error('Dispatch notification worker:',error.message);
+  const tick=()=>{
+    if(stopped)return;
+    if(!resolving)resolving=(async()=>{
+      if(liveRolesEnabled())for(let i=0;i<10&&!stopped;i++)if(!await processRoleBroadcast())break;
+      await processInspectionNotifications();
+      await processSchedulerNotifications();
+    })().catch(reportError).finally(()=>{resolving=undefined;});
+    if(liveRolesEnabled()&&!buildingInbox)buildingInbox=(async()=>{
       for(let i=0;i<20&&!stopped;i++)if(!await processDispatchInboxCheck(row=>processNotification({claim:async()=>row,prepareOnly:true})))break;
-    }
-    await processInspectionNotifications();
-    await processSchedulerNotifications();
-    if(mode==='disabled')return;
-    for(let i=0;i<10 && !stopped;i++) if(!await deliverNotificationGroup('dispatch',{prepare:(row,verify)=>processNotification({claim:async()=>row,prepareOnly:true,verify}),finish:finishNotification})) break;
-  })().catch(error=>console.error('Dispatch notification worker:',error.message)).finally(()=>{running=undefined;});};
+    })().catch(reportError).finally(()=>{buildingInbox=undefined;});
+    if(mode!=='disabled'&&!delivering)delivering=(async()=>{
+      for(let i=0;i<10&&!stopped;i++)if(!await deliverNotificationGroup('dispatch',{prepare:(row,verify)=>processNotification({claim:async()=>row,prepareOnly:true,verify}),finish:finishNotification}))break;
+    })().catch(reportError).finally(()=>{delivering=undefined;});
+  };
   const timer=setInterval(tick,5000); timer.unref(); tick();
-  return async()=>{stopped=true;clearInterval(timer);await running;};
+  return async()=>{stopped=true;clearInterval(timer);await Promise.all([resolving,buildingInbox,delivering]);};
 }

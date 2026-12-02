@@ -55,3 +55,21 @@ test('repair delivery refuses to seal a task changed after the final worker chec
   if(currentVersion===5)assert.equal(c.finished[0].result.retryable,true);
  }
 });
+
+test('a slower successful role lookup can still seal and send under the database lease',async t=>{
+ const liveEnv={...env,DISPATCH_NOTIFICATION_MODE:'dingtalk',DINGTALK_AGENT_ID:'1',DINGTALK_APP_KEY:'fixture',DINGTALK_APP_SECRET:'fixture',DISPATCH_APP_URL:'https://example.test'};
+ const row={...rows[0],kind:'委托单检验完成',attempts:5};
+ let now=0, lookups=0;
+ t.mock.method(Date,'now',()=>now);
+ const c=setup({env:liveEnv,claim:async()=>[row],
+  list:async()=>{lookups++;now+=16000;return {ids:['desk']};},
+  prepare:async(notification,verify)=>{
+   const user=await verify({active:true,dingtalk_user_id:'desk'});
+   assert.equal(user.role,'frontdesk');
+   return {notification,recipient:'desk'};
+  }});
+ await deliverNotificationGroup('dispatch',c.options);
+ assert.equal(lookups,1);
+ assert.equal(c.sent.length,1);
+ assert.equal(c.finished.length,0);
+});

@@ -1,4 +1,4 @@
-import {currentRoleUser,listDingTalkRoleMembers,RoleLookupError} from '../integrations/dingtalk/liveRoles.mjs';
+import {notificationRoleUser,listNotificationRoleMembers,RoleLookupError} from '../integrations/dingtalk/liveRoles.mjs';
 import { pool } from '../database/pool.mjs';
 import { notificationConfiguration, sendWorkNotification } from '../integrations/dingtalk/notifications.mjs';
 import { insuranceMessageBody } from '../integrations/dingtalk/vehicleInsuranceNotifications.mjs';
@@ -6,13 +6,13 @@ import { dueInsurance, queueInsurance, claimInsurance, sealInsurance, insuranceC
 import { hasRole } from '../../shared/roles.mjs';
 import { insuranceReminder } from '../../shared/vehicleInsurance.mjs';
 
-export async function queueInsuranceReminders({ database = pool, list = listDingTalkRoleMembers, env = process.env } = {}) {
+export async function queueInsuranceReminders({ database = pool, list = listNotificationRoleMembers, env = process.env } = {}) {
   const mode = notificationConfiguration(env);
   if (mode === 'disabled') return;
   const shops = new Map();
   for (const car of await dueInsurance(database)) {
     if (mode === 'dingtalk' && !shops.has(car.shop_id)) {
-      shops.set(car.shop_id, (await list(['frontdesk'],{coalesce:true})).ids);
+      shops.set(car.shop_id, (await list(['frontdesk'])).ids);
     }
     await queueInsurance(database, car, shops.get(car.shop_id));
   }
@@ -25,7 +25,7 @@ export async function deliverInsuranceReminder({ database = pool, send = sendWor
   let result;
   let started = false;
   try {
-    const context = await currentRoleUser(await insuranceContext(database, row),{env});
+    const context = await notificationRoleUser(await insuranceContext(database, row),{env});
     if (!context?.active || !context.vehicle_active || context.shop_id !== context.vehicle_shop ||
         !hasRole(context, 'frontdesk') || context.end_date !== row.end_date ||
         insuranceReminder(context.end_date) !== row.milestone) {

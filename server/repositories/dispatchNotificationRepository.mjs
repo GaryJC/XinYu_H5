@@ -60,11 +60,11 @@ export function notificationNextState(row,result) {
 }
 export async function finishNotification(row,result,database=pool) {
   const {status,delay}=notificationNextState(row,result);
-  await database.query(`update dispatch_notifications set status=$3,task_id=coalesce($4,task_id),error=$5,retryable=$6,
+  await database.query(`update dispatch_notifications set status=$3,attempts=greatest(0,attempts-case when $9 then 1 else 0 end),task_id=coalesce($4,task_id),error=$5,retryable=$6,
     delivery_user_id=coalesce($8::text,delivery_user_id),delivery_submitted_at=case when $8::text is not null then now() else delivery_submitted_at end,
     next_attempt_at=case when $7::integer is null then null else now()+make_interval(secs=>$7::integer) end,
     locked_until=null,lease_id=null,updated_at=now() where id=$1 and lease_id=$2`,
-    [row.id,row.lease_id,status,result.taskId||null,result.error||'',Boolean(result.retryable),delay,result.deliveryUserId||null]);
+    [row.id,row.lease_id,status,result.taskId||null,result.error||'',Boolean(result.retryable),delay,result.deliveryUserId||null,Boolean(result.roleLookupFailed)]);
 }
 export async function notificationRecipient(id,database=pool) {
   const {rows}=await database.query(`select id,shop_id as "shopId",dingtalk_user_id,active,role,inspector_role_member, roles, ${outsourcingMembership} from users where id=$1`,[id]); return rows[0]?{...rows[0],inspectorRoleMember:rows[0].inspector_role_member,outsourcingRoleMember:rows[0].outsourcing_role_member}:undefined;
@@ -149,6 +149,18 @@ export async function hasSubmissionNotification(client,orderId,eventId,recipient
 }
 
 export async function legacyAssignmentRoles(row,db=pool) {
-  const {rows:[event]}=await db.query('select detail from dispatch_events where id=$1 and order_id=$2',[row.event_id,row.order_id]);
-  return event?.detail?.executionMode==='outsourced'?['advisor','manager']:['technician'];
+  const previousHandler=['任务已改派','派工已撤销','维修项目已删除'].includes(row.kind);
+  const {rows:[event]}=await db.query(`select e.detail,
+    (select prior.detail->>'executionMode' from dispatch_events prior
+     where $3 and prior.order_id=e.order_id and prior.id<e.id and prior.detail ? 'executionMode'
+     order by prior.id desc limit 1) as previous_mode
+    from dispatch_events e where e.id=$1 and e.order_id=$2`,[row.event_id,row.order_id,previousHandler]);
+  const mode=previousHandler?event?.previous_mode:event?.detail?.executionMode;
+  if(row.kind==='维修项目已删除'&&event?.detail?.previousItems?.some(item=>item.executionMode==='outsourced'&&!event.detail.items?.some(current=>current.id===item.id))){
+    return ['advisor','manager','technician'];
+  }
+  // Imported orders may lack the original assignment event. The existing queue
+  // still identifies the recipient, who must currently hold a repair handler role.
+  if(!mode&&previousHandler)return ['advisor','manager','technician'];
+  return mode==='outsourced'?['advisor','manager']:['technician'];
 }

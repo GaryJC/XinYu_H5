@@ -47,7 +47,44 @@ export async function listDingTalkRoleMembers(roleKeys,{fetcher=fetch,token=getD
   }
   return {ids:[...ids],accessToken};
 }
-export async function syncRoleRoster(shopId,{fetcher=fetch,token=getDingTalkAccessToken,profile=getDingTalkUserProfile,find=findUserByDingTalkUserId,upsert=upsertUserFromDingTalk,snapshot=saveDingTalkUserSnapshot,roleKeys,list=()=>listDingTalkRoleMembers(roleKeys,{fetcher,token,coalesce:true})}={}) {
+const notificationRoleTtlMs=5 * 60_000;
+const notificationRosters=new WeakMap();
+const notificationProfiles=new WeakMap();
+
+function readNotificationRoles(cache,owner,accessToken,key,read) {
+  let scope=cache.get(owner);
+  if(!scope||scope.accessToken!==accessToken){
+    scope={accessToken,entries:new Map()};
+    cache.set(owner,scope);
+  }
+  const {entries}=scope;
+  const now=Date.now();
+  const previous=entries.get(key);
+  if(previous?.expiresAt>now)return previous.result;
+  entries.delete(key);
+  if(entries.size>=1024)entries.delete(entries.keys().next().value);
+  const entry={expiresAt:now+notificationRoleTtlMs,result:Promise.resolve().then(read)};
+  entries.set(key,entry);
+  entry.result.catch(()=>{
+    if(entries.get(key)===entry)entries.delete(key);
+  });
+  return entry.result;
+}
+
+export async function listNotificationRoleMembers(roleKeys,{fetcher=fetch,token=getDingTalkAccessToken}={}) {
+  const accessToken=await token();
+  const key=JSON.stringify([...new Set(roleKeys)].sort());
+  const {ids}=await readNotificationRoles(notificationRosters,fetcher,accessToken,key,
+    ()=>listDingTalkRoleMembers(roleKeys,{fetcher,token:async()=>accessToken,coalesce:true}));
+  return {ids:[...ids],accessToken};
+}
+
+function getNotificationRoleProfile({userId,accessToken,fetcher=fetch}) {
+  return readNotificationRoles(notificationProfiles,fetcher,accessToken,userId,
+    ()=>getDingTalkUserProfile({userId,accessToken,fetcher,coalesce:true}));
+}
+
+export async function syncRoleRoster(shopId,{fetcher=fetch,token=getDingTalkAccessToken,profile=getDingTalkUserProfile,find=findUserByDingTalkUserId,upsert=upsertUserFromDingTalk,snapshot=saveDingTalkUserSnapshot,roleKeys,list=()=>listNotificationRoleMembers(roleKeys,{fetcher,token})}={}) {
   const profiles=[];
   try {
     const {ids,accessToken}=await list();
@@ -76,6 +113,10 @@ export async function currentRoleUser(user,{env=process.env,coalesce=true,profil
   const mapping=resolveDingTalkOrganizationMapping(current);
   return {...user,active:current.active,role:mapping.role,roles:mapping.roles,dingTalkRoles:current.roles,
     inspectorRoleMember:mapping.roles.includes('advisor'),outsourcingRoleMember:mapping.roles.includes('outsourcing')};
+}
+
+export function notificationRoleUser(user,{env=process.env,fetcher=fetch,token=getDingTalkAccessToken}={}) {
+  return currentRoleUser(user,{env,token,profile:input=>getNotificationRoleProfile({...input,fetcher})});
 }
 
 export class RoleLookupError extends Error {

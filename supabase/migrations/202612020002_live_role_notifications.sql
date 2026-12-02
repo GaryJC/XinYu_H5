@@ -23,15 +23,15 @@ drop trigger inbox_procurement on procurement_notification_jobs;
 drop trigger inbox_trip on vehicle_trip_notification_jobs;
 drop trigger inbox_dispatch on dispatch_notifications;
 create trigger inbox_scheduler after insert on dispatch_scheduler_notifications for each row
- when(current_setting('repair.live_roles',true)='off') execute function capture_personal_inbox();
+ when(current_setting('repair.live_roles',true) is distinct from 'on') execute function capture_personal_inbox();
 create trigger inbox_inspection after insert on dispatch_inspection_notifications for each row
- when(current_setting('repair.live_roles',true)='off') execute function capture_inspection_inbox();
+ when(current_setting('repair.live_roles',true) is distinct from 'on') execute function capture_inspection_inbox();
 create trigger inbox_procurement after insert on procurement_notification_jobs for each row
- when(current_setting('repair.live_roles',true)='off') execute function capture_personal_inbox();
+ when(current_setting('repair.live_roles',true) is distinct from 'on') execute function capture_personal_inbox();
 create trigger inbox_trip after insert on vehicle_trip_notification_jobs for each row
- when(current_setting('repair.live_roles',true)='off' or new.action not in ('create','cancel','depart')) execute function capture_personal_inbox();
+ when(current_setting('repair.live_roles',true) is distinct from 'on' or new.action not in ('create','cancel','depart')) execute function capture_personal_inbox();
 create trigger inbox_dispatch after insert on dispatch_notifications for each row
- when(current_setting('repair.live_roles',true)='off' or current_setting('repair.verified_inbox',true)='on') execute function capture_personal_inbox();
+ when(current_setting('repair.live_roles',true) is distinct from 'on' or current_setting('repair.verified_inbox',true)='on') execute function capture_personal_inbox();
 
 create function queue_dispatch_inbox_check() returns trigger language plpgsql as $$
 begin
@@ -39,7 +39,7 @@ begin
  return new;
 end $$;
 create trigger check_dispatch_inbox after insert on dispatch_notifications for each row
- when(current_setting('repair.live_roles',true) is distinct from 'off' and current_setting('repair.verified_inbox',true) is distinct from 'on'
+ when(current_setting('repair.live_roles',true)='on' and current_setting('repair.verified_inbox',true) is distinct from 'on'
  and new.kind not in ('纸质委托书已创建','维修暂停','即将到期','检验项目待定','维修已提检','回审已提交'))
  execute function queue_dispatch_inbox_check();
 
@@ -63,6 +63,6 @@ begin
  return new;
 end $$;
 create trigger resolved_procurement_inbox after insert on procurement_notifications for each row
- when(current_setting('repair.live_roles',true) is distinct from 'off' and current_setting('repair.verified_inbox',true)='on') execute function capture_resolved_role_inbox();
+ when(current_setting('repair.live_roles',true)='on' and current_setting('repair.verified_inbox',true)='on') execute function capture_resolved_role_inbox();
 create trigger resolved_trip_inbox after insert on vehicle_trip_notifications for each row
- when(current_setting('repair.live_roles',true) is distinct from 'off' and current_setting('repair.verified_inbox',true)='on') execute function capture_resolved_role_inbox();
+ when(current_setting('repair.live_roles',true)='on' and current_setting('repair.verified_inbox',true)='on') execute function capture_resolved_role_inbox();

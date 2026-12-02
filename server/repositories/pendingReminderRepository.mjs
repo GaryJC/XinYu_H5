@@ -1,4 +1,4 @@
-import {currentRoleUser,liveRolesEnabled,listDingTalkRoleMembers} from '../integrations/dingtalk/liveRoles.mjs';
+import {notificationRoleUser,liveRolesEnabled,listNotificationRoleMembers} from '../integrations/dingtalk/liveRoles.mjs';
 import {randomUUID} from 'node:crypto';
 import {finishNotificationTrace} from './notificationUsageRepository.mjs';
 import {notificationNextState} from './dispatchNotificationRepository.mjs';
@@ -53,7 +53,7 @@ export async function queuePendingReminders(now=new Date(),runTransaction=transa
   const due=await pool.query('select 1 from personal_pending_subjects where closed_at is null and eligible and next_reminder_at<=$1 limit 1',[now]);
   if(!due.rowCount)return 0;
   memberships=await Promise.all(['manager','advisor','frontdesk'].map(async role=>{
-   const {ids}=await listDingTalkRoleMembers([role],{coalesce:true});
+   const {ids}=await listNotificationRoleMembers([role]);
    return [role,new Set(ids)];
   }));
  }
@@ -118,7 +118,7 @@ export async function finishPendingDelivery(db,row,result){
    where id=$1 and lease_id=$5 and (status='unknown' or (status='pending' and lease_until>now()))`,
  [row.id,status,result.taskId||null,result.error||'',row.lease_id,delay]);
 }
-export async function pendingDeliveryContext(db,row,verify=currentRoleUser){const subject=(await db.query('select * from personal_pending_subjects where id=$1',[row.subject_id])).rows[0];if(!subject||subject.closed_at)return {};
+export async function pendingDeliveryContext(db,row,verify=notificationRoleUser){const subject=(await db.query('select * from personal_pending_subjects where id=$1',[row.subject_id])).rows[0];if(!subject||subject.closed_at)return {};
  const snapshot=await currentPendingSnapshot(db,subject.source_key,subject.target_id),slot=pendingSnapshotSlots(snapshot).find(s=>s.key===subject.slot_key);
  const {rows:[user]}=await db.query(`select ${pendingUserFields} from users where id=$1 and shop_id=$2 and active`,[row.recipient_id,subject.shop_id]);
  const verified=await verify(user);

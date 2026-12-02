@@ -20,16 +20,17 @@ export function tenderNotificationRecorder(db, recipient, noticeKey) {
   };
 }
 
-export async function withTenderMonitor(callback) {
+export async function withTenderMonitor(callback, {employeeDelivery=false}={}) {
+  const lock=employeeDelivery?628403502:628403501;
   const db = await pool.connect();
   try {
     // Dedicated session lock protects the scan and delivery across server instances.
-    const { rows } = await db.query('select pg_try_advisory_lock(628403501) as locked');
+    const { rows } = await db.query('select pg_try_advisory_lock($1) as locked',[lock]);
     if (!rows[0].locked) return;
     try {
       return await callback(db);
     } finally {
-      await db.query('select pg_advisory_unlock(628403501)');
+      await db.query('select pg_advisory_unlock($1)',[lock]);
     }
   } finally {
     // End this session even if an interrupted connection could not release its lock.
@@ -84,6 +85,34 @@ export async function commitTenderScan(db, stateKey, end, deliveries, classifica
       where recipient=$1`, [stateKey, end, classificationVersion]);
     await db.query('commit');
   } catch (error) {
+    await db.query('rollback');
+    throw error;
+  }
+}
+
+// This recipient is an unresolved employee audience, never a DingTalk account.
+export const tenderEmployeeAudience='audience:employees';
+
+export async function resolveTenderEmployeeAudience(db,recipients){
+  await db.query('begin');
+  try {
+    await db.query(`insert into repair_tender_monitor(recipient,activated_at)
+      select recipient,$2 from unnest($1::text[]) as r(recipient) on conflict do nothing`,[recipients,Date.now()]);
+    await db.query(`with pending as (
+      delete from repair_tender_notifications where recipient=$2 and status='pending'
+      returning notice_key,notices
+    )
+    insert into repair_tender_notifications(recipient,notice_key,notices)
+    select r.recipient,p.notice_key,p.notices from pending p cross join unnest($1::text[]) as r(recipient)
+    on conflict(recipient,notice_key) do update
+      set status='pending',notices=excluded.notices,attempts=0,next_attempt_at=now(),updated_at=now()
+      where repair_tender_notifications.status='skipped'`,[recipients,tenderEmployeeAudience]);
+    await db.query(`update repair_tender_notifications
+      set status=case when status='sending' then 'unknown' else 'skipped' end,updated_at=now()
+      where recipient ~ '^[A-Za-z0-9_-]+$' and not (recipient=any($1::text[]))
+        and status in ('pending','sending')`,[recipients]);
+    await db.query('commit');
+  } catch(error) {
     await db.query('rollback');
     throw error;
   }

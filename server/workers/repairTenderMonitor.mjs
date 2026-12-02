@@ -1,4 +1,4 @@
-import {listDingTalkRoleMembers,currentRoleUser} from '../integrations/dingtalk/liveRoles.mjs';
+import {listNotificationRoleMembers,notificationRoleUser,RoleLookupError} from '../integrations/dingtalk/liveRoles.mjs';
 import {hasAnyRole,repairTenderRoles} from '../../shared/roles.mjs';
 import { sendGroupMarkdown, signedGroupWebhook } from '../integrations/dingtalk/groupMessages.mjs';
 import { publicNotices } from '../integrations/qingdaoProcurement/publicNotices.mjs';
@@ -7,7 +7,7 @@ import { tenderMarkdown, tenderMessage } from '../services/repairTenders/message
 import { scanRepairTenders, tenderClassificationVersion } from '../services/repairTenders/scan.mjs';
 import { cacheTender, commitTenderScan, dueTenderNotifications, monitorState, readTenderCache,
   knownTenderProjectUpdates, openTenderNotices, saveTenderProjectUpdates, tenderEmployeeRecipients,
-  tenderNotificationRecorder, updateTenderNotification, withTenderMonitor } from '../repositories/repairTenderRepository.mjs';
+  tenderEmployeeAudience, resolveTenderEmployeeAudience, tenderNotificationRecorder, updateTenderNotification, withTenderMonitor } from '../repositories/repairTenderRepository.mjs';
 
 const interval = 30 * 60 * 1000;
 
@@ -19,7 +19,11 @@ async function deliver(db, recipients, group, env, signal) {
     batch = await dueTenderNotifications(db, recipients);
     for (const row of batch) {
       signal.throwIfAborted();
-      await deliverNotification(db, row, group, env);
+      try {await deliverNotification(db, row, group, env);}
+      catch(error) {
+        if(!(error instanceof RoleLookupError))throw error;
+        await updateTenderNotification(db,row,'pending');
+      }
     }
   } while (batch.length);
 }
@@ -34,7 +38,7 @@ async function deliverNotification(db, row, group, env) {
   }
   const payload = { ...row, notices: open.sort((a, b) => a.deadline - b.deadline) };
   if(recipient!==group?.key){
-    const user=await currentRoleUser({active:true,dingtalk_user_id:recipient},{env});
+    const user=await notificationRoleUser({active:true,dingtalk_user_id:recipient},{env});
     if(!user.active||!hasAnyRole(user,repairTenderRoles)){
       await updateTenderNotification(db,row,'skipped');
       return;
@@ -77,12 +81,7 @@ export function startRepairTenderMonitor(env = process.env) {
   }
   if (env.REPAIR_TENDER_ENABLED !== 'true' && !notifyEmployees && !group) return async () => {};
 
-  async function recipientsFor(db) {
-    const recipients = notifyEmployees ? await tenderEmployeeRecipients(db,(await listDingTalkRoleMembers(repairTenderRoles,{coalesce:true})).ids) : [];
-    if (group) recipients.push(group.key);
-    return recipients;
-  }
-
+  const recipients = [group?.key, notifyEmployees ? tenderEmployeeAudience : null].filter(Boolean);
   const historyDays = Number(env.REPAIR_TENDER_HISTORY_DAYS ?? 60);
   if (!Number.isInteger(historyDays) || historyDays < 1 || historyDays > 365) {
     console.error('[repair-tender] invalid history range');
@@ -94,7 +93,6 @@ export function startRepairTenderMonitor(env = process.env) {
     if (running) return;
     const started = Date.now();
     running = withTenderMonitor(async db => {
-      const recipients = await recipientsFor(db);
       const stateKey = recipients.length ? 'delivery:audience' : 'feed:only';
       const state = await monitorState(db, stateKey, started);
       const source = publicNotices({ signal: controller.signal });
@@ -111,18 +109,39 @@ export function startRepairTenderMonitor(env = process.env) {
           elapsedMs: Date.now() - started, attachmentsToReview: result.attachmentsToReview,
           unknownDeadlines: result.unknownDeadlines });
       } finally {
-        if (!controller.signal.aborted) await deliver(db, await recipientsFor(db), group, env, controller.signal);
+        if (group && !controller.signal.aborted) await deliver(db,[group.key],group,env,controller.signal);
       }
     }).catch(error => {
       if (!controller.signal.aborted) console.error('[repair-tender] cycle failed', { message: error.message });
-    }).finally(() => { running = undefined; });
+    }).finally(() => { running = undefined; tickEmployees(); });
   }
+  let employeeRun;
+  function tickEmployees(){
+    if(!notifyEmployees||employeeRun||controller.signal.aborted)return;
+    employeeRun=withTenderMonitor(async db=>{
+      const {rows:[due]}=await db.query(`select 1 from repair_tender_notifications
+        where (status='pending' and next_attempt_at<=now() or status='sending')
+          and (recipient=$1 or recipient ~ '^[A-Za-z0-9_-]+$') limit 1`,[tenderEmployeeAudience]);
+      if(!due)return;
+      const {ids}=await listNotificationRoleMembers(repairTenderRoles);
+      controller.signal.throwIfAborted();
+      const employees=await tenderEmployeeRecipients(db,ids);
+      await resolveTenderEmployeeAudience(db,employees);
+      await deliver(db,employees,undefined,env,controller.signal);
+    },{employeeDelivery:true}).catch(error=>{
+      if(!controller.signal.aborted)console.error('[repair-tender] employee delivery deferred:',error.message);
+    }).finally(()=>{employeeRun=undefined;});
+  }
+  const employeeTimer=notifyEmployees?setInterval(tickEmployees,60000):undefined;
+  employeeTimer?.unref();
+  tickEmployees();
   const timer = setInterval(tick, interval);
   timer.unref();
   tick();
   return async () => {
     clearInterval(timer);
+    clearInterval(employeeTimer);
     controller.abort();
-    await running;
+    await Promise.all([running,employeeRun]);
   };
 }

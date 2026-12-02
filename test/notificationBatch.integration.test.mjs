@@ -171,11 +171,58 @@ test('durable notification batches preserve claims, snapshots, retries, partial 
    await deliverNotificationGroup('dispatch',{...options,list:async()=>{reads++;throw Error('offline');},send:()=>assert.fail('unverified send')});
    const states=async()=>(await pool.query('select status from dispatch_notifications where event_id=$1 order by recipient_id',[event.id])).rows.map(r=>r.status);
    assert.equal(reads,3);assert.deepEqual(await states(),['pending','pending']);
+   const {rows:deferred}=await pool.query('select attempts from dispatch_notifications where event_id=$1',[event.id]);
+   assert.ok(deferred.every(row=>row.attempts===6),'role lookup failure must not use a delivery attempt');
    await pool.query('update dispatch_notifications set next_attempt_at=now() where event_id=$1',[event.id]);
    let sent;
    await deliverNotificationGroup('dispatch',{...options,list:async()=>{reads++;return {ids:['ding-u2']};},send:async(_row,ids)=>{sent=ids;return {status:'accepted',taskId:'test'};}});
    assert.equal(reads,4);assert.equal(sent,'ding-u2');assert.deepEqual(await states(),['suppressed','accepted']);
    assert.deepEqual(await inbox(),['u1','u2']);
+  });
+  await t.test('old connections still capture inbox after migration and live connections defer it',async()=>{
+   const {transaction}=await import('../server/database/pool.mjs');
+   for(const live of [false,true]){
+    const id=randomUUID();
+    await transaction(async db=>{
+     if(live)await db.query("set local repair.live_roles='on'");
+     await db.query("insert into dispatch_notifications(id,order_id,recipient_id,kind,payload,status) values($1,'order','u1','人工催办','{}','suppressed')",[id]);
+    });
+    const {rows:[counts]}=await pool.query(`select
+      exists(select 1 from personal_inbox where event_key=$1) as inbox,
+      exists(select 1 from dispatch_inbox_checks where notification_id=$2) as pending`,['dispatch:'+id+':人工催办',id]);
+    assert.deepEqual(counts,{inbox:!live,pending:live});
+   }
+  });
+  await t.test('legacy reassignment uses the previous execution mode',async()=>{
+   const {legacyAssignmentRoles}=await import('../server/repositories/dispatchNotificationRepository.mjs');
+   let event;
+   for(const [action,executionMode] of [['assign','outsourced'],['reassign','internal']]){
+    ({rows:[event]}=await pool.query(`insert into dispatch_events(order_id,actor_id,actor_name,request_id,request_body,action,detail)
+      values('order','manager','manager',$1,'{}',$2,$3) returning id`,[randomUUID(),action,{executionMode}]));
+   }
+   const row={order_id:'order',event_id:event.id};
+   assert.deepEqual(await legacyAssignmentRoles({...row,kind:'任务已改派'}),['advisor','manager']);
+   assert.deepEqual(await legacyAssignmentRoles({...row,kind:'新派工'}),['technician']);
+  });
+  await t.test('tender scan can queue the fixed group and preserve unresolved staff deliveries',async()=>{
+   const tender=await import('../server/repositories/repairTenderRepository.mjs');
+   const group='group:fixture';
+   const state='delivery:audience', now=Date.now();
+   await tender.monitorState(pool,state,now);
+   await pool.connect().then(async db=>{
+    try{await tender.commitTenderScan(db,state,now,[{key:'initial',notices:[]}],1,[group,tender.tenderEmployeeAudience]);}
+    finally{db.release();}
+   });
+   const [fixedGroup]=await tender.dueTenderNotifications(pool,[group]);
+   assert.equal(fixedGroup.recipient,group);
+   await tender.updateTenderNotification(pool,fixedGroup,'accepted','group-task');
+   const resolve=async()=>{
+    const db=await pool.connect();
+    try{await tender.resolveTenderEmployeeAudience(db,['ding-u2']);}finally{db.release();}
+   };
+   await resolve();await resolve();
+   const {rows}=await pool.query("select recipient,status from repair_tender_notifications where notice_key='initial' order by recipient");
+   assert.deepEqual(rows,[{recipient:'ding-u2',status:'pending'},{recipient:group,status:'accepted'}]);
   });
   await t.test('an existing bearer session loses its role on the next protected request and upstream failure returns 503',async()=>{
    const {authenticateRequest,createTokenForUser}=await import('../server/auth.mjs');
@@ -199,7 +246,18 @@ test('durable notification batches preserve claims, snapshots, retries, partial 
     assert.throws(()=>requireAnyRole(user,['frontdesk']),error=>error.status===403);
     assert.deepEqual((await findUserById('u3')).roles,['employee']);
     offline=true;await assert.rejects(()=>authenticateRequest(request),error=>error.status===503);
-    assert.equal(profiles,3);
+    const {handleApiRequest}=await import('../server/routes/apiRouter.mjs');
+    const get=async path=>{
+     const res={setHeader(){},end(body){this.body=JSON.parse(body);}};
+     await handleApiRequest({...request,method:'GET'},res,new URL(path,'https://fixture.test'));
+     assert.equal(res.statusCode,200);
+     return res.body;
+    };
+    assert.ok(Array.isArray(await get('/api/company-vehicles')));
+    assert.ok(Array.isArray(await get('/api/vehicle-trip-requests?scope=mine')));
+    await assert.rejects(()=>get('/api/company-vehicles?all=true'),error=>error.status===503);
+    await assert.rejects(()=>get('/api/vehicle-trip-requests?scope=pending'),error=>error.status===503);
+    assert.equal(profiles,5);
    }finally{
     globalThis.fetch=originalFetch;
     for(const key of ['DINGTALK_APP_KEY','DINGTALK_APP_SECRET','DISPATCH_NOTIFICATION_MODE','JWT_SECRET']){

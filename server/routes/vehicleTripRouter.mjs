@@ -10,6 +10,15 @@ async function readInput(req) {
   return input;
 }
 
+// These branches restrict their data to active cars or the signed-in applicant.
+export function isSessionOnlyVehicleTripRequest(method,url) {
+  if(method==='GET'){
+    return (url.pathname==='/api/company-vehicles'&&url.searchParams.get('all')!=='true')
+      || (url.pathname==='/api/vehicle-trip-requests'&&url.searchParams.get('scope')==='mine');
+  }
+  return method==='POST'&&/^\/api\/vehicle-trip-requests\/[^/]+\/(cancel|return)$/.test(url.pathname);
+}
+
 export async function handleVehicleTrips(req, res, url, user) {
   const fileMatch = url.pathname.match(/^\/api\/files\/([^/]+)\/content$/);
   if (fileMatch && req.method === 'GET') {
