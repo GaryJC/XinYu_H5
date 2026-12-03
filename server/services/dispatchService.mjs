@@ -43,7 +43,7 @@ export async function queryDispatchTasks(actor, query={}) {
     if(!hasAnyRole(actor,['manager','advisor'])) throw new HttpError(403,'无权查看维修工负荷');
     if(!query.technicianId || query.personal==='true' || query.partsStatus) throw new HttpError(400,'维修工项目状态筛选无效');
     const month=completedProjectMonth(query.workloadMonth);
-    const snapshots=await readCompletedProjectSnapshots(actor.shopId,query.technicianId);
+    const snapshots=await readCompletedProjectSnapshots(actor.shopId,query.technicianId,undefined,query);
     workloadProjects=technicianCompletedProjects(snapshots,query.technicianId,month);
   }
   const tasks = await listDispatchTasks(actor,undefined,query);
@@ -74,7 +74,7 @@ export async function queryDispatchTasks(actor, query={}) {
 }
 export async function myRepairCounts(actor) {
   if(!hasAnyRole(actor, ['technician','outsourcing'])&&!actor.outsourcingRoleMember) throw new HttpError(403,'仅维修工可查看本人任务数量');
-  const tasks=await listDispatchTasks(actor);
+  const tasks=await listDispatchTasks(actor,undefined,{personal:'true'});
   const count=stage=>filterDispatchTasks(tasks,actor,{personal:'true',stage}).length;
   return {
     pendingAccept:count('待接单'),

@@ -14,9 +14,9 @@ export async function handleDispatchRequest(req,res,url,actor) {
   requireAnyRole(actor,DISPATCH_ROLES);
   const query=Object.fromEntries(url.searchParams);
   if(req.method==='GET' && url.pathname==='/api/dispatch/my-completed-projects') {sendJson(res,200,await myCompletedProjects(actor,query));return true;}
-  if(req.method==='GET' && url.pathname==='/api/dispatch/workload') {sendJson(res,200,await dispatchWorkload(actor,query.month));return true;}
+  if(req.method==='GET' && url.pathname==='/api/dispatch/workload') {sendJson(res,200,await dispatchWorkload(actor,query.month,query.view));return true;}
   if(req.method==='GET' && url.pathname==='/api/dispatch/workload/export') {
-    const {fileName,buffer}=await exportDispatchWorkload(actor,query.month);
+    const {fileName,buffer}=await exportDispatchWorkload(actor,query.month,query.view);
     res.setHeader('Content-Type','application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
     res.setHeader('Content-Disposition',`attachment; filename="repair-workload.xlsx"; filename*=UTF-8''${encodeURIComponent(fileName)}`);
     res.setHeader('Cache-Control','private, no-store');

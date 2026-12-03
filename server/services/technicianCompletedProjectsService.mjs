@@ -9,7 +9,7 @@ export async function myCompletedProjects(actor, query = {}) {
     throw new HttpError(403, '仅维修工可查看本人完工项目');
   }
   const month = completedProjectMonth(query.month);
-  const rows = await readCompletedProjectSnapshots(actor.shopId, actor.id);
+  const rows = await readCompletedProjectSnapshots(actor.shopId, actor.id, undefined, {personal:'true'});
   const projects = filterCompletedProjects(technicianCompletedProjects(rows, actor.id, query.from||query.to?undefined:month),query);
   if (query.groupBy === 'order') {
     return {...pageResult(groupCompletedProjectsByOrder(projects), query), counts: {projects: projects.length}};

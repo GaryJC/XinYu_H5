@@ -9,14 +9,14 @@ import {downloadBlob} from '../../shared/browser/downloadBlob';
 import {dispatchApi} from './dispatchApi';
 import './dispatch-workload-chart.css';
 const WorkerLoadChart=lazy(()=>import('../operations-dashboard/WorkerLoadChart').then(m=>({default:m.WorkerLoadChart})));
-export function DispatchWorkloadChart({refreshKey,filters,onSelect,onClear,children,collapsible=false}:{refreshKey:string;filters:DispatchFilters;onSelect:(id:string,state:WorkloadState,month?:string)=>void;onClear:()=>void;children?:ReactNode;collapsible?:boolean}){
+export function DispatchWorkloadChart({refreshKey,filters,onSelect,onClear,children,view,collapsible=false}:{refreshKey:string;filters:DispatchFilters;onSelect:(id:string,state:WorkloadState,month?:string)=>void;onClear:()=>void;children?:ReactNode;view?:'dispatch';collapsible?:boolean}){
   const bodyId=useId();
   const [expanded,setExpanded]=useState(false);
   const visible=!collapsible||expanded;
   const [month,setMonth]=useState(()=>new Date(Date.now()+8*3600000).toISOString().slice(0,7));
   const [exporting,setExporting]=useState(false);
   const [exportError,setExportError]=useState('');
-  const c=useOperationsDashboard(refreshKey,`/api/dispatch/workload?month=${month}`,visible);
+  const c=useOperationsDashboard(refreshKey,`/api/dispatch/workload?month=${month}${view?'&view=dispatch':''}`,visible);
   const select=(id:string,state:WorkloadState)=>onSelect(id,state,month);
   const person=c.data?.workers.find(w=>w.id===filters.technicianId);
   const loading=<div className="dispatch-workload-chart-loading" role="status" aria-label="正在加载维修负荷图表"><Spin/></div>;
@@ -24,7 +24,7 @@ export function DispatchWorkloadChart({refreshKey,filters,onSelect,onClear,child
     setExportError('');
     setExporting(true);
     try {
-      const blob=await dispatchApi.exportWorkload(month);
+      const blob=await dispatchApi.exportWorkload(month,view);
       downloadBlob(blob,`维修工项目追踪-${month}.xlsx`);
     } catch(error) {
       setExportError(error instanceof Error?error.message:'导出失败，请重试');

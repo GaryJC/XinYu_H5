@@ -1,3 +1,4 @@
+import {dispatchSearchVisibility} from './dispatchSearchVisibility.mjs';
 import {currentPhotoWaiver,hasApprovedPhotoWaiver} from '../../shared/repairPhotoWaiver.mjs';
 import {suppressedDispatchNotificationKinds} from '../domain/notificationPolicy.mjs';
 import { verifyTechnicianMembership } from "../integrations/dingtalk/technicianRoster.mjs";
@@ -72,6 +73,8 @@ export async function listDispatchTasks(actor, client=pool, query={}) {
   if(!actor?.active || !hasAnyRole(actor, DISPATCH_ROLES)) throw new HttpError(403,'无权访问派工模块');
   const params=[actor.shopId], clauses=[];
   const bind=value=>{params.push(value);return `$${params.length}`;};
+  const visibility=dispatchSearchVisibility(query,bind);
+  if(visibility) clauses.push(visibility);
   // Only predicates common to every tab may narrow the candidate set. Never LIMIT here.
   if(query.counts!=='true') {
     const owner=query.personal==='true'?actor.id:!query.workloadState?query.technicianId:undefined;

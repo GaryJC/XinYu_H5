@@ -726,7 +726,7 @@ export interface ArchiveOptions { statuses: Array<{value: string; label: string}
 
 export type WorkloadState = "working" | "waiting" | "paused" | "inspection" | "unfinished" | "completed" | "overdue";
 export type WarehouseRequestSort = DispatchNumberSort | 'newest' | 'oldest';
-export type DispatchFilters = {sort?:DispatchNumberSort | 'assigned-asc'|'assigned-desc'|'due-asc'|'due-desc';assignedFrom?:string;assignedTo?:string;personal?:'true';includeCompleted?:string;workloadState?:WorkloadState;workloadMonth?:string;workloadDetails?:'true';partsStatus?:string;partsSort?:WarehouseRequestSort;executionMode?:string;search?:string;technicianId?:string;stage?:string;metric?:string;urgent?:string;overdue?:string;from?:string;to?:string};
+export type DispatchFilters = {view?:'dispatch';sort?:DispatchNumberSort | 'assigned-asc'|'assigned-desc'|'due-asc'|'due-desc';assignedFrom?:string;assignedTo?:string;personal?:'true';includeCompleted?:string;workloadState?:WorkloadState;workloadMonth?:string;workloadDetails?:'true';partsStatus?:string;partsSort?:WarehouseRequestSort;executionMode?:string;search?:string;technicianId?:string;stage?:string;metric?:string;urgent?:string;overdue?:string;from?:string;to?:string};
 
 export type OperationsMetric = 'unfinished'|'working'|'waiting'|'parts'|'pickup'|'paused'|'inspection'|'overdue';
 export type OperationsProject = {

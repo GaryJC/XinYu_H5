@@ -14,7 +14,7 @@ function readPeople(userId:string) {
   peopleReads.set(key,run);return run;
 }
 export const dispatchApi={
-  exportWorkload:(month:string)=>requestBlob(`/api/dispatch/workload/export?${new URLSearchParams({month})}`),
+  exportWorkload:(month:string,view?:'dispatch')=>requestBlob(`/api/dispatch/workload/export?${new URLSearchParams(view?{month,view}:{month})}`),
   myCompletedProjects:(month:string,page:number,filters:CompletedProjectFilters={})=>request<PageResult<TechnicianCompletedOrder>>(`/api/dispatch/my-completed-projects?${new URLSearchParams(Object.entries({month,page:String(page),pageSize:'20',groupBy:'order',...filters}).filter(([,value])=>Boolean(value)) as [string,string][])}`),
   ensureNameplate:(id:string,body:VehicleNameplateEnsureRequest)=>request<{id:string|null}>(`/api/dispatch/tasks/${encodeURIComponent(id)}/nameplate/ensure`,{method:'POST',body}),
   resolveRepairWriteback:(id:string,body:ResolveRepairWritebackRequest)=>request<{ok:boolean}>(`/api/dispatch/tasks/${encodeURIComponent(id)}/repair-writeback/resolve`,{method:'POST',body}),
@@ -27,7 +27,7 @@ export const dispatchApi={
   deletePhotos:(id:string,body:RepairPhotoDeleteRequest)=>request<RepairPhotoDeleteResponse>(`/api/dispatch/tasks/${encodeURIComponent(id)}/photos`,{method:'DELETE',body}),
   deletePhoto:(id:string,fileId:string)=>request<{id:string}>(`/api/dispatch/tasks/${encodeURIComponent(id)}/photos/${encodeURIComponent(fileId)}`,{method:'DELETE'}),
   uploadPhoto:(id:string,body:RepairPhotoUploadRequest)=>request<{id:string}>(`/api/dispatch/tasks/${encodeURIComponent(id)}/photos`,{method:'POST',body}),
-  counts:()=>request<Record<string,number>>('/api/dispatch/tasks?counts=true'),
+  counts:()=>request<Record<string,number>>('/api/dispatch/tasks?counts=true&view=dispatch'),
   page:(filters:DispatchFilters,page:number,signal?:AbortSignal)=>request<PageResult<DispatchTask>>(`/api/dispatch/tasks?${query(filters)}&page=${page}&pageSize=20`,{signal}),
   tasks:(filters:DispatchFilters)=>request<DispatchTask[]>(`/api/dispatch/tasks?${query(filters)}`),
   people:readPeople,
