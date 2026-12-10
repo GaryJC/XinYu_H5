@@ -7,6 +7,7 @@ import { execFileSync } from 'node:child_process';
 import vm from 'node:vm';
 import ts from 'typescript';
 import * as rolePolicy from '../shared/roles.mjs';
+import * as orderDepartment from '../shared/orderDepartment.mjs';
 import * as orderOwnership from '../shared/orderOwnership.mjs';
 import * as repairCompletion from '../shared/repairCompletion.mjs';
 import * as pendingRepairLimits from '../shared/pendingRepairLimits.mjs';
@@ -134,6 +135,7 @@ function workbench(search='',initialUser={id:'user-a',name:'顾问甲',role:'adv
     './useArchiveFilters':{useArchiveFilters:()=>{const [items,setItems]=h.react.useState([]);return {items,setItems,filteredOrders:items,filters:{search:''},refresh:async()=>{},setFilters(){}};}},
     '../../../../shared/roles.mjs':rolePolicy,
     '../../../../shared/orderOwnership.mjs':orderOwnership,
+    '../../../../shared/orderDepartment.mjs':orderDepartment,
     '../work-orders/hooks/usePaperOrderPhotos':{usePaperOrderPhotos:()=>({reset(){resets.paperPhotos++;},isUploading:()=>false})},
     '../work-orders/domain/vehicleLicenseException':{},'../../shared/api/requestId':{createRequestId:()=> 'request-id'},
     '../pre-repair-photos/usePreRepairPhotos':{usePreRepairPhotos:()=>({reset(){resets.prePhotos++;},isUploading:()=>false})},

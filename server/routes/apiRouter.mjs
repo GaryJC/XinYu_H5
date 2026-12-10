@@ -1,3 +1,4 @@
+import { updateOrderDepartment } from "../services/orderDepartmentService.mjs";
 import { handleRepairTenders } from './repairTenderRouter.mjs';
 import { handlePurchaseDocuments } from './purchaseDocumentRouter.mjs';
 import { handleNotifications } from './notificationRouter.mjs';
@@ -109,6 +110,13 @@ export async function handleApiRequest(req, res, url) {
   const orderEntry = isOrderEntryRequest(req.method, url.pathname);
   const inspectionRead = req.method==='GET' && (/^\/api\/dispatch\/tasks(?:\/[^/]+)?$/.test(url.pathname)
     || /^\/api\/work-orders\/[^/]+\/pending-repairs$/.test(url.pathname));
+  const departmentMatch = url.pathname.match(/^\/api\/work-orders\/([^/]+)\/department$/);
+  if (departmentMatch && req.method === "PATCH") {
+    requireAnyRole(currentUser, orderCreatorRoles);
+    sendJson(res, 200, await updateOrderDepartment(decodeURIComponent(departmentMatch[1]), await readJson(req), currentUser));
+    return true;
+  }
+
   if (orderEntry) requireAnyRole(currentUser, applicationRoles);
   else if(overviewRead) requireAnyRole(currentUser, ["advisor","manager","frontdesk"]);
   else if(inspectionRead) requireAnyRole(currentUser, DISPATCH_ROLES);

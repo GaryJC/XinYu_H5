@@ -12,8 +12,8 @@ export function CustomerVehicleEditor({ order, user, onUpdated, disabled }: {
   if (!editor.canSee && !change) return null;
   const busy = editor.saving || disabled;
   return <>
-    <Tooltip title={editor.disabledReason} trigger={["hover", "click"]}><span style={{ minWidth: 0 }}>
-      <Button style={{ whiteSpace: "normal", height: "auto", minHeight: 36 }} disabled={!editor.canEdit || busy} onClick={editor.open}>修改联系人和电话{!editor.hasPermission ? "（仅负责人/管理员）" : !order.customerVehicleEditEnabled ? "（待启用）" : ""}</Button>
+    <Tooltip title={editor.disabledReason} trigger={["hover", "click"]}><span>
+      <Button disabled={!editor.canEdit || busy} onClick={editor.open}>修改联系人和电话{!editor.hasPermission ? "（仅负责人/管理员）" : !order.customerVehicleEditEnabled ? "（待启用）" : ""}</Button>
     </span></Tooltip>
     <FormDialog open={Boolean(change)} title="修改联系人和电话" okText="保存并提交润丰更新" cancelText="取消"
       confirmLoading={editor.saving} okButtonProps={{ disabled: !editor.canEdit || disabled }}

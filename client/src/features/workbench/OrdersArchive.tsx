@@ -1,3 +1,5 @@
+import { canChangeDepartment } from "../../../../shared/orderDepartment.mjs";
+import { DepartmentEdit } from "../work-orders/components/DepartmentEdit";
 import { canCreateOrder } from "../work-orders/domain/permissions";
 import {RefreshButton} from '../../shared/ui/RefreshButton';
 import { isOrderAdvisor } from "../../../../shared/orderOwnership.mjs";
@@ -223,7 +225,10 @@ export function OrdersArchive({ controller, overview = false }: { controller: Wo
         {detailError && <Alert type="error" title={detailError} action={<Button onClick={()=>{const row=listedOrders.find(order=>order.id===detailOrderId);if(row)void openDetail(row);}}>重试</Button>}/>}
         {overview && detailOrder ? <Suspense fallback={<Spin/>}><OrderOverviewDetail key={detailOrder.id} id={detailOrder.id} onOpenRepairs={openRepairProjects}/></Suspense> : <>
         {detailOrder && <PaperOrderResolution key={`paper-${detailOrder.id}`} order={detailOrder} user={currentUser} onUpdated={controller.acceptRefreshedOrder} onEdit={resumeDraft}/>}
-        {detailOrder && <div style={{ marginBottom: 12 }}><CustomerVehicleEditor key={`${detailOrder.id}-${currentUser?.id}`} order={detailOrder} user={currentUser}
+        {detailOrder && <div className="archive-detail-edit-actions">
+          {canChangeDepartment(detailOrder, currentUser) && <DepartmentEdit key={detailOrder.id + currentUser?.id + detailOrder.updatedAtIso}
+            order={detailOrder} disabled={Boolean(legacyRefresh.progress)} onUpdated={controller.acceptRefreshedOrder} />}
+          <CustomerVehicleEditor key={`${detailOrder.id}-${currentUser?.id}`} order={detailOrder} user={currentUser}
           disabled={Boolean(legacyRefresh.progress)} onUpdated={order => { controller.acceptRefreshedOrder(order); controller.refreshArchiveSummary(); }} /></div>}
         {detailOrder && <CustomerVehicleUpdateNotice order={detailOrder} />}
         {refreshReport}

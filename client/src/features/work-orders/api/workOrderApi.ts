@@ -27,6 +27,7 @@ import {
   PaperOrderResolution,
   WorkOrderPhotoUpdate,
   WorkOrderPhotoDelete,
+  WorkOrderDepartmentUpdate,
   WorkOrderCustomerVehicleUpdate,
   WorkOrderStatus
 } from "../../../../../shared/types";
@@ -58,6 +59,7 @@ export type WorkOrderApi = {
   refreshFromRunfeng(id: string): Promise<WorkOrder>;
   deletePhotos(id: string, input: WorkOrderPhotoDelete): Promise<WorkOrder>;
   updatePhoto(id: string, photo: WorkOrderPhotoUpdate): Promise<WorkOrder>;
+  updateDepartment(id: string, change: WorkOrderDepartmentUpdate): Promise<WorkOrder>;
   updateCustomerVehicle(id: string, change: WorkOrderCustomerVehicleUpdate): Promise<WorkOrder>;
   deleteDraft(id: string): Promise<{ id: string }>;
   transition(id: string, status: WorkOrderStatus, actor: string, action: string, patch?: Partial<WorkOrder>): Promise<WorkOrder>;
@@ -110,6 +112,9 @@ export const workOrderApi: WorkOrderApi = {
   },
   updatePhoto(id, photo) {
     return request(`/api/work-orders/${encodeURIComponent(id)}/photos`, {method:"POST", body:photo});
+  },
+  updateDepartment(id, change) {
+    return request(`/api/work-orders/${encodeURIComponent(id)}/department`, { method: "PATCH", body: change });
   },
   updateCustomerVehicle(id, change) {
     return request(`/api/work-orders/${encodeURIComponent(id)}/customer-vehicle`, { method: "PATCH", body: change });

@@ -560,6 +560,12 @@ export type WorkOrderPhotoUpdate = {
   slot: "vehicleLicense" | "front45" | "rear45" | "mileage" | "extra" | "other";
 };
 
+export type WorkOrderDepartmentUpdate = {
+  code: string;
+  expectedCode: string;
+  expectedUpdatedAt: string;
+};
+
 export type WorkOrderCustomerVehicleUpdate = {
   expectedRevision: number;
   contact: string;

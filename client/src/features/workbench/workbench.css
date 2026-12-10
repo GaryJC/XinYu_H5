@@ -81,6 +81,19 @@
 .archive-detail-modal .ant-modal .ant-modal-footer { margin: 0; padding: 16px 26px; border-top: 1px solid #e6ecf4; background: #fff; flex-shrink: 0; }
 .archive-detail-modal .archive-detail-actions { flex-wrap: wrap; gap: 10px; }
 .archive-detail-modal .archive-detail-actions .ant-btn { min-height: 40px; border-radius: 8px; padding-inline: 16px; }
+.archive-detail-edit-actions { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 8px; max-width: 420px; margin-bottom: 12px; }
+.archive-detail-edit-actions:empty { display: none; }
+.archive-detail-edit-actions > span { display: flex; }
+.archive-detail-edit-actions > .ant-btn,
+.archive-detail-edit-actions > span > .ant-btn {
+  width: 100%;
+  height: auto;
+  min-height: 44px;
+  padding: 8px;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  text-align: center;
+}
 .workbench-order-summary { display: flex; align-items: center; gap: 16px; padding: 22px; margin-bottom: 18px; border: 1px solid #dce6f3; border-radius: 14px; background: #eaf1fa; }
 .workbench-order-icon { display: grid; place-items: center; width: 54px; height: 54px; flex-shrink: 0; border-radius: 14px; color: #527ba9; background: #fff; }
 .workbench-detail-eyebrow { color: #7d91aa; font-size: 11px; letter-spacing: .7px; }

@@ -180,6 +180,35 @@ test("customer-vehicle correction transactions, concurrency, ordered outbox and 
       await ack(third.event_id);
       assert.equal((await pool.query("select legacy_sync_status from work_orders where id=$1", [id])).rows[0].legacy_sync_status, "synced");
     });
+    await t.test("department corrections lock the original order and preserve its dispatch number", async () => {
+      const { updateOrderDepartment } = await import("../server/services/orderDepartmentService.mjs");
+      const { rows } = await pool.query(`insert into work_orders
+        (id,status,advisor,technician,inspector,old_parts_handling,department_code,department_name,
+         legacy_sync_status,legacy_sync_revision,legacy_document_no,dispatch_no,vehicle_plate)
+        values ('dept','维修中','顾问','技师','待检验','环保处理','A','普通维修','synced',1,220,'A12300','鲁B12345'),
+               ('queued','已委托','顾问','技师','待检验','环保处理','A','普通维修','pending',1,null,'','鲁B54321')
+        returning id,updated_at`);
+      const change = id => ({ expectedCode: "A", code: "B", expectedUpdatedAt: rows.find(r => r.id === id).updated_at.toISOString() });
+      const listDepartments = async () => [{code:"B", name:"保险部"}, {code:"F", name:"维修部"}];
+      const edit = (input, writeLegacy) => updateOrderDepartment("dept", input, actor, { listDepartments, writeLegacy });
+      await assert.rejects(edit(change("dept"), async () => { throw Error("offline"); }), {status:502});
+      assert.equal((await pool.query("select department_code from work_orders where id='dept'")).rows[0].department_code, "A");
+      const writes = [];
+      const save = async (row, department) => writes.push([row.dispatch_no,department.code]);
+      const results = await Promise.allSettled(["B","F"].map(code => edit({...change("dept"),code},save)));
+      assert.equal(results.filter(result => result.status === "fulfilled").length, 1);
+      assert.equal(results.find(result => result.status === "rejected").reason.status, 409);
+      const updated = results.find(result => result.status === "fulfilled").value;
+      assert.equal(updated.dispatchNo, "A12300");
+      assert.deepEqual(writes, [["A12300", updated.department.code]]);
+      assert.equal((await pool.query("select * from audit_logs where order_id='dept'")).rowCount, 1);
+      await pool.query(`insert into legacy_sync_outbox(event_id,order_id,revision,event_type,payload,status)
+        values ('dept-create','queued',1,'created','{"order":{"department":{"code":"A"}}}','pending')`);
+      await updateOrderDepartment("queued", change("queued"), actor, { listDepartments, writeLegacy: save });
+      const event = await pool.query("select payload from legacy_sync_outbox where order_id='queued'");
+      assert.deepEqual(event.rows[0].payload.order.department, {code:"B", name:"保险部"});
+      assert.equal(writes.length, 1);
+    });
   } finally {
     if (pool) await pool.end();
     await admin.query(`drop database if exists "${name}" with (force)`);

@@ -1,3 +1,5 @@
+import { canChangeDepartment } from "../../../../../shared/orderDepartment.mjs";
+import { DepartmentEdit } from "./DepartmentEdit";
 import { legacyOrderInputErrors } from "../../../../../shared/legacyInputValidation.mjs";
 import { vehiclePlateError } from "../../../../../shared/vehiclePlateValidation.mjs";
 import {useDirectDispatch} from '../hooks/useDirectDispatch';
@@ -49,6 +51,7 @@ export function WorkOrderEditor({ controller }: { controller: WorkbenchControlle
     vehicleHistory, vehicleHistoryLoading, vehicleHistoryError, scanVehicleIdentifier,
     lookupVehicleLicenseForDevelopment, selectVehicleReference, departments, departmentError
   } = controller;
+  const editableDepartment = selectedOrder && canChangeDepartment(selectedOrder, controller.currentUser);
   const referencesDisabled = !canEditForm || vehicleHistoryLoading || Boolean(vehicleHistoryError)
     || vehicleHistory?.status === "conflict" || Boolean(vehicleHistory?.found);
   function editIdentifier(kind: "plate" | "vin", value: string) {
@@ -152,7 +155,7 @@ export function WorkOrderEditor({ controller }: { controller: WorkbenchControlle
             {!canEditForm ? (
               <div className="readonly-banner">
                 <LockKeyhole size={16} />
-                {paperOnly ? "纸质委托书已创建，请在下方选择开单方式。" : canResumeSignature ? "当前委托单内容已锁定，但可以继续完成已发起的客户签字。" : "当前角色只能查看此委托单，字段编辑、OCR 和签字发起已锁定。"}
+                {paperOnly ? "纸质委托书已创建，请在下方选择开单方式。" : canResumeSignature ? "当前委托单内容已锁定，但可以继续完成已发起的客户签字。" : editableDepartment ? "委托单已锁定，可单独修改部门。" : "当前角色只能查看此委托单，字段编辑、OCR 和签字发起已锁定。"}
               </div>
             ) : null}
 
@@ -330,7 +333,11 @@ export function WorkOrderEditor({ controller }: { controller: WorkbenchControlle
                 validateStatus={fieldError("部门") || departmentError ? "error" : undefined}
                 help={fieldError("部门") || departmentError}
               >
-                <Select
+                {editableDepartment && selectedOrder ? <div className="department-correction">
+                  <span>{selectedOrder.department.code} {selectedOrder.department.name}</span>
+                  <DepartmentEdit compact key={selectedOrder.id + controller.currentUser?.id + selectedOrder.updatedAtIso} order={selectedOrder}
+                    disabled={Boolean(actionLoading)} onUpdated={controller.acceptRefreshedOrder} />
+                </div> : <Select
                   aria-label="部门"
                   disabled={!canEditForm}
                   placeholder="请选择部门"
@@ -348,7 +355,7 @@ export function WorkOrderEditor({ controller }: { controller: WorkbenchControlle
                       }
                     });
                   }}
-                />
+                />}
               </Form.Item>
             </div>
             <TextArea disabled={!canEditForm} label="故障描述 / 客户诉求" value={draft.faultDescription} onChange={(value) => updateDraft({ faultDescription: value })} />

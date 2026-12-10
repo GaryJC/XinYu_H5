@@ -99,3 +99,13 @@
 .direct-dispatch-select { margin-bottom:12px; }
 
 .direct-dispatch-selection { display:flex; align-items:center; gap:12px; margin-top:12px; }
+
+.department-correction {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-height: 36px;
+  overflow-wrap: anywhere;
+}
+.department-correction > button { flex-shrink: 0; }

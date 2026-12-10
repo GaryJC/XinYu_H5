@@ -1,3 +1,4 @@
+import { selectableDepartment } from "../../../../shared/orderDepartment.mjs";
 import {dispatchApi} from '../dispatch/dispatchApi';
 import {defaultArchiveFilters} from './archiveFilters';
 import { useActionFeedback } from "../../shared/ui/useActionFeedback";
@@ -219,9 +220,7 @@ export function useWorkbenchController() {
   async function loadDepartments(generation = sessionGeneration.current) {
     try {
       setDepartmentError("");
-      const next = (await workOrderApi.departments()).filter(
-        (item) => !["市南", "即墨", "寂寞", "机电二"].some((name) => item.name.trim().startsWith(name))
-      );
+      const next = (await workOrderApi.departments()).filter(selectableDepartment);
       if (generation !== sessionGeneration.current) return;
       setDepartments(next);
       const defaultDepartment = next.find((item) => item.isDefault) || next[0];
