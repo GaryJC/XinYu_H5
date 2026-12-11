@@ -223,7 +223,7 @@ export function OrdersArchive({ controller, overview = false }: { controller: Wo
       >
         {detailLoading && <Spin/>}
         {detailError && <Alert type="error" title={detailError} action={<Button onClick={()=>{const row=listedOrders.find(order=>order.id===detailOrderId);if(row)void openDetail(row);}}>重试</Button>}/>}
-        {overview && detailOrder ? <Suspense fallback={<Spin/>}><OrderOverviewDetail key={detailOrder.id} id={detailOrder.id} onOpenRepairs={openRepairProjects}/></Suspense> : <>
+        {overview && detailOrder ? <Suspense fallback={<Spin/>}><OrderOverviewDetail key={detailOrder.id} id={detailOrder.id} user={currentUser} onOpenRepairs={openRepairProjects}/></Suspense> : <>
         {detailOrder && <PaperOrderResolution key={`paper-${detailOrder.id}`} order={detailOrder} user={currentUser} onUpdated={controller.acceptRefreshedOrder} onEdit={resumeDraft}/>}
         {detailOrder && <div className="archive-detail-edit-actions">
           {canChangeDepartment(detailOrder, currentUser) && <DepartmentEdit key={detailOrder.id + currentUser?.id + detailOrder.updatedAtIso}

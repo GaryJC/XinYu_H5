@@ -8,35 +8,38 @@ import { Trash2 } from 'lucide-react';
 import { ImageSourcePicker } from '../../shared/ui/ImageSourcePicker';
 import { AuthenticatedImage, AuthenticatedImagePreviewGroup } from '../../shared/ui/AuthenticatedImage';
 import { usePhotoSelection } from '../../shared/ui/PhotoBatchActions';
-import { useRepairPhotos } from './useRepairPhotos';
+import { useRepairPhotos, type RepairPhotoController } from './useRepairPhotos';
 import { displayTime } from './dispatchLabels';
 import type { DispatchController } from './useDispatchController';
 
-export function RepairPhotoPanel({controller,user,editable,onBlocked,ownerId}:{controller:DispatchController;user:UserProfile;ownerId?:string;editable:boolean;onBlocked:(blocked:boolean)=>void}) {
+export function RepairPhotoPanel({controller,user,editable,onBlocked,ownerId,canDelete=editable,supplementary=false,className=''}:{
+  controller:DispatchController|RepairPhotoController;user:UserProfile;ownerId?:string;editable:boolean;
+  canDelete?:boolean;supplementary?:boolean;className?:string;onBlocked?:(blocked:boolean)=>void
+}) {
   const {uploads,select,selectMany,retry,remove,deletePhotos,deleting,error}=useRepairPhotos(controller,onBlocked);
   const [managing,setManaging]=useState(false);
   const [confirmIds,setConfirmIds]=useState<string[]>();
   const task=controller.detail!.task;
   const photos=controller.detail!.files.filter(f=>['repair_progress_photo','repair_completed_photo'].includes(f.kind));
   const currentPhotos=photos.filter(f=>(!ownerId||f.uploadedBy===ownerId)&&(f.repairRound||0)===(task.repairRound||0));
-  const eligibleIds=editable?currentPhotos.map(photo=>photo.id):[];
+  const eligibleIds=canDelete?currentPhotos.map(photo=>photo.id):[];
   const selection=usePhotoSelection(eligibleIds);
   const busy=controller.busy||deleting||uploads.length>0;
-  useEffect(()=>{setManaging(false);setConfirmIds(undefined);selection.clear();},[task.orderId,task.repairRound,ownerId,editable]);
+  useEffect(()=>{setManaging(false);setConfirmIds(undefined);selection.clear();},[task.orderId,task.repairRound,ownerId,canDelete]);
   useEffect(()=>{if(!currentPhotos.length){setManaging(false);selection.clear();}},[currentPhotos.length]);
   async function confirmDelete() {
-    if(busy||!confirmIds||!editable||confirmIds.some(id=>!eligibleIds.includes(id)))return;
+    if(busy||!confirmIds||!canDelete||confirmIds.some(id=>!eligibleIds.includes(id)))return;
     if(await deletePhotos(confirmIds)){selection.clear();setConfirmIds(undefined);}
   }
-  return <section className="repair-photos" aria-label="维修照片">
-    <div className="repair-photo-heading"><h3>维修照片{!hasApprovedPhotoWaiver(task,user.id)&&<span>（必填或审批）</span>}</h3>
-      {editable&&currentPhotos.length>0&&<Button icon={managing?undefined:<Trash2 size={16}/>} disabled={busy} onClick={()=>{setManaging(!managing);selection.clear();}}>{managing?'完成':'多选删除'}</Button>}
+  return <section className={`repair-photos ${className}`.trim()} aria-label="维修照片">
+    <div className="repair-photo-heading"><h3>维修照片{!supplementary&&!hasApprovedPhotoWaiver(task,user.id)&&<span>（必填或审批）</span>}</h3>
+      {canDelete&&currentPhotos.length>0&&<Button icon={managing?undefined:<Trash2 size={16}/>} disabled={busy} onClick={()=>{setManaging(!managing);selection.clear();}}>{managing?'完成':'多选删除'}</Button>}
     </div>
-    {editable?<p className="dispatch-muted">提交完工前，须上传至少一张本轮维修照片，或取得无维修照片审批。照片上传后自动保存。</p>:null}
+    {editable&&!supplementary?<p className="dispatch-muted">提交完工前，须上传至少一张本轮维修照片，或取得无维修照片审批。照片上传后自动保存。</p>:null}
     {editable&&!managing?<ImageSourcePicker label="维修记录" primaryActionLabel="拍照记录" galleryActionLabel="相册" loading={uploads.some(p=>p.state==='uploading')} disabled={controller.busy || deleting} multiple onSelectMany={selectMany} onSelect={select}/>:null}
-    <RepairPhotoWaiverPanel key={`${task.orderId}-${user.id}`} controller={controller} user={user} blocked={busy}/>
+    {'act' in controller&&!controller.readOnly&&<RepairPhotoWaiverPanel key={`${task.orderId}-${user.id}`} controller={controller} user={user} blocked={busy}/>}
     {error&&!confirmIds?<Alert type="error" showIcon title={error}/>:null}
-    {managing&&editable&&<div className="repair-photo-batch">
+    {managing&&canDelete&&<div className="repair-photo-batch">
       <Checkbox disabled={busy} checked={Boolean(eligibleIds.length&&selection.selectedIds.length===eligibleIds.length)} indeterminate={Boolean(selection.selectedIds.length&&selection.selectedIds.length<eligibleIds.length)} onChange={event=>selection.selectAll(event.target.checked)}>全选本轮照片</Checkbox>
       <span>已选 {selection.selectedIds.length} 张</span>
       <PhotoRemoveButton disabled={busy||!selection.selectedIds.length} onClick={()=>setConfirmIds([...selection.selectedIds])}>删除所选</PhotoRemoveButton>
@@ -51,7 +54,7 @@ export function RepairPhotoPanel({controller,user,editable,onBlocked,ownerId}:{c
     {uploads.map(row=><div key={row.id} className="repair-photo-upload" role="status">{row.state==='uploading'?<span>照片上传中…</span>:<><Alert type="error" showIcon title="照片上传失败" description={row.error}/><Button onClick={()=>void retry(row)} disabled={!editable}>重试</Button><PhotoRemoveButton onClick={()=>remove(row.id)}>移除失败照片</PhotoRemoveButton></>}</div>)}
     {editable&&!currentPhotos.length?<p role="status">本轮尚未上传维修照片</p>:null}
     {!editable&&!photos.length&&!uploads.length?<p className="dispatch-muted">暂无维修照片</p>:null}
-    <Modal title={`删除选中的 ${confirmIds?.length||0} 张维修照片？`} open={Boolean(confirmIds)} okText="删除照片" cancelText="取消" okButtonProps={{danger:true,disabled:controller.busy||uploads.length>0||!editable||!confirmIds?.length||confirmIds.some(id=>!eligibleIds.includes(id))}} confirmLoading={deleting}
+    <Modal title={`删除选中的 ${confirmIds?.length||0} 张维修照片？`} open={Boolean(confirmIds)} okText="删除照片" cancelText="取消" okButtonProps={{danger:true,disabled:controller.busy||uploads.length>0||!canDelete||!confirmIds?.length||confirmIds.some(id=>!eligibleIds.includes(id))}} confirmLoading={deleting}
       onOk={()=>void confirmDelete()} onCancel={()=>{if(!deleting)setConfirmIds(undefined);}} cancelButtonProps={{disabled:deleting}} closable={!deleting} mask={{closable:!deleting}} zIndex={1500}>
       <p>仅删除所选的本轮维修照片。提交完工时须保留至少一张本轮照片，或取得本人的无维修照片审批。</p>
       {error&&<Alert type="error" showIcon title={error}/>}

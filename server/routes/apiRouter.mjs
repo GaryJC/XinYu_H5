@@ -110,6 +110,7 @@ export async function handleApiRequest(req, res, url) {
   const orderEntry = isOrderEntryRequest(req.method, url.pathname);
   const inspectionRead = req.method==='GET' && (/^\/api\/dispatch\/tasks(?:\/[^/]+)?$/.test(url.pathname)
     || /^\/api\/work-orders\/[^/]+\/pending-repairs$/.test(url.pathname));
+  const repairPhotoUpload = req.method === 'POST' && /^\/api\/dispatch\/tasks\/[^/]+\/photos$/.test(url.pathname);
   const departmentMatch = url.pathname.match(/^\/api\/work-orders\/([^/]+)\/department$/);
   if (departmentMatch && req.method === "PATCH") {
     requireAnyRole(currentUser, orderCreatorRoles);
@@ -119,7 +120,7 @@ export async function handleApiRequest(req, res, url) {
 
   if (orderEntry) requireAnyRole(currentUser, applicationRoles);
   else if(overviewRead) requireAnyRole(currentUser, ["advisor","manager","frontdesk"]);
-  else if(inspectionRead) requireAnyRole(currentUser, DISPATCH_ROLES);
+  else if(inspectionRead || repairPhotoUpload) requireAnyRole(currentUser, DISPATCH_ROLES);
   else requireAnyRole(currentUser, ["advisor", "manager", "technician", "warehouse", "outsourcing"]);
   if(await handleVehicleLicenseHistory(req,res,url,currentUser))return true;
 

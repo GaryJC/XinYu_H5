@@ -19,6 +19,7 @@ import type {InspectionReview} from './inspectionReview';
 import { TaskOverview } from './TaskOverview';
 import './task-detail.css';
 import { RepairPhotoPanel } from './RepairPhotoPanel';
+import { canSupplementRepairPhotos } from '../../../../shared/repairPhotoUploadPolicy.mjs';
 import { DispatchSheetSummary } from './DispatchSheetSummary';
 import { PartsRequirementDialog } from './PartsRequirementDialog';
 import { PartsRequirementSummary } from './PartsRequirementSummary';
@@ -61,6 +62,9 @@ export function DispatchTaskDetail({controller,user,readyForFocus=true}:{control
   const externalApplicant=externalOpen&&task.assignedBy===user.id&&controller.manager;
   const owner=!controller.readOnly&&(outsourced?controller.manager:workers.includes(user.id)&&hasRole(user,'technician'));
   const partsApplicant=!controller.readOnly&&(outsourced?task.assignedBy===user.id&&hasAnyRole(user,['manager','advisor']):owner);
+  const canManagePhotos=(owner||partsApplicant||externalOpen&&controller.manager)&&!unsigned&&!task.needsReview
+    &&(['待开工','维修中','暂停','回审'].includes(task.stage)||outsourced&&task.stage==='待检验');
+  const canSupplementPhotos=canSupplementRepairPhotos(task,user);
   const inspect=hasPendingInspection(task) && (hasRole(user,'manager')||task.inspectorId===user.id) && hasInspectionRole(user) && allowsInspectionParticipation(task,user);
   const canRetryInspection=controller.inspectionLead&&!hasRole(user,'frontdesk');
   const waitingForParts=hasUnpreparedParts(task);
@@ -136,7 +140,9 @@ export function DispatchTaskDetail({controller,user,readyForFocus=true}:{control
     <RepairWritebackStatus controller={controller} admin={!controller.readOnly&&hasRole(user, 'manager')}/>
     <TaskPartsSummary task={task}/>
     {(outsourced||externalOpen)&&waitingForParts?<Alert type="info" showIcon title="配件尚未全部备齐，请等待仓库确认后再开工或登记完工。"/>:null}
-    {owner||partsApplicant||controller.manager?<RepairPhotoPanel user={user} controller={controller} editable={(owner||partsApplicant||externalOpen&&controller.manager)&&!unsigned&&!task.needsReview&&(['待开工','维修中','暂停','回审'].includes(task.stage)||outsourced&&task.stage==='待检验')} onBlocked={setPhotoBlocked}/>:null}
+    {owner||partsApplicant||controller.manager||canSupplementPhotos?<RepairPhotoPanel user={user} controller={controller}
+      editable={canManagePhotos||canSupplementPhotos} canDelete={canManagePhotos}
+      supplementary={!canManagePhotos&&canSupplementPhotos} onBlocked={setPhotoBlocked}/>:null}
     {(mayRecordExternalParts||partsApplicant&&['待开工','维修中','暂停','回审'].includes(task.stage))&&!unsigned&&!task.needsReview?<Button onClick={()=>setPartsDialog(true)} disabled={controller.busy}>{(task.partsRequirement?.issuedAt||task.partsRequirement?.preparedAt)?(externalApplicant?"追加外包配件申请":"追加配件申请"):(externalApplicant?"外包配件需求":"补充／修改配件需求")}</Button>:null}
     {files.length?<><h3>维修附件</h3><Space wrap>{files.map(file=>file.mimeType.startsWith('image/')?<AuthenticatedImage key={file.id} fileId={file.id} alt={file.originalName} width={140} height={100}/>:<Button key={file.id} onClick={()=>void openFile(file.id,file.originalName)}>{file.originalName}</Button>)}</Space></>:null}
     {hasPendingInspection(task)&&!task.inspectorId&&canRetryInspection&&detail.inspectionNotification&&detail.inspectionNotification.status!=='ready'&&detail.inspectionNotification.status!=='obsolete'?<Alert type={detail.inspectionNotification.error?'warning':'info'} title={detail.inspectionNotification.error||'正在安排检验通知'} description="工单已进入待检验队列，可重试检验通知。"/>:null}

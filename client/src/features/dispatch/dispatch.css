@@ -170,6 +170,7 @@
 
 .repair-photo-heading { display:flex; align-items:center; justify-content:space-between; gap:8px; }
 .repair-photo-heading h3 { margin:0; }
+.repair-photo-heading + .image-source-buttons { margin-top: 12px; }
 .repair-photo-batch { display:flex; align-items:center; flex-wrap:wrap; gap:8px; margin:12px 0; font-size:13px; }
 .repair-photo-card { min-width:0; padding:4px; border:1px solid transparent; border-radius:8px; }
 .repair-photo-card.is-selected { border-color:#1677ff; background:#e6f4ff; }

@@ -9,13 +9,22 @@ import { CarFront, ClipboardList, Users, Wallet, Wrench, FileText, ChevronRight 
 import { CopyTextButton } from "../../shared/ui/CopyTextButton";
 import { type ReactNode } from 'react';
 import { Button, Collapse, Descriptions, Empty, Table } from 'antd';
-import type { WorkOrder, UserProfile } from '../../../../shared/types';
+import type { DispatchDetail, WorkOrder, UserProfile } from '../../../../shared/types';
+import { canSupplementRepairPhotos } from '../../../../shared/repairPhotoUploadPolicy.mjs';
+import { OrderRepairPhotos } from './OrderRepairPhotos';
 import { CustomerSignatureSection } from '../signature/CustomerSignatureSection';
 import { CustomerVehicleUpdateTag } from '../customer-vehicle-update/CustomerVehicleUpdateTag';
 import { SubmittedOrderPhotos } from '../work-order-photos/SubmittedOrderPhotos';
 import { workOrderDisplayStatus } from '../work-orders/domain/workOrderDomain';
 import { LegacySyncStatusChip, StatusChip } from '../../shared/ui/Status';
-export function OrderDetail({ order, isMobile, user, onUpdated, onOpenRepairs }: { order: WorkOrder; isMobile: boolean; user?: UserProfile; onUpdated:(order:WorkOrder)=>void; onOpenRepairs?:()=>void }) {
+export function OrderDetail({ order, isMobile, user, onUpdated, onOpenRepairs, repairPhotos }: {
+  order: WorkOrder; isMobile: boolean; user?: UserProfile; onUpdated:(order:WorkOrder)=>void; onOpenRepairs?:()=>void;
+  repairPhotos?: { user?: UserProfile; dispatch: DispatchDetail; refresh:()=>Promise<void> }
+}) {
+  const photoUser=repairPhotos?.user??user;
+  const photoTask=repairPhotos?.dispatch.task??{shopId:order.shop.id,stage:order.dispatchStage,orderStatus:order.status};
+  const photoSection=photoUser&&canSupplementRepairPhotos(photoTask,photoUser)&&<OrderRepairPhotos key={order.id} order={order}
+    user={photoUser} dispatch={repairPhotos?.dispatch} refreshOverview={repairPhotos?.refresh}/>;
   if (order.paperOrder?.mode === "pending") return <div className="order-detail-content">
     <OrderIdentity order={order} />
     <section className="workbench-detail-group" aria-label="纸质委托单信息"><h3><FileText size={18} aria-hidden="true" />纸质委托单信息</h3>
@@ -68,6 +77,7 @@ export function OrderDetail({ order, isMobile, user, onUpdated, onOpenRepairs }:
       </section>)}
       </div>
       <OrderRepairRecords order={order} isMobile={isMobile} onOpen={onOpenRepairs}/>
+      {photoSection}
       <section className="workbench-detail-group" aria-label="费用与签字">
         <h3><Wallet size={18} aria-hidden="true" />费用与签字</h3>
         <Descriptions className="archive-descriptions" layout="vertical" size="small" column={2} items={descriptions.filter(item => ['oldParts', 'feeNote', 'signatures'].includes(item.key))} />

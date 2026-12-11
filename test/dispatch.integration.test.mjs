@@ -683,7 +683,7 @@ test('dispatch PostgreSQL migrations, concurrency, HTTP permissions and notifica
       const save=async input=>createFileRecord({...input,storageProvider:'local',bucket:'local',objectKey:'test-photo',originalName:'photo.png',sizeBytes:8});
       const photoBody={requestId:randomUUID(),mimeType:'image/png',imageBase64:'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aY9sAAAAASUVORK5CYII='};
       await assert.rejects(()=>uploadRepairPhoto(outside,'whole',photoBody,{save}),e=>e.status===403);
-      await assert.rejects(()=>uploadRepairPhoto(advisor,'whole',photoBody,{save}),e=>e.status===403);
+      await assert.rejects(()=>uploadRepairPhoto(advisor,'whole',{...photoBody,purpose:'parts'},{save}),e=>e.status===403);
       const versionBefore=whole.version;
       await progressPhoto('whole',0,'repair_order_photo');
       await progressPhoto('whole',0,'repair_parts_photo');
@@ -1624,6 +1624,105 @@ test('dispatch PostgreSQL migrations, concurrency, HTTP permissions and notifica
       await run(manager,'assign',{technicianId:tech.id,dueAt});
       await run(tech,'accept',{partsRequirement:{mode:'none',items:[],photoIds:[]}});
       await run(tech,'submit-order');
+      const {uploadRepairPhoto,deleteRepairPhoto}=await import('../server/services/repairPhotoService.mjs');
+      const {createFileRecord}=await import('../server/repositories/fileRepository.mjs');
+      const save=async input=>createFileRecord({...input,storageProvider:'local',bucket:'local',objectKey:'supplement-photo',originalName:'photo.png',sizeBytes:68});
+      const png='iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aY9sAAAAASUVORK5CYII=';
+      const upload={mimeType:'image/png',imageBase64:png,repairRound:current.repairRound||0,purpose:'progress'};
+      const undispatchedId='repair-photo-before-dispatch';
+      await seed(undispatchedId);
+      for(const status of ['草稿','待客户签字','待处理纸质委托书','已委托']){
+        await pool.query('update work_orders set status=$2 where id=$1',[undispatchedId,status]);
+        await assert.rejects(()=>uploadRepairPhoto(frontdesk,undispatchedId,{...upload,repairRound:0,requestId:randomUUID()},{save}),e=>[403,409].includes(e.status));
+      }
+      for(const status of ['待结算','完成']){
+        await pool.query('update work_orders set status=$2 where id=$1',[undispatchedId,status]);
+        const photo=await uploadRepairPhoto(frontdesk,undispatchedId,{...upload,repairRound:0,requestId:randomUUID()},{save});
+        const overview=await (await call('/api/work-orders/'+undispatchedId+'/overview')).json();
+        assert.ok(overview.dispatch.files.some(file=>file.id===photo.id&&file.repairRound===0));
+      }
+      assert.equal((await pool.query('select 1 from dispatch_tasks where order_id=$1',[undispatchedId])).rowCount,0);
+      for(const person of [manager,advisor,frontdesk]){
+        const body={...upload,requestId:randomUUID()};
+        const photo=await uploadRepairPhoto(person,id,body,{save});
+        assert.equal((await uploadRepairPhoto(person,id,body,{save})).id,photo.id);
+        const detail=await service.dispatchDetail(person,id);
+        assert.ok(detail.files.some(file=>file.id===photo.id&&file.uploadedBy===person.id&&file.repairRound===upload.repairRound));
+        await assert.rejects(()=>deleteRepairPhoto(person,id,photo.id),e=>e.status===403);
+      }
+      for(const person of [remote,former])await assert.rejects(()=>uploadRepairPhoto(person,id,{...upload,requestId:randomUUID()},{save}),e=>e.status===403);
+      assert.equal((await call(taskPath+'/photos',{...upload,purpose:'parts',requestId:randomUUID()})).status,403);
+      assert.equal((await call(taskPath+'/photos',{...upload,repairRound:upload.repairRound+1,requestId:randomUUID()})).status,409);
+      if(process.env.FRONTDESK_INSPECTION_UI_TEST==='true'){
+        const {chromium}=await import(process.env.DISPATCH_PLAYWRIGHT_MODULE||'playwright');
+        const browser=await chromium.launch({headless:true,executablePath:process.env.DISPATCH_CHROME_PATH});
+        const uploadRoot=await fs.mkdtemp(path.join(os.tmpdir(),'repair-photo-supplement-ui-'));
+        const previousRoot=process.env.LOCAL_UPLOAD_ROOT;
+        process.env.LOCAL_UPLOAD_ROOT=uploadRoot;
+        try {
+          const page=await browser.newPage({viewport:{width:360,height:800},isMobile:true,hasTouch:true});
+          page.setDefaultTimeout(12000);
+          await page.addInitScript(value=>localStorage.setItem('repair-h5-auth-token',value),token);
+          await page.goto(base+'/?dispatchOrder='+id);
+          const photos=page.getByRole('region',{name:'维修照片',exact:true});
+          const picker=photos.getByLabel('维修记录从相册选择');
+          await picker.waitFor();
+          assert.equal(await photos.getByRole('button',{name:'多选删除'}).count(),0);
+          const project=page.getByRole('region',{name:'派工单维修项目'}).getByText(longProject,{exact:true});
+          assert.ok(await project.evaluate(element=>{
+            const range=document.createRange();
+            range.selectNodeContents(element);
+            return range.getClientRects().length>1;
+          }));
+          assert.ok(await photos.evaluate(panel=>{
+            const heading=panel.querySelector('h3').getBoundingClientRect();
+            const controls=panel.querySelector('.image-source-buttons').getBoundingClientRect();
+            const style=getComputedStyle(panel);
+            return controls.top>heading.bottom&&parseFloat(style.paddingLeft)>0
+              &&parseFloat(getComputedStyle(panel.parentElement).rowGap)>0
+              &&document.documentElement.scrollWidth<=innerWidth;
+          }));
+          const uploaded=page.waitForResponse(response=>new URL(response.url()).pathname===taskPath+'/photos'&&response.request().method()==='POST');
+          const refreshed=page.waitForResponse(response=>new URL(response.url()).pathname===taskPath&&response.request().method()==='GET');
+          await picker.setInputFiles({name:'补传维修照片.png',mimeType:'image/png',buffer:Buffer.from(png,'base64')});
+          const result=await uploaded;
+          assert.equal(result.status(),201);
+          const file=await result.json();
+          assert.ok((await (await refreshed).json()).files.some(photo=>photo.id===file.id&&photo.uploadedBy===frontdesk.id));
+          await page.goto(base+'/?workOrder='+id);
+          await picker.waitFor();
+          assert.ok(await photos.evaluate(panel=>{
+            const heading=panel.querySelector('h3').getBoundingClientRect();
+            const controls=panel.querySelector('.image-source-buttons').getBoundingClientRect();
+            const previous=panel.previousElementSibling.getBoundingClientRect();
+            return controls.top>heading.bottom&&heading.left>panel.getBoundingClientRect().left&&panel.getBoundingClientRect().top>previous.bottom;
+          }));
+          const workbenchUpload=page.waitForResponse(response=>new URL(response.url()).pathname===taskPath+'/photos'&&response.request().method()==='POST');
+          const workbenchRefresh=page.waitForResponse(response=>new URL(response.url()).pathname===taskPath&&response.request().method()==='GET');
+          await picker.setInputFiles({name:'工作台照片.png',mimeType:'image/png',buffer:Buffer.from(png,'base64')});
+          const workbenchResult=await workbenchUpload;
+          assert.equal(workbenchResult.status(),201);
+          const workbenchFile=await workbenchResult.json();
+          assert.ok((await (await workbenchRefresh).json()).files.some(photo=>photo.id===workbenchFile.id));
+          await page.goto(base);
+          await page.getByRole('button',{name:'打开菜单'}).click();
+          await page.getByRole('button',{name:'工单全览',exact:true}).click();
+          const search=page.getByPlaceholder('搜索车牌 / VIN / 工单号 / 派工号');
+          await search.fill(dispatchNo);
+          await search.press('Enter');
+          await page.locator('.archive-order-card').filter({hasText:dispatchNo}).click();
+          const download=page.getByRole('button',{name:/一键下载全部照片/});
+          await download.waitFor();
+          const before=Number((await download.innerText()).match(/（(\d+)）/)[1]);
+          await picker.waitFor();
+          await picker.setInputFiles({name:'全览照片.png',mimeType:'image/png',buffer:Buffer.from(png,'base64')});
+          await page.getByRole('button',{name:'一键下载全部照片（'+(before+1)+'）',exact:true}).waitFor();
+        } finally {
+          await browser.close();
+          if(previousRoot===undefined)delete process.env.LOCAL_UPLOAD_ROOT;else process.env.LOCAL_UPLOAD_ROOT=previousRoot;
+          await fs.rm(uploadRoot,{recursive:true,force:true});
+        }
+      }
       const tasks=await call('/api/dispatch/tasks?stage='+encodeURIComponent('待检验'));
       assert.equal(tasks.status,200);assert.ok((await tasks.json()).some(item=>item.orderId===id));
       assert.equal((await call(taskPath)).status,200);
@@ -1647,6 +1746,11 @@ test('dispatch PostgreSQL migrations, concurrency, HTTP permissions and notifica
       const pass=command('inspect');
       current=(await service.executeDispatchAction(advisor,id,pass)).task;
       assert.equal(current.stage,'维修完成');
+      const completedUpload={...upload,repairRound:current.repairRound||0,requestId:randomUUID()};
+      const completedPhoto=await uploadRepairPhoto(frontdesk,id,completedUpload,{save});
+      const completedRetry=await call(taskPath+'/photos',completedUpload);
+      assert.equal(completedRetry.status,201);
+      assert.equal((await completedRetry.json()).id,completedPhoto.id);
       await service.executeDispatchAction(advisor,id,pass);
       const notices=(await completion()).rows;
       assert.deepEqual(notices.map(row=>row.recipient_id),[dual.id,frontdesk.id,'outsourced-operator-inspector']);
@@ -1669,6 +1773,30 @@ test('dispatch PostgreSQL migrations, concurrency, HTTP permissions and notifica
         const {chromium}=await import(process.env.DISPATCH_PLAYWRIGHT_MODULE||'playwright');
         const browser=await chromium.launch({headless:true,executablePath:process.env.DISPATCH_CHROME_PATH});
         try {
+          const managerToken=createTokenForUser(manager.id);
+          await createAuthSession({token:managerToken,userId:manager.id,expiresAt:new Date(Date.now()+3600000)});
+          const board=await browser.newPage({viewport:{width:360,height:800},isMobile:true,hasTouch:true});
+          await board.addInitScript(value=>localStorage.setItem('repair-h5-auth-token',value),managerToken);
+          await board.goto(base+'/?dispatchOrder='+id);
+          await board.getByRole('heading',{name:'派工台',exact:true}).waitFor();
+          const boardDetail=board.getByRole('dialog',{name:/维修任务/});
+          const boardPhotos=boardDetail.getByRole('region',{name:'维修照片',exact:true});
+          await boardPhotos.getByLabel('维修记录从相册选择').waitFor();
+          assert.equal(await boardPhotos.getByRole('button',{name:'多选删除'}).count(),0);
+          const boardProject=boardDetail.getByRole('region',{name:'派工单维修项目'}).getByText(longProject,{exact:true});
+          assert.ok(await boardProject.evaluate(element=>{
+            const range=document.createRange();
+            range.selectNodeContents(element);
+            return range.getClientRects().length>1;
+          }));
+          assert.ok(await boardPhotos.evaluate(panel=>{
+            const heading=panel.querySelector('h3').getBoundingClientRect();
+            const controls=panel.querySelector('.image-source-buttons').getBoundingClientRect();
+            return controls.top>heading.bottom&&parseFloat(getComputedStyle(panel).paddingLeft)>0
+              &&parseFloat(getComputedStyle(panel.parentElement).rowGap)>0
+              &&document.documentElement.scrollWidth<=innerWidth;
+          }));
+          await board.close();
           const page=await browser.newPage({viewport:{width:360,height:800},isMobile:true,hasTouch:true});
           page.setDefaultTimeout(12000);
           await page.addInitScript(value=>localStorage.setItem('repair-h5-auth-token',value),token);
@@ -1677,6 +1805,7 @@ test('dispatch PostgreSQL migrations, concurrency, HTTP permissions and notifica
           await page.goto(detailUrl);
           const detail=page.getByRole('region',{name:'检验任务详情',exact:true});
           await detail.locator('.task-overview-ref').getByText(dispatchNo,{exact:true}).waitFor();
+          await detail.getByRole('region',{name:'维修照片',exact:true}).getByLabel('维修记录从相册选择').waitFor();
           assert.ok(requests.includes(taskPath));
           assert.ok(!requests.includes('/api/dispatch/tasks'));
           assert.equal(await page.getByRole('dialog',{name:/维修任务/}).count(),0);

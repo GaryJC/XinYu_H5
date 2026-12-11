@@ -7,6 +7,7 @@ import * as jsx from 'react/jsx-runtime';
 import * as roles from '../shared/roles.mjs';
 import * as progress from '../shared/repairProgress.mjs';
 import * as eligibility from '../shared/inspectionEligibility.mjs';
+import * as photoUploadPolicy from '../shared/repairPhotoUploadPolicy.mjs';
 
 // Execute the real detail component and inspection draft hook; unrelated visual
 // children are opaque elements, so this fixture never contacts business APIs.
@@ -17,6 +18,7 @@ function setup(user,claimedBy) {
   const modules={react,'react/jsx-runtime':jsx,
     '../../../../shared/roles.mjs':roles,'../../../../shared/repairProgress.mjs':progress,
     '../../../../shared/inspectionEligibility.mjs':eligibility,
+    '../../../../shared/repairPhotoUploadPolicy.mjs':photoUploadPolicy,
     antd:Object.fromEntries(['Alert','Button','Card','Collapse','Descriptions','Space','Tag'].map(name=>[name,name])),
     './useDispatchProjectFocus':{useDispatchProjectFocus:()=>({current:null})},
     '../../shared/ui/useElementHeight':{useElementHeight:()=>0},

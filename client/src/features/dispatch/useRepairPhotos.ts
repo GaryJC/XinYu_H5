@@ -3,15 +3,16 @@ import { prepareUploadPhoto } from '../../shared/images/prepareOcrImage';
 import { createRequestId } from '../../shared/api/requestId';
 import { dispatchApi } from './dispatchApi';
 import type { DispatchController } from './useDispatchController';
+export type RepairPhotoController = Pick<DispatchController, 'detail' | 'busy' | 'refreshDetail'>;
 type Upload = { purpose: "progress" | "completed"; repairRound:number; id:string; file:File; state:'uploading'|'failed'; error?:string; body?:Awaited<ReturnType<typeof prepareUploadPhoto>> };
-export function useRepairPhotos(controller:DispatchController,onBlocked:(blocked:boolean)=>void,purpose:"progress"|"completed"="progress") {
+export function useRepairPhotos(controller:RepairPhotoController,onBlocked?: (blocked:boolean)=>void,purpose:"progress"|"completed"="progress") {
   const [deleting,setDeleting]=useState(false),[error,setError]=useState('');
   const [uploads,setUploads]=useState<Upload[]>([]);
   const pending=useRef<Upload[]>([]),mounted=useRef(true),deletingRef=useRef(false),generation=useRef(0);
   const orderId=controller.detail!.task.orderId;
   function update(next:Upload[]) {pending.current=next;if(mounted.current)setUploads(next);}
-  useEffect(()=>{onBlocked(uploads.length>0 || deleting);},[uploads,deleting,onBlocked]);
-  useEffect(()=>{mounted.current=true;return()=>{mounted.current=false;generation.current++;onBlocked(false);};},[onBlocked]);
+  useEffect(()=>{onBlocked?.(uploads.length>0 || deleting);},[uploads,deleting,onBlocked]);
+  useEffect(()=>{mounted.current=true;return()=>{mounted.current=false;generation.current++;onBlocked?.(false);};},[onBlocked]);
   async function upload(row:Upload) {
     update(pending.current.map(p=>p.id===row.id?{...p,state:'uploading',error:undefined}:p));
     try {
