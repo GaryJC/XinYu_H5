@@ -4,8 +4,8 @@ import { createRequestId } from '../../shared/api/requestId';
 import { dispatchApi } from './dispatchApi';
 import type { DispatchController } from './useDispatchController';
 export type RepairPhotoController = Pick<DispatchController, 'detail' | 'busy' | 'refreshDetail'>;
-type Upload = { purpose: "progress" | "completed"; repairRound:number; id:string; file:File; state:'uploading'|'failed'; error?:string; body?:Awaited<ReturnType<typeof prepareUploadPhoto>> };
-export function useRepairPhotos(controller:RepairPhotoController,onBlocked?: (blocked:boolean)=>void,purpose:"progress"|"completed"="progress") {
+type Upload = { purpose: "progress" | "completed" | "supplement"; repairRound:number; id:string; file:File; state:'uploading'|'failed'; error?:string; body?:Awaited<ReturnType<typeof prepareUploadPhoto>> };
+export function useRepairPhotos(controller:RepairPhotoController,onBlocked?: (blocked:boolean)=>void,purpose:Upload['purpose']="progress") {
   const [deleting,setDeleting]=useState(false),[error,setError]=useState('');
   const [uploads,setUploads]=useState<Upload[]>([]);
   const pending=useRef<Upload[]>([]),mounted=useRef(true),deletingRef=useRef(false),generation=useRef(0);

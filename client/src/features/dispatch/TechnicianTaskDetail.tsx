@@ -49,7 +49,7 @@ export function TechnicianTaskDetail({controller:c,user,onPhotoBlocked}:{control
   const itemsEditor=useRepairItemsEditor(task,ownController);
   const inReviewScope=task.stage!=='回审'||!task.reviewTechnicianIds||task.reviewTechnicianIds.includes(user.id)&&status!=='待定';
   const canEditItems=inReviewScope&&!task.needsReview&&!task.feedback&&!personalWorkOffer(wholeTask,user.id)&&(task.technicianIds??[task.technicianId]).includes(user.id)&&['待开工','维修中','暂停','回审'].includes(task.stage);
-  const hasRepairPhoto=c.detail!.files.some(f=>['repair_progress_photo','repair_completed_photo'].includes(f.kind)&&(f.repairRound||0)===(task.repairRound||0)&&(!individual||f.uploadedBy===user.id));
+  const hasRepairPhoto=c.detail!.files.some(f=>['repair_progress_photo','repair_completed_photo'].includes(f.kind)&&!f.repairPhotoSupplementStage&&(f.repairRound||0)===(task.repairRound||0)&&(!individual||f.uploadedBy===user.id));
   const waiverScopeEdited=itemsEditor.editing&&(itemsEditor.rows.length!==task.items.length||itemsEditor.rows.some(row=>{
     const original=task.items.find(item=>item.id===row.id);
     return !original||original.name!==row.name.trim()||(original.responsibleId||user.id)!==(row.responsibleId||user.id);

@@ -678,7 +678,7 @@ test('dispatch PostgreSQL migrations, concurrency, HTTP permissions and notifica
       let whole=(await service.executeDispatchAction(advisor,'whole',{action:'assign',expectedVersion:0,requestId:randomUUID(),technicianId:tech.id,dueAt})).task;
       const execute=async(actor,action,extra={})=>{whole=(await service.executeDispatchAction(actor,'whole',{action,expectedVersion:whole.version,requestId:randomUUID(),...(action==='inspect'&&!extra.rejectedItemIds?.length?{workHours:2.5}:{}),...(action==='accept'?{partsRequirement:{mode:'none',items:[],photoIds:[]}}:{}),...extra})).task;};
       await execute(tech,'accept');
-      const {uploadRepairPhoto,deleteRepairPhoto}=await import('../server/services/repairPhotoService.mjs');
+      const {uploadRepairPhoto,deleteRepairPhoto,deleteRepairPhotos}=await import('../server/services/repairPhotoService.mjs');
       const {createFileRecord}=await import('../server/repositories/fileRepository.mjs');
       const save=async input=>createFileRecord({...input,storageProvider:'local',bucket:'local',objectKey:'test-photo',originalName:'photo.png',sizeBytes:8});
       const photoBody={requestId:randomUUID(),mimeType:'image/png',imageBase64:'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aY9sAAAAASUVORK5CYII='};
@@ -688,13 +688,17 @@ test('dispatch PostgreSQL migrations, concurrency, HTTP permissions and notifica
       await progressPhoto('whole',0,'repair_order_photo');
       await progressPhoto('whole',0,'repair_parts_photo');
       await progressPhoto('whole',1);
+      const supplemental=await uploadRepairPhoto(advisor,'whole',{...photoBody,requestId:randomUUID(),purpose:'supplement'},{save});
+      assert.equal(supplemental.repairPhotoSupplementStage,whole.stage);
       await assert.rejects(()=>execute(tech,'submit-order'),/本轮维修照片/);
       assert.equal((await service.dispatchDetail(manager,'whole')).task.version,versionBefore);
+      await assert.rejects(()=>deleteRepairPhoto(tech,'whole',supplemental.id),e=>e.status===409);
       const photo=await uploadRepairPhoto(tech,'whole',photoBody,{save});
       assert.equal((await uploadRepairPhoto(tech,'whole',photoBody,{save})).id,photo.id);
-      assert.equal((await pool.query("select count(*) from files where order_id='whole' and kind='repair_progress_photo' and repair_round=0")).rows[0].count,'1');
+      assert.equal((await pool.query("select count(*) from files where order_id='whole' and kind='repair_progress_photo' and repair_round=0 and repair_photo_supplement_stage is null")).rows[0].count,'1');
       await assert.rejects(()=>deleteRepairPhoto(advisor,'whole',photo.id),e=>e.status===403);
       const extra=await uploadRepairPhoto(tech,'whole',{...photoBody,requestId:randomUUID()},{save});
+      await assert.rejects(()=>deleteRepairPhotos(tech,'whole',{fileIds:[extra.id,supplemental.id]}),e=>e.status===409);
       await deleteRepairPhoto(tech,'whole',extra.id);
       assert.equal((await pool.query('select id from files where id=$1',[extra.id])).rows.length,0);
       const historic=(await pool.query("select id from files where order_id='whole' and kind='repair_progress_photo' and repair_round=1")).rows[0];
@@ -1746,11 +1750,13 @@ test('dispatch PostgreSQL migrations, concurrency, HTTP permissions and notifica
       const pass=command('inspect');
       current=(await service.executeDispatchAction(advisor,id,pass)).task;
       assert.equal(current.stage,'维修完成');
-      const completedUpload={...upload,repairRound:current.repairRound||0,requestId:randomUUID()};
+      const completedUpload={...upload,purpose:'supplement',repairRound:current.repairRound||0,requestId:randomUUID()};
       const completedPhoto=await uploadRepairPhoto(frontdesk,id,completedUpload,{save});
+      assert.equal(completedPhoto.repairPhotoSupplementStage,'维修完成');
       const completedRetry=await call(taskPath+'/photos',completedUpload);
       assert.equal(completedRetry.status,201);
       assert.equal((await completedRetry.json()).id,completedPhoto.id);
+      const archivedStage=async()=>((await (await call(taskPath)).json()).files.find(file=>file.id===completedPhoto.id)).repairPhotoSupplementStage;
       await service.executeDispatchAction(advisor,id,pass);
       const notices=(await completion()).rows;
       assert.deepEqual(notices.map(row=>row.recipient_id),[dual.id,frontdesk.id,'outsourced-operator-inspector']);
@@ -1828,12 +1834,14 @@ test('dispatch PostgreSQL migrations, concurrency, HTTP permissions and notifica
           await page.getByRole('region',{name:'检验任务'}).getByRole('tab',{name:/待检验/}).waitFor();
           assert.equal(new URL(page.url()).searchParams.has('dispatchOrder'),false);
           await run(advisor,'send-review');
+          assert.equal(await archivedStage(),'维修完成');
           await run(tech,'submit-review');
           const oldLink=new URL(detailUrl);
           oldLink.searchParams.delete('dispatchSection');
           await page.goto(oldLink.href);
           const pending=detail.getByRole('region',{name:'派工单维修项目'});
           await pending.getByText(longProject,{exact:true}).waitFor();
+          await detail.getByRole('region',{name:'维修照片',exact:true}).getByText(/完工后补传 · 上传人 前台业务员/).waitFor();
           assert.equal(await pending.getByRole('radio').count(),0);
           assert.equal(await detail.getByRole('button',{name:/开始检验|提交检验结果|重新分配检验|发送回审/}).count(),0);
           const dualToken=createTokenForUser(dual.id);
@@ -1847,6 +1855,14 @@ test('dispatch PostgreSQL migrations, concurrency, HTTP permissions and notifica
           await dualPage.getByRole('region',{name:'检验任务详情',exact:true}).getByText(dispatchNo,{exact:true}).first().waitFor();
         } finally {await browser.close();}
       }
+      if(current.stage==='维修完成'){
+        await run(advisor,'send-review');
+        assert.equal(await archivedStage(),'维修完成');
+        await run(tech,'submit-review');
+      }
+      await run(advisor,'claim-inspection');
+      await run(advisor,'inspect');
+      assert.equal(await archivedStage(),'维修完成');
     });
     await t.test('an inspector takes over a front desk deferral and outsourced completion publishes the previous inspection',async()=>{
       const id='takeover-outsourced-completion';

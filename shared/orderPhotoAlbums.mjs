@@ -1,4 +1,4 @@
-export const photoAlbumLabels = { reception: '接车时', repair: '维修时' };
+export const photoAlbumLabels = { reception: '接车时', repair: '维修' };
 export function collectOrderPhotoAlbums(order, repairFiles = []) {
   const hidden = new Set(order.inspection?.replacedPhotoIds || []);
   const files = new Map([...(order.files || []), ...repairFiles].map(file => [file.id, file]));

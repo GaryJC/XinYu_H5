@@ -7,6 +7,7 @@ import { collectOrderPhotoAlbums, photoAlbumLabels } from '../../../../shared/or
 import { OrderDetail } from '../workbench/OrderDetail';
 import { TaskPartsSummary } from '../dispatch/TaskPartsSummary';
 import { RepairRoundHistory } from '../dispatch/RepairRoundHistory';
+import { RepairPhotoCaption } from '../dispatch/RepairPhotoCaption';
 import { dispatchEventLabel, displayTime } from '../dispatch/dispatchLabels';
 import { AuthenticatedImage, AuthenticatedImagePreviewGroup } from '../../shared/ui/AuthenticatedImage';
 import { useOrderOverview, useOrderPhotoExport } from './useOrderOverview';
@@ -26,7 +27,7 @@ export function OrderOverviewDetail({id,onOpenRepairs,user}:{id:string;onOpenRep
   const task=dispatch.task;
   return <div className="order-overview-detail">
     <section aria-label="照片下载"><h3>照片下载</h3>
-      <p>每个 Word 文件包含本单所选照片，每页最多 4 张，双栏大图排版，按接车、维修时排序。接车包括行驶证、车况及纸质委托书；维修时包括维修过程、历史完工、配件和铭牌照片，不包含签名图片。</p>
+      <p>Word 文档按接车照片、维修照片排序，每页最多 4 张。维修照片包括过程、完工补传、配件和铭牌照片。</p>
       <Checkbox.Group aria-label="下载照片分类" value={selected} disabled={exporter.busy} onChange={values=>setSelected(values as OrderPhotoCategory[])} options={categories.map(key=>({label:`${photoAlbumLabels[key]}（${albums[key].length}）`,value:key}))}/>
       <Space wrap style={{margin:'12px 0'}}>
         <Button type="primary" loading={exporter.busy} disabled={!count} onClick={()=>void exporter.generate(categories)}>一键下载全部照片（{count}）</Button>
@@ -36,7 +37,7 @@ export function OrderOverviewDetail({id,onOpenRepairs,user}:{id:string;onOpenRep
       {exporter.error&&<Alert showIcon type="error" title={exporter.error}/>}
       {exporter.download&&<Alert showIcon type="success" title={`已生成 ${exporter.download.photoCount} 张照片的 Word 文档`} description={<><p>下载链接 5 分钟内有效。钉钉内可保存到钉盘；无法下载时复制链接到浏览器打开。</p><a href={exporter.download.path} download={exporter.download.fileName}>下载 Word</a><p style={{wordBreak:'break-all',userSelect:'all'}}>{new URL(exporter.download.path,location.origin).href}</p></>}/>}
     </section>
-    <Collapse items={categories.map(key=>({key,label:`${photoAlbumLabels[key]}照片（${albums[key].length}）`,children:<AuthenticatedImagePreviewGroup fileIds={albums[key].map(photo=>photo.id)}><div className="overview-photo-grid">{albums[key].map(photo=><div key={photo.id}><AuthenticatedImage fileId={photo.id} alt={`${photoAlbumLabels[key]}：${photo.originalName}`} width="100%" height={120}/><small>{photo.uploadedName} · {displayTime(photo.createdAt)}</small></div>)}</div>{!albums[key].length&&<Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="暂无照片"/>}</AuthenticatedImagePreviewGroup>}))}/>
+    <Collapse items={categories.map(key=>({key,label:`${photoAlbumLabels[key]}照片（${albums[key].length}）`,children:<AuthenticatedImagePreviewGroup fileIds={albums[key].map(photo=>photo.id)}><div className="overview-photo-grid">{albums[key].map(photo=><div key={photo.id}><AuthenticatedImage fileId={photo.id} alt={`${photoAlbumLabels[key]}：${photo.originalName}`} width="100%" height={120}/>{key==='repair'?<RepairPhotoCaption photo={photo}/>:<small>{photo.uploadedName} · {displayTime(photo.createdAt)}</small>}</div>)}</div>{!albums[key].length&&<Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="暂无照片"/>}</AuthenticatedImagePreviewGroup>}))}/>
     <h3>全部工单信息</h3>
     <OrderDetail order={order} isMobile={!screens.md} onOpenRepairs={onOpenRepairs} onUpdated={()=>retry()}
       repairPhotos={{user,dispatch,refresh}}/>
