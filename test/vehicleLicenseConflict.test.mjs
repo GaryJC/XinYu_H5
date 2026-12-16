@@ -4,7 +4,7 @@ import { readFileSync } from 'node:fs';
 import vm from 'node:vm';
 import ts from 'typescript';
 const compiled=ts.transpileModule(readFileSync(new URL('../client/src/features/vehicle-license-ocr/useVehicleLicenseOcr.ts',import.meta.url),'utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText;
-function setup(vehicle,result,answers=[]) {
+function setup(vehicle,result,answers=[],matchedVehicle) {
   let draft={vehicle,customer:{},inspection:{}};
   const dialogs=[],lookups=[],records=[];const exports={};
   vm.runInNewContext(compiled,{exports,require(name){
@@ -15,7 +15,7 @@ function setup(vehicle,result,answers=[]) {
     if(name.endsWith('workOrderApi'))return {workOrderApi:{uploadFile:async()=>({id:'license'}),recognizeVehicleLicense:async()=>result,createOcrRecord:async(...args)=>{records.push(JSON.parse(args[3]));return {id:'record'};}}};
     throw Error(name);
   }});
-  const hook=exports.useVehicleLicenseOcr({actor:'顾问',draft,setDraft:update=>{draft=update(draft);},onRecognized:async value=>lookups.push(value)});
+  const hook=exports.useVehicleLicenseOcr({actor:'顾问',draft,matchedVehicle,setDraft:update=>{draft=update(draft);},onRecognized:async value=>lookups.push(value)});
   return {hook,dialogs,lookups,records,get draft(){return draft;}};
 }
 test('conflicting plate and VIN retain existing identifiers unless explicitly accepted, including history lookup',async()=>{
@@ -38,4 +38,13 @@ test('reset while scanning discards the old OCR result',async()=>{
   // A reset before scan completion invalidates the asynchronous generation.
   const pending=h.hook.scanVehicleLicense({});h.hook.resetOcr();await pending;
   assert.equal(h.dialogs.length,0);assert.equal(h.draft.vehicle.plate,'正确');assert.equal(h.lookups.length,0);
+});
+
+test('a previously auto-filled VIN is compared against the scan without a manual input dialog',async()=>{
+  const vehicle={plate:'鲁 B12345',vin:'LFV12345678901233'};
+  const scan={plate:'鲁B12345',vin:'LFV12345678901234'};
+  const h=setup(vehicle,scan,[],vehicle);
+  await h.hook.scanVehicleLicense({});
+  assert.equal(h.dialogs.length,0);
+  assert.equal(h.lookups[0].vin,scan.vin);
 });

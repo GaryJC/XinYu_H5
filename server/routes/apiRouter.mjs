@@ -3,7 +3,8 @@ import { handleRepairTenders } from './repairTenderRouter.mjs';
 import { handlePurchaseDocuments } from './purchaseDocumentRouter.mjs';
 import { handleNotifications } from './notificationRouter.mjs';
 import { isOrderEntryRequest } from "../domain/orderEntryAccess.mjs";
-import { applicationRoles, orderCreatorRoles } from "../../shared/roles.mjs";
+import { vehicleCorrectionService } from '../services/vehicleCorrectionService.mjs';
+import { applicationRoles, orderCreatorRoles, hasAnyRole } from "../../shared/roles.mjs";
 import { businessAnalytics, businessAnalyticsOrders } from '../services/businessAnalyticsService.mjs';
 import { onsiteDashboard } from '../services/onsiteDashboardService.mjs';
 import { operationsDashboard } from "../services/operationsDashboardService.mjs";
@@ -115,6 +116,13 @@ export async function handleApiRequest(req, res, url) {
   if (departmentMatch && req.method === "PATCH") {
     requireAnyRole(currentUser, orderCreatorRoles);
     sendJson(res, 200, await updateOrderDepartment(decodeURIComponent(departmentMatch[1]), await readJson(req), currentUser));
+    return true;
+  }
+
+  const correction = req.method === 'POST' && url.pathname.match(/^\/api\/company-system\/vehicles\/corrections\/(preview|confirm)$/);
+  if (correction) {
+    requireAnyRole(currentUser, orderCreatorRoles);
+    sendJson(res, 200, await vehicleCorrectionService[correction[1]](currentUser, await readJson(req)));
     return true;
   }
 
@@ -239,7 +247,7 @@ export async function handleApiRequest(req, res, url) {
   if (req.method === "POST" && url.pathname === "/api/company-system/vehicles/lookup") {
     requireAnyRole(currentUser, orderEntry ? applicationRoles : ["advisor", "manager"]);
     const input = await readJson(req);
-    sendJson(res, 200, await measureStage("vehicle_lookup", () => lookupVehicleInCompanySystem(input)));
+    sendJson(res, 200, await measureStage("vehicle_lookup", () => lookupVehicleInCompanySystem(input, hasAnyRole(currentUser, orderCreatorRoles))));
     return true;
   }
 

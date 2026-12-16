@@ -1427,7 +1427,7 @@ test('dispatch PostgreSQL migrations, concurrency, HTTP permissions and notifica
         await run(dual,'inspect');assert.equal(current.items[0].status,'已完工');
       }
     });
-    await t.test('front desk and advisor dual member can view inspection after outsourcing and receives only the result',async()=>{
+    await t.test('front desk and advisor dual member can inspect after outsourcing and receives both notifications',async()=>{
       const operator={id:'outsourced-operator-inspector',name:'外包经办兼检验',role:'advisor',roles:['frontdesk','advisor'],inspectorRoleMember:true,active:true,shopId:'shop-hq'};
       await pool.query("insert into users(id,name,role,roles,active,shop_id,inspector_role_member,dingtalk_user_id) values($1,$2,$3,$4,true,'shop-hq',true,'ding-operator')",[operator.id,operator.name,operator.role,operator.roles]);
       const id='outsourced-operator-later-inspection';await seed(id);
@@ -1443,11 +1443,10 @@ test('dispatch PostgreSQL migrations, concurrency, HTTP permissions and notifica
       await run(tech,'accept',{partsRequirement:{mode:'none'}});await progressPhoto(id,1);await run(tech,'submit-order');
       assert.ok(current.participantIds.includes(operator.id));
       await drainInspectionNotifications();
-      assert.equal((await inspectionNotices()).rowCount,0);
-      await assert.rejects(()=>run(operator,'claim-inspection'),e=>e.status===403);
-      await run(inspector,'claim-inspection');assert.equal(current.inspectorId,inspector.id);
-      await run(inspector,'inspect');assert.equal(current.stage,'维修完成');
-      assert.deepEqual((await inspectionNotices()).rows,[{kind:'委托单检验完成'}]);
+      assert.deepEqual((await inspectionNotices()).rows,[{kind:'待检验'}]);
+      await run(operator,'claim-inspection');assert.equal(current.inspectorId,operator.id);
+      await run(operator,'inspect');assert.equal(current.stage,'维修完成');
+      assert.deepEqual((await inspectionNotices()).rows.map(row=>row.kind).sort(),['委托单检验完成','待检验'].sort());
       assert.ok(current.participantIds.includes(operator.id));
     });
     await t.test('A67808 mixed inspection, rollback isolation, and same-round withdrawal',async()=>{
@@ -1686,6 +1685,15 @@ test('dispatch PostgreSQL migrations, concurrency, HTTP permissions and notifica
               &&parseFloat(getComputedStyle(panel.parentElement).rowGap)>0
               &&document.documentElement.scrollWidth<=innerWidth;
           }));
+          assert.equal(await page.getByRole('button',{name:'开始检验'}).count(),0);
+          const advisorToken=createTokenForUser(dual.id);
+          await createAuthSession({token:advisorToken,userId:dual.id,expiresAt:new Date(Date.now()+3600000)});
+          const advisorPage=await browser.newPage({viewport:{width:360,height:800},isMobile:true,hasTouch:true});
+          await advisorPage.addInitScript(value=>localStorage.setItem('repair-h5-auth-token',value),advisorToken);
+          await advisorPage.goto(base+'/?dispatchOrder='+id+'&dispatchSection=inspection');
+          await advisorPage.getByRole('button',{name:'开始检验',exact:true}).waitFor({timeout:10000});
+          assert.ok(await advisorPage.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+          await advisorPage.close();
           const uploaded=page.waitForResponse(response=>new URL(response.url()).pathname===taskPath+'/photos'&&response.request().method()==='POST');
           const refreshed=page.waitForResponse(response=>new URL(response.url()).pathname===taskPath&&response.request().method()==='GET');
           await picker.setInputFiles({name:'补传维修照片.png',mimeType:'image/png',buffer:Buffer.from(png,'base64')});
@@ -1735,11 +1743,10 @@ test('dispatch PostgreSQL migrations, concurrency, HTTP permissions and notifica
       await drainInspectionNotifications();
       const recipients=await pool.query("select recipient_id from dispatch_notifications where order_id=$1 and kind='待检验'",[id]);
       assert.ok(recipients.rows.some(row=>row.recipient_id===advisor.id));
-      assert.ok(!recipients.rows.some(row=>[frontdesk.id,dual.id].includes(row.recipient_id)));
-      assert.equal((await pool.query("select 1 from personal_inbox where target_id=$1 and title='待检验' and recipient_id=any($2)",[id,[frontdesk.id,dual.id]])).rowCount,0);
+      assert.deepEqual(recipients.rows.filter(row=>[frontdesk.id,dual.id].includes(row.recipient_id)),[{recipient_id:dual.id}]);
+      assert.deepEqual((await pool.query("select recipient_id from personal_inbox where target_id=$1 and title='待检验' and recipient_id=any($2)",[id,[frontdesk.id,dual.id]])).rows,[{recipient_id:dual.id}]);
       for(const [name,extra] of [['claim-inspection'],['inspect'],['send-review'],['reassign-inspection',{inspectorId:advisor.id,reason:'交接'}]]) {
         assert.equal((await call(taskPath+'/actions',command(name,extra))).status,403);
-        await assert.rejects(()=>run(dual,name,extra),e=>e.status===403);
       }
       await run(advisor,'claim-inspection');
       await run(advisor,'inspect',{rejectedItemIds:[1],reason:'返工复查'});
@@ -1882,6 +1889,9 @@ test('dispatch PostgreSQL migrations, concurrency, HTTP permissions and notifica
       const savedRoles=(await pool.query('select roles from users where id=$1',[inspector.id])).rows[0].roles;
       await pool.query("update users set roles=array['advisor','frontdesk'] where id=$1",[inspector.id]);
       try {
+        assert.ok(!(await pendingRepairList(advisor,id)).items[0].canTakeOver);
+        await assert.rejects(()=>pendingRepairCommand(advisor,id,claim),e=>e.status===403);
+        await pool.query("update users set roles=array['frontdesk'] where id=$1",[inspector.id]);
         assert.equal((await pendingRepairList(advisor,id)).items[0].canTakeOver,true);
         await assert.rejects(()=>pendingRepairCommand(inspector,id,claim),e=>e.status===403);
         if(process.env.FRONTDESK_INSPECTION_UI_TEST==='true'){

@@ -14,5 +14,5 @@ export function hasRole(user, role) { return userRoles(user).includes(role); }
 export function hasAnyRole(user, roles) { return roles.some(role => hasRole(user, role)); }
 
 export function hasInspectionRole(user) {
-  return !hasRole(user, 'frontdesk') && (hasRole(user, 'manager') || (hasRole(user, 'advisor') && user.inspectorRoleMember !== false));
+  return hasRole(user, 'manager') || (hasRole(user, 'advisor') && user.inspectorRoleMember !== false);
 }

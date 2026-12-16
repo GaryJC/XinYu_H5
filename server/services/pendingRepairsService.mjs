@@ -22,8 +22,8 @@ export async function pendingRepairList(actor,id) {
   const open=items.filter(item=>item.source==='inspection'&&['pending','scheduled'].includes(item.inspectionState));
   if(open.length){
    const people=await localDispatchPeople(actor,pool);
-   const frontdesk=new Set(people.filter(person=>hasRole(person,'frontdesk')).map(person=>person.id));
-   for(const item of open)if(frontdesk.has(inspectionDeferredOwner(item).id))item.canTakeOver=true;
+   const readOnlyFrontdesk=new Set(people.filter(person=>hasRole(person,'frontdesk')&&!hasInspectionRole(person)).map(person=>person.id));
+   for(const item of open)if(readOnlyFrontdesk.has(inspectionDeferredOwner(item).id))item.canTakeOver=true;
   }
  }
  return {items,version:row.version};

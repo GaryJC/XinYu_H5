@@ -434,7 +434,7 @@ export function applyDispatchAction(task, input, actor, people, now = new Date()
   } else if(action==='retry-scheduler-notifications') {
     requireSchedule();
   } else if(action==='retry-inspection-notifications') {
-    if(!hasAnyRole(actor, scheduling)||hasRole(actor,'frontdesk')) fail('无权重试检验通知',403);
+    if(!hasAnyRole(actor, scheduling)) fail('无权重试检验通知',403);
     if(!hasPendingInspection(task))fail('当前没有待检验项目');
   } else if(['start','finish','pick'].includes(action)) {
     requireOwner(); stage('待开工','维修中');

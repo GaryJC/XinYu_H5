@@ -77,13 +77,17 @@ export function useWorkbenchController() {
     resetVehicleIdentityRecognition,
     scanVehicleIdentifier,
     lookupDraftVehicle,
+    lookupEnteredVehicle,
+    retryVehicleLookup,
     confirmPlateChoice,
+    refreshCorrectedVehicle,
+    invalidateVehicleCorrection,
     lookupVehicleLicense,
     lookupVehicleLicenseForDevelopment,
     selectVehicleReference
   } = useVehicleIdentityRecognition({ draft, setDraft });
   const { ocrState, vehicleLicenseOcr, vehicleLicenseFileId, isUploading: isVehicleLicenseUploading, resetOcr, scanVehicleLicense, confirmVehicleLicenseOcr } =
-    useVehicleLicenseOcr({ actor, draft, setDraft, onRecognized: lookupVehicleLicense });
+    useVehicleLicenseOcr({ actor, draft, setDraft, matchedVehicle: vehicleHistory?.vehicle, onRecognized: lookupVehicleLicense });
   const visibleNavItems = useMemo(() => {
     const user = currentUser || { role };
     const items = navItems.filter(item => hasAnyRole(user, item.roles) && (item.label !== "检验任务" || hasInspectionRole(user) || hasRole(user,'frontdesk')) && (dispatchEnabled || !isDispatchNavigation(item.label)));
@@ -543,7 +547,7 @@ export function useWorkbenchController() {
     const errors = [...validateWorkOrderDraft(draft), ...(draft.paperOrder ? [] : missingPhotoErrors(draft.inspection.preRepairPhotos))];
     if(!draft.vehicle.isMilitary&&!hasLicense&&!isCurrentVehicleLicenseException(draft.vehicleLicenseException,draft.vehicle))errors.push('请上传行驶证照片，或选择“本次无法提供行驶证”并填写理由');
     if (!draft.vehicle.modelLegacyCode.trim()) {
-      errors.push((vehicleHistory?.models?.length ?? 0) > 1 ? "请选择这辆车在润丰已有的车型" : vehicleHistory?.found ? "请先在润丰补全该车的车型编码，再重新查询" : "车型尚未确认，请从搜索结果中选择，或新增车型并确认编码");
+      errors.push((vehicleHistory?.models?.length ?? 0) > 1 ? "请选择这辆车在润丰已有的车型" : vehicleHistory?.found ? (vehicleHistory.missingArchiveModel ? "请先补录车型" : "请点击“更正润丰车型”补全车型") : "车型尚未确认，请从搜索结果中选择，或新增车型并确认编码");
     }
     if (!draft.customer.legacyCode.trim()) {
       errors.push((vehicleHistory?.organizations?.length ?? 0) > 1 ? "请选择这辆车在润丰已有的所属单位" : vehicleHistory?.found ? "请先在润丰补全该车的所属单位编码，再重新查询" : "所属单位尚未确认，请从搜索结果中选择，或新增所属单位并确认编码");
@@ -636,7 +640,11 @@ export function useWorkbenchController() {
     confirmVehicleLicenseOcr,
     scanVehicleIdentifier,
     lookupDraftVehicle,
+    lookupEnteredVehicle,
+    retryVehicleLookup,
     confirmPlateChoice,
+    refreshCorrectedVehicle,
+    invalidateVehicleCorrection,
     resetVehicleIdentityRecognition,
     lookupVehicleLicenseForDevelopment,
     selectVehicleReference,

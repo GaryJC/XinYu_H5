@@ -87,3 +87,86 @@ test('clearing both lookup identifiers invalidates a pending response and clears
   assert.equal(h.render().vehicleHistory, undefined);
   assert.equal(h.render().vehicleHistoryLoading, false);
 });
+
+test('license scan compares the original VIN before filling a same-plate archive', async () => {
+  const scan = {plate:'鲁B12345', vin:'LFV12345678901234'};
+  const vehicle = {id:'42', plate:'鲁 B12345', vin:'LFV12345678901233'};
+  const h = setup(scan, {lookupVehicle:async()=>({status:'found',found:true,vehicle,archives:[vehicle]})});
+  await h.render().lookupVehicleLicense(scan,'photo');
+  assert.equal(h.render().vehicleHistory.status,'conflict');
+  assert.equal(h.render().vehicleHistory.vinMismatch.fileId,'photo');
+  assert.equal(h.draft.vehicle.vin,scan.vin);
+  await h.render().lookupDraftVehicle({plate:scan.plate});
+  assert.equal(h.render().vehicleHistory.vinMismatch,undefined);
+});
+
+test('VIN comparison waits for the exact plate and limits correction to its records', async () => {
+  const scan = {plate:'鲁B12345', vin:'LFV12345678901234'};
+  const archives = [{...scan,id:'1'}, {id:'2',plate:'鲁 B12345',vin:'LFV12345678901233'}];
+  const h = setup(scan, {lookupVehicle:async()=>({status:'conflict',found:false,plateChoices:archives.map(row=>row.plate),archives})});
+  await h.render().lookupVehicleLicense(scan,'photo');
+  assert.equal(h.render().vehicleHistory.vinMismatch,undefined);
+  h.render().confirmPlateChoice(archives[1].plate);
+  await new Promise(resolve=>setImmediate(resolve));
+  const history = h.render().vehicleHistory;
+  assert.equal(history.plateChoices,undefined);
+  assert.equal(history.vinMismatch.vin,scan.vin);
+  assert.deepEqual(history.archives,[archives[1]]);
+});
+
+test('no automatic correction for equivalent VIN, missing data or VIN registered to another plate', async () => {
+  const scan = {plate:'鲁B12345',vin:'LFV12345678901234'};
+  const old = {...scan,id:'1',vin:'LFV12345678901233'};
+  for (const response of [
+    {archives:[old,{...scan,id:'2',vin:'lfv1234567890-1234'}]},
+    {archives:[{...old,vin:''}]},
+    {archives:[old],conflicts:[{identifier:'vin',plate:'鲁B12346'}]}
+  ]) {
+    const h = setup(scan,{lookupVehicle:async()=>({status:'conflict',found:false,...response})});
+    await h.render().lookupVehicleLicense(scan,'photo');
+    assert.equal(h.render().vehicleHistory.vinMismatch,undefined);
+  }
+});
+
+test('missing model prompt follows an active lookup but is never restored from a draft', async () => {
+  const vehicle = {plate:'鲁B12345',vin:'',model:'',modelLegacyCode:''};
+  let response = {found:true,status:'found',vehicle,models:[]};
+  const h = setup(vehicle, {lookupVehicle:async()=>response,recognizeLicensePlate:async()=>({value:vehicle.plate})});
+  const prompted = () => !!h.render().vehicleHistory?.missingArchiveModel;
+  assert.equal(prompted(),false);
+  await h.render().lookupDraftVehicle(vehicle);
+  assert.equal(prompted(),false);
+  await h.render().lookupEnteredVehicle();
+  assert.equal(prompted(),true);
+  await h.render().lookupVehicleLicense(vehicle,'license');
+  assert.equal(prompted(),true);
+  await h.render().lookupDraftVehicle(vehicle,'saved');
+  assert.equal(prompted(),false);
+  await h.render().scanVehicleIdentifier('plate',{});
+  assert.equal(prompted(),true);
+  for (response of [{found:false,status:'new'}, {found:false,status:'conflict'},
+    {found:true,status:'found',vehicle:{...vehicle,model:'大众'}},
+    {found:true,status:'found',vehicle,models:[{name:'甲'},{name:'乙'}]}]) {
+    await h.render().lookupVehicleLicense(vehicle,'license');
+    assert.equal(prompted(),false);
+  }
+});
+
+test('simulated scan and same-vehicle retry keep the missing model prompt through plate selection', async () => {
+  const vehicle = {plate:'鲁B12345',vin:'',model:''};
+  const h = setup(vehicle, {lookupVehicle:async input => input.confirmedPlate
+    ? {found:true,status:'found',vehicle,models:[]}
+    : {found:false,status:'conflict',plateChoices:[vehicle.plate,'鲁 B12345']}});
+  await h.render().lookupVehicleLicenseForDevelopment(vehicle);
+  for (let i=0;i<2;i++) {
+    if (i) await h.render().retryVehicleLookup();
+    h.render().confirmPlateChoice(vehicle.plate);
+    await new Promise(resolve=>setImmediate(resolve));
+    assert.equal(h.render().vehicleHistory.missingArchiveModel,true);
+  }
+  h.render().resetVehicleIdentityRecognition();
+  await h.render().lookupDraftVehicle(vehicle);
+  h.render().confirmPlateChoice(vehicle.plate);
+  await new Promise(resolve=>setImmediate(resolve));
+  assert.equal(h.render().vehicleHistory.missingArchiveModel,undefined);
+});

@@ -14,8 +14,11 @@ test('notification audience requires actual inspector membership while managers 
  assert.equal(canReceiveInspectionNotification(task,manager),false);
  assert.equal(canReceiveInspectionNotification(task,inspector),true);
  const frontdesk={...inspector,roles:['manager','advisor','frontdesk']};
- assert.equal(canInspect(task,frontdesk),false);
- assert.equal(canReceiveInspectionNotification(task,frontdesk),false);
+ assert.equal(canInspect(task,frontdesk),true);
+ assert.equal(canReceiveInspectionNotification(task,frontdesk),true);
+ const deskManager={...manager,roles:['manager','frontdesk']};
+ assert.equal(canInspect(task,deskManager),true);
+ assert.equal(canReceiveInspectionNotification(task,deskManager),false);
  for(const id of ['worker','previous-worker'])assert.equal(canReceiveInspectionNotification(task,{...inspector,id}),true);
  for(const change of [{active:false},{shopId:'other'},{inspectorRoleMember:false}]) {
   assert.equal(canReceiveInspectionNotification(task,{...inspector,...change}),false);

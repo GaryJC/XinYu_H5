@@ -47,6 +47,19 @@ test('repair service distinguishes service location, local leads, supply and ext
     detail('青岛啤酒股份有限公司采购项目', { tendererName: '青岛啤酒(宿迁)有限公司' })), null);
 });
 
+test('transporting goods by vehicle does not make equipment maintenance an automotive contract', () => {
+  const title = '高压消毒灭菌服务公开竞价采购公告';
+  const transport = '回收运送：使用专用密闭车辆';
+  const candidate = row('1580892062258343936', { businessName: title, remarks: transport });
+  assert.equal(isRepairCandidate(candidate), true);
+  for (const scope of ['医疗器械检查保养。' + transport, transport + '运送需维修的器械及耗材']) {
+    assert.equal(classifyTender(candidate, detail(scope, { tendererName: '山东省青岛监狱' })), null);
+  }
+  for (const scope of ['对公务用车进行定期保养', '维修所属车辆。', '车辆发动机大修']) {
+    assert.equal(classifyTender(candidate, detail(scope, { tendererName: '青岛某单位' })).category, 'service');
+  }
+});
+
 test('initial summary and a new notice arriving during recovery stay separate', async () => {
   const original = row('open');
   const newNotice = row('new', { releaseTime: activation + 1000 });
@@ -207,6 +220,24 @@ test('classification upgrade backfills cached parts without repeating the initia
   });
   assert.deepEqual(visited, [['old-part', 'parts'], ['fresh-part', 'parts']]);
   assert.deepEqual(result.deliveries.map(item => item.key), ['fresh-part']);
+});
+
+test('classification upgrade removes a cached transport false positive before scheduling delivery', async () => {
+  const candidate = row('transport', { businessName: '器械灭菌服务', remarks: '使用专用密闭车辆',
+    releaseTime: activation + 1 });
+  const cache = new Map([[candidate.id, { revision: '4|old', summary: {
+    id: candidate.id, publishedAt: candidate.releaseTime, deadline: activation + 1000, category: 'service'
+  } }]]);
+  const result = await scanRepairTenders({
+    now: activation + 2, historyDays: 60,
+    state: { activated_at: activation, checked_through: activation, initialized: true, classification_version: 4 },
+    source: { list: async () => [candidate], detail: async () =>
+      detail('使用专用密闭车辆，负责器械保养', { tendererName: '山东省青岛监狱' }) },
+    ...memoryAvailability(cache), loadCache: async () => cache,
+    saveCache: async (id, revision, summary) => cache.set(id, { revision, summary })
+  });
+  assert.equal(cache.get(candidate.id).summary, null);
+  assert.deepEqual(result.deliveries, []);
 });
 
 test('overlapping source pages are split into smaller time windows to recover missing notices', async () => {

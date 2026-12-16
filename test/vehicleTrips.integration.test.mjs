@@ -503,6 +503,8 @@ test('company fleet and vehicle trips: migrations, auth, transaction retries, ph
     const setInsuranceDay=days=>pool.query("update company_vehicles set active=true,insurance_start='2020-01-01',insurance_end=(now() at time zone 'Asia/Shanghai')::date+$2::integer where id=$1",[car.id,days]);
     const insuranceJobs=async()=> (await pool.query("select recipient_id,milestone,status from vehicle_insurance_notifications where vehicle_id=$1 and milestone in (7,1) and not(id=any($2::text[])) order by milestone desc,recipient_id",[car.id,historical.map(row=>row.id)])).rows;
     await pool.query("insert into users(id,name,role,shop_id,roles) values ('foreign-frontdesk','外店前台','frontdesk','other-shop',array['frontdesk']),('insurance-dual','兼岗前台','advisor','shop-hq',array['advisor','frontdesk'])");
+    await pool.query("update users set roles=array['manager','frontdesk'] where id=$1",[manager2.id]);
+    const insuranceRecipients=[frontdesk.id,manager.id,manager2.id].sort();
     for (const days of [30,6,0,-1]) {
       await setInsuranceDay(days);
       await queueInsuranceReminders({database:pool,env:mockEnv});
@@ -511,19 +513,23 @@ test('company fleet and vehicle trips: migrations, auth, transaction retries, ph
     await setInsuranceDay(7);
     await queueInsuranceReminders({database:pool,env:mockEnv});
     await queueInsuranceReminders({database:pool,env:mockEnv});
-    assert.deepEqual((await insuranceJobs()).map(row=>row.recipient_id).sort(),[frontdesk.id,'insurance-dual'].sort());
+    assert.deepEqual((await insuranceJobs()).map(row=>row.recipient_id).sort(),[...insuranceRecipients,'insurance-dual'].sort());
     await pool.query("update users set roles=array['advisor'] where id='insurance-dual'");
     const insuranceSends=[];
     const send=async(row,recipient,options)=>{
       insuranceSends.push({id:row.recipient_id,days:row.milestone,source:options.source});
       return {status:'accepted',taskId:'mock-insurance'};
     };
-    for(let i=0;i<2;i++) assert.equal(await deliverInsuranceReminder({database:pool,env:mockEnv,send}),true);
-    assert.deepEqual(insuranceSends,[{id:frontdesk.id,days:7,source:'vehicle-insurance'}]);
-    await setInsuranceDay(1);
-    await queueInsuranceReminders({database:pool,env:mockEnv});
-    assert.equal(await deliverInsuranceReminder({database:pool,env:mockEnv,send}),true);
-    assert.deepEqual(insuranceSends.at(-1),{id:frontdesk.id,days:1,source:'vehicle-insurance'});
+    for (const days of [7,1]) {
+      if (days === 1) {
+        await setInsuranceDay(days);
+        await queueInsuranceReminders({database:pool,env:mockEnv});
+      }
+      const jobs=(await insuranceJobs()).filter(job=>job.milestone===days);
+      for (const job of jobs) assert.equal(await deliverInsuranceReminder({database:pool,env:mockEnv,send}),true);
+      assert.deepEqual(insuranceSends.filter(item=>item.days===days).map(item=>item.id).sort(),insuranceRecipients);
+      assert.ok(insuranceSends.every(item=>item.source==='vehicle-insurance'));
+    }
     await pool.query('update users set active=false where id=$1', [employee.id]);
     assert.equal((await get('/api/vehicle-trip-requests')).status, 401);
   } finally {

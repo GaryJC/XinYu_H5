@@ -1,3 +1,4 @@
+import { vehicleManagerRoles } from '../../shared/roles.mjs';
 import { randomUUID } from 'node:crypto';
 import {notificationNextState} from './dispatchNotificationRepository.mjs';
 export async function dueInsurance(database) {
@@ -16,7 +17,7 @@ export async function queueInsurance(database, car, ids) {
     from company_vehicles v join users u on u.shop_id=v.shop_id
     where v.id=$2 and v.active and v.insurance_end=$3
       and v.insurance_end - (now() at time zone 'Asia/Shanghai')::date=$4 and $4 in (1,7)
-      and u.active and (case when $5::text[] is null then u.role='frontdesk' or 'frontdesk'=any(u.roles)
+      and u.active and (case when $5::text[] is null then u.role=any($6::text[]) or u.roles && $6::text[]
         else u.dingtalk_user_id=any($5) end)
     on conflict(vehicle_id,insurance_end,milestone,recipient_id) do update
       set status='pending',next_attempt_at=now(),error='',retryable=false,locked_until=null,lease_id=null
@@ -24,7 +25,7 @@ export async function queueInsurance(database, car, ids) {
         and vehicle_insurance_notifications.attempts=0
         and vehicle_insurance_notifications.task_id is null
         and vehicle_insurance_notifications.delivery_submitted_at is null
-  `, [randomUUID(),car.id,car.end_date,car.milestone,ids ?? null]);
+  `, [randomUUID(),car.id,car.end_date,car.milestone,ids ?? null,vehicleManagerRoles]);
 }
 
 export async function claimInsurance(database) {

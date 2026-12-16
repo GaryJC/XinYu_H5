@@ -24,7 +24,7 @@ export async function processInspectionDeferred(client,actor,id,input,row) {
  if(input.action==='take-over-inspection') {
   if(!['pending','scheduled'].includes(entry.inspectionState))throw new HttpError(409,'待定项目已处理，请刷新');
   const previous=people.find(person=>person.id===owner.id);
-  if(!hasRole(previous,'frontdesk')||!canInspect(task,current))throw new HttpError(403,'仅可接手由前台负责的待定项目');
+  if(!hasRole(previous,'frontdesk')||hasInspectionRole(previous)||!canInspect(task,current))throw new HttpError(403,'仅可接手由无检验权限的前台负责的待定项目');
   entry.assignedInspectorId=current.id;
   entry.assignedInspectorName=current.name;
   delete entry.lastReminderAt;

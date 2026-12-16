@@ -18,13 +18,13 @@ test('DingTalk retains all recognized memberships, deduplicates aliases and pres
   assert.deepEqual(userRoles({role:'advisor'}),['advisor']);
 });
 
-test('advisor and front desk memberships grant access while front desk inspection is read-only',()=>{
+test('front desk membership preserves advisor inspection access',()=>{
   assert.equal(requireAnyRole(employee,['advisor']),employee);
   assert.equal(requireAnyRole(employee,['frontdesk']),employee);
   assert.throws(()=>requireAnyRole(employee,['manager']),error=>error.status===403);
   assertDispatchAccess(task(),employee);
-  assert.throws(()=>action(task(),'claim-inspection',employee),error=>error.status===403);
-  assert.throws(()=>action({...task(),inspectorId:employee.id},'inspect',employee),error=>error.status===403);
+  assert.equal(action(task(),'claim-inspection',employee).inspectorId,employee.id);
+  assert.equal(action({...task(),inspectorId:employee.id},'inspect',employee).stage,'维修完成');
 });
 
 test('advisor membership permits participation but never disabled or cross-shop access',()=>{

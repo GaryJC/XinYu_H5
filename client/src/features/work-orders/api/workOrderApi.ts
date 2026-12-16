@@ -14,6 +14,7 @@ import {
   UserProfile,
   VehicleHistoryLookupResult,
   VehicleIdentifierOcrResult,
+  VehicleCorrectionInput, VehicleCorrectionPreview, CorrectedVehicle,
   VehicleLicenseOcrResult,
   VehicleLicenseOcrInput,
   VehicleLookupInput,
@@ -70,6 +71,8 @@ export type WorkOrderApi = {
   recognizeVehicleLicense(input: VehicleLicenseOcrInput | string): Promise<VehicleLicenseOcrResult>;
   recognizeLicensePlate(imageBase64: string): Promise<VehicleIdentifierOcrResult>;
   recognizeVin(imageBase64: string): Promise<VehicleIdentifierOcrResult>;
+  previewVehicleCorrection(input: VehicleCorrectionInput): Promise<VehicleCorrectionPreview>;
+  confirmVehicleCorrection(previewId: string): Promise<CorrectedVehicle>;
   lookupVehicle(identifier: VehicleLookupInput): Promise<VehicleHistoryLookupResult>;
   searchVehicleReferences(kind: VehicleReferenceKind, query: string): Promise<VehicleReferenceSearchResult>;
   checkVehicleReferenceCode(kind: VehicleReferenceKind, code: string): Promise<VehicleReferenceCodeCheckResult>;
@@ -164,6 +167,12 @@ export const workOrderApi: WorkOrderApi = {
   },
   recognizeVin(imageBase64) {
     return request("/api/ocr/vin", { method: "POST", body: { imageBase64 } });
+  },
+  previewVehicleCorrection(input) {
+    return request('/api/company-system/vehicles/corrections/preview', {method:'POST',body:input});
+  },
+  confirmVehicleCorrection(previewId) {
+    return request('/api/company-system/vehicles/corrections/confirm', {method:'POST',body:{previewId,confirmed:true}});
   },
   lookupVehicle(identifier) {
     return request("/api/company-system/vehicles/lookup", { method: "POST", body: identifier });

@@ -21,6 +21,28 @@ const initialRecognitionState: Record<IdentifierKind, IdentifierRecognitionState
   vin: { status: "未识别", value: "" }
 };
 
+type LookupOptions = { organization?: string; model?: string; fileId?: string; corrected?: boolean; activeLookup?: boolean };
+
+type LookupHistory = VehicleHistoryLookupResult & { activeLookup?: boolean; missingArchiveModel?: boolean; vinMismatch?: { fileId: string; vin: string } };
+
+function checkLicenseVin(history: VehicleHistoryLookupResult, input: VehicleLookupInput, fileId?: string): LookupHistory {
+  if (!fileId || !input.plate || !input.vin || !history.archives?.length) return history;
+  if (history.plateChoices?.length && !input.confirmedPlate) return history;
+  // A VIN registered under a different plate requires resolving the plate conflict first.
+  if (history.conflicts?.some(item => item.identifier === "vin")) return history;
+  const plateKey = (value: string) => normalizeIdentifier(value).replace(/[·•.－—–]/g, "");
+  const plate = plateKey(input.plate);
+  const archives = history.archives.filter(row => input.confirmedPlate
+    ? row.plate === input.confirmedPlate : plateKey(row.plate) === plate);
+  const vin = input.vin;
+  if (!archives.some(row => normalizeIdentifier(row.vin)) || archives.some(row => normalizeIdentifier(row.vin) === vin)) return history;
+  return {
+    ...history, archives, found: false, status: "conflict", plateChoices: undefined,
+    message: "行驶证与润丰档案的车架号不一致，请核对原件后更正档案或重新扫描。",
+    vinMismatch: { fileId, vin }
+  };
+}
+
 type Options = {
   draft: WorkOrderDraft;
   setDraft: Dispatch<SetStateAction<WorkOrderDraft>>;
@@ -30,11 +52,11 @@ export function useVehicleIdentityRecognition({ draft, setDraft }: Options) {
   const vehicleRef = useRef(draft.vehicle);
   vehicleRef.current = draft.vehicle;
   const [identifierRecognition, setIdentifierRecognition] = useState(initialRecognitionState);
-  const [vehicleHistory, setVehicleHistory] = useState<VehicleHistoryLookupResult>();
+  const [vehicleHistory, setVehicleHistory] = useState<LookupHistory>();
   const [vehicleHistoryLoading, setVehicleHistoryLoading] = useState(false);
   const [vehicleHistoryError, setVehicleHistoryError] = useState("");
 
-  const pendingPlateChoice = useRef<{ input: VehicleLookupInput; organization?: string; model?: string } | undefined>(undefined);
+  const pendingPlateChoice = useRef<{ input: VehicleLookupInput; options: LookupOptions } | undefined>(undefined);
   const generation = useRef(0);
   useEffect(() => () => { generation.current += 1; }, []);
 
@@ -95,7 +117,7 @@ export function useVehicleIdentityRecognition({ draft, setDraft }: Options) {
       return;
     }
 
-    await runVehicleLookup({ plate: vehicleRef.current.plate, vin: vehicleRef.current.vin, [kind]: value }, current);
+    await runVehicleLookup({ plate: vehicleRef.current.plate, vin: vehicleRef.current.vin, [kind]: value }, current, { activeLookup: !!value });
   }
 
   async function lookupDraftVehicle({ plate, vin }: VehicleLookupInput, savedOrganizationCode?: string, savedModelCode?: string) {
@@ -103,10 +125,10 @@ export function useVehicleIdentityRecognition({ draft, setDraft }: Options) {
       resetVehicleIdentityRecognition();
       return;
     }
-    await runVehicleLookup({ plate, vin }, beginRequest(), savedOrganizationCode, savedModelCode);
+    await runVehicleLookup({ plate, vin }, beginRequest(), { organization: savedOrganizationCode, model: savedModelCode });
   }
 
-  async function lookupVehicleLicense(result: VehicleLicenseOcrResult) {
+  async function lookupVehicleLicense(result: VehicleLicenseOcrResult, fileId?: string) {
     const current = beginRequest();
     const plate = (result.plate || vehicleRef.current.plate).trim().toUpperCase();
     const vin = normalizeIdentifier(result.vin || vehicleRef.current.vin);
@@ -114,7 +136,10 @@ export function useVehicleIdentityRecognition({ draft, setDraft }: Options) {
       plate: plate ? { status: "已识别", value: plate } : current.plate,
       vin: vin ? { status: "已识别", value: vin } : current.vin
     }));
-    await runVehicleLookup({ plate, vin, model: result.model, owner: result.owner }, current);
+    await runVehicleLookup({ plate, vin, model: result.model, owner: result.owner }, current, {
+      activeLookup: !!(result.plate?.trim() || result.vin?.trim()),
+      fileId: result.plate && result.vin ? fileId : undefined
+    });
   }
 
   async function lookupVehicleLicenseForDevelopment(input: VehicleLookupInput) {
@@ -142,7 +167,9 @@ export function useVehicleIdentityRecognition({ draft, setDraft }: Options) {
           }
         : current.customer
     }));
-    await runVehicleLookup({ plate, vin, model: input.model, owner: input.owner }, current);
+    await runVehicleLookup({ plate, vin, model: input.model, owner: input.owner }, current, {
+      activeLookup: !!(input.plate?.trim() || input.vin?.trim())
+    });
   }
 
   function selectVehicleReference(kind: "model" | "organization", candidate: VehicleReferenceCandidate) {
@@ -163,16 +190,24 @@ export function useVehicleIdentityRecognition({ draft, setDraft }: Options) {
     });
   }
 
-  async function runVehicleLookup(input: VehicleLookupInput, current: number, savedOrganizationCode?: string, savedModelCode?: string) {
+  async function runVehicleLookup(input: VehicleLookupInput, current: number, options: LookupOptions = {}) {
+    const { organization, model, corrected, fileId } = options;
     setVehicleHistory(undefined);
     setVehicleHistoryError("");
     setVehicleHistoryLoading(true);
     try {
-      const history = await workOrderApi.lookupVehicle(input);
+      const history = checkLicenseVin(await workOrderApi.lookupVehicle(input), input, fileId);
       if (current !== generation.current) return;
-      pendingPlateChoice.current = history.plateChoices?.length ? { input, organization: savedOrganizationCode, model: savedModelCode } : undefined;
-      setVehicleHistory(history);
-      if (history.status !== "conflict") setDraft((current) => applyVehicleLookup(current, history, savedOrganizationCode, savedModelCode));
+      pendingPlateChoice.current = history.plateChoices?.length ? { input, options } : undefined;
+      if (corrected && history.status==='new') throw new Error('未能重新匹配已更正的档案，请重新查询');
+      const missingModel = history.status === "found" && history.found && history.vehicle
+        && !history.vehicle.model?.trim() && !history.models?.some(item => item.name?.trim());
+      setVehicleHistory({
+        ...history,
+        ...(options.activeLookup && { activeLookup: true, missingArchiveModel: !!missingModel }),
+        ...(corrected && history.found && { message: '润丰档案已更新。' + history.message })
+      });
+      if (history.status !== "conflict") setDraft((current) => applyVehicleLookup(current, history, organization, model));
     } catch (error) {
       if (current === generation.current) setVehicleHistoryError(error instanceof Error ? error.message : "公司系统车辆查询失败");
     } finally {
@@ -188,10 +223,27 @@ export function useVehicleIdentityRecognition({ draft, setDraft }: Options) {
     resetVehicleIdentityRecognition,
     scanVehicleIdentifier,
     lookupDraftVehicle,
+    lookupEnteredVehicle() {
+      const { plate, vin } = vehicleRef.current;
+      if (!plate.trim() && !vin.trim()) return resetVehicleIdentityRecognition();
+      return runVehicleLookup({ plate, vin }, beginRequest(), { activeLookup: true });
+    },
+    retryVehicleLookup() {
+      const { plate, vin } = vehicleRef.current;
+      return runVehicleLookup({ plate, vin }, beginRequest(), { activeLookup: vehicleHistory?.activeLookup });
+    },
+    invalidateVehicleCorrection(reason: string) {
+      resetVehicleIdentityRecognition();
+      setVehicleHistoryError(reason);
+    },
+    refreshCorrectedVehicle(input: VehicleLookupInput, organization?: string, model?: string) {
+      setDraft(current=>({...current,vehicle:{...current.vehicle,plate:input.plate!,vin:input.vin!}}));
+      return runVehicleLookup(input, beginRequest(), { organization, model, corrected: true, activeLookup: !!vehicleHistory?.vinMismatch });
+    },
     confirmPlateChoice(plate: string) {
       const pending = pendingPlateChoice.current;
       if (pending && vehicleHistory?.plateChoices?.includes(plate)) {
-        void runVehicleLookup({ ...pending.input, confirmedPlate: plate }, beginRequest(), pending.organization, pending.model);
+        void runVehicleLookup({ ...pending.input, confirmedPlate: plate }, beginRequest(), pending.options);
       }
     },
     lookupVehicleLicense,

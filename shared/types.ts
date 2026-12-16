@@ -86,7 +86,18 @@ export type VehicleLookupInput = {
   owner?: string;
 };
 
+export type VehicleArchive = NonNullable<VehicleHistoryLookupResult['vehicle']> & {id:string};
+export type VehicleCorrectionInput = {
+  archiveId:string; plate:string; originalVin:string; modelCode?:string; licenseFileId?:string;
+};
+type VehicleArchiveSnapshot = { id:number; plate:string; vin:string; model:string; organization:string };
+export type VehicleCorrectionPreview = {
+  previewId:string; before:VehicleArchiveSnapshot; after:VehicleArchiveSnapshot & { modelCode?:string };
+};
+export type CorrectedVehicle = { vinChanged:boolean; plate:string; vin:string; modelCode?:string };
+
 export type VehicleHistoryLookupResult = {
+  archives?: VehicleArchive[];
   plateChoices?: string[];
   models?: Array<{ code: string; name: string }>;
   organizations?: Array<{ code: string; name: string }>;

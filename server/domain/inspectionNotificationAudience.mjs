@@ -3,7 +3,7 @@ import {canInspect} from './dispatchPolicy.mjs';
 
 export const inspectionRequestKinds = Object.freeze(['待检验','维修已提检','回审已提交']);
 export const isInspectionRequestRecipient = user =>
-  Boolean(user?.active && user.inspectorRoleMember !== false && hasRole(user, 'advisor') && !hasRole(user, 'frontdesk'));
+  Boolean(user?.active && user.inspectorRoleMember !== false && hasRole(user, 'advisor'));
 
 export const canReceiveInspectionNotification = (task, user) =>
   isInspectionRequestRecipient(user) && Boolean(canInspect(task, user));

@@ -1,3 +1,4 @@
+import { ArchiveSummary } from './VehicleCorrection';
 import { VehicleScanIllustration } from "./VehicleScanIllustration";
 import { useState } from "react";
 import { Alert, Button, Input, Modal, Spin } from "antd";
@@ -23,6 +24,8 @@ const plateChoiceTitle = "请选择润丰档案中的车牌原文";
 export function VehicleIdentityRecognition({ disabled, recognition, history, historyLoading, historyError, onConfirmPlate, onRetry, onScan, onManualLicenseLookup }: Props) {
   const [dismissedChoices, setDismissedChoices] = useState<string[]>();
   const choices = history?.plateChoices;
+  const rows=history?.archives || [];
+  const score=(plate:string)=>rows.some(row=>row.plate===plate && row.modelLegacyCode && row.vin)?1:0;
   const plateChoiceError = history?.status === "conflict" && history.message !== plateChoiceTitle ? history.message : undefined;
   const [testLicense, setTestLicense] = useState<VehicleLookupInput>({ plate: "", vin: "", model: "", owner: "" });
 
@@ -84,8 +87,13 @@ export function VehicleIdentityRecognition({ disabled, recognition, history, his
           <Modal title={plateChoiceTitle} open={dismissedChoices !== choices}
             centered footer={null} onCancel={() => setDismissedChoices(choices)}>
             {plateChoiceError ? <Alert showIcon type="error" title={plateChoiceError} style={{ marginBottom: 12 }} /> : null}
-            <div aria-label="润丰车牌候选">
-              {choices.map(plate => (
+            <div aria-label="润丰车牌候选" className="archive-choices">
+              {[...choices].sort((a,b)=>score(b)-score(a)).map(plate => rows.some(row=>row.plate===plate) ? (
+                <button type="button" className="archive-choice" key={plate} disabled={disabled || historyLoading}
+                  onClick={()=>onConfirmPlate(plate)}>
+                  {rows.filter(row=>row.plate===plate).map(row=><ArchiveSummary key={row.id} record={row}/>)}
+                </button>
+              ) : (
                 <Button key={plate} disabled={disabled || historyLoading} style={{ whiteSpace: "pre", margin: 4 }}
                   onClick={() => onConfirmPlate(plate)}>{plate}</Button>
               ))}
@@ -112,7 +120,7 @@ export function VehicleIdentityRecognition({ disabled, recognition, history, his
             : undefined}
         />
       ) : null}
-      {historyError ? <Alert showIcon type="warning" title="车辆已识别，但公司系统查询失败" description={historyError} action={<Button disabled={disabled} onClick={onRetry}>重新查询</Button>} /> : null}
+      {historyError ? <Alert showIcon type="warning" title="请重新核对车辆档案" description={historyError} action={<Button disabled={disabled} onClick={onRetry}>重新查询</Button>} /> : null}
     </div>
   );
 }

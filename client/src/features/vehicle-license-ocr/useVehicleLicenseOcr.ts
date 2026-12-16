@@ -13,10 +13,11 @@ type Options = {
   actor: string;
   draft: WorkOrderDraft;
   setDraft: Dispatch<SetStateAction<WorkOrderDraft>>;
-  onRecognized?: (result: VehicleLicenseOcrResult) => Promise<void>;
+  matchedVehicle?: Pick<WorkOrderDraft["vehicle"], "plate" | "vin">;
+  onRecognized?: (result: VehicleLicenseOcrResult, licenseFileId?: string) => Promise<void>;
 };
 
-export function useVehicleLicenseOcr({ actor, draft, setDraft, onRecognized }: Options) {
+export function useVehicleLicenseOcr({ actor, draft, setDraft, matchedVehicle, onRecognized }: Options) {
   const draftRef = useRef(draft);
   draftRef.current = draft;
   const generation = useRef(0);
@@ -75,9 +76,14 @@ export function useVehicleLicenseOcr({ actor, draft, setDraft, onRecognized }: O
       const recognized = await workOrderApi.recognizeVehicleLicense({ fileId: uploadedFile.id });
       if (session !== generation.current) return;
       const result = { ...recognized };
+      const plateKey = (value: string) => value.replace(/[\s·•.－—–-]/g, '').toUpperCase();
+      const sameArchive = matchedVehicle && recognized.plate && plateKey(matchedVehicle.plate) === plateKey(recognized.plate);
       for (const key of ['plate','vin'] as const) {
         const normalize = (value: string) => (key === 'plate' ? value.trim() : value.replace(/\s/g, '')).toUpperCase();
         const existing = draftRef.current.vehicle[key];
+        // A previously filled archive VIN must not hide the discrepancy before lookup.
+        if (sameArchive && (key === 'plate' ? plateKey(existing) === plateKey(recognized.plate)
+          : existing === matchedVehicle.vin && result.plate === recognized.plate)) continue;
         if (existing && result[key] && normalize(existing) !== normalize(result[key])) {
           const useRecognized = await new Promise<boolean>(resolve => Modal.confirm({
             title: `${key === 'plate' ? '车牌号码' : '车架号'}识别结果不一致，请核对`,
@@ -136,7 +142,8 @@ export function useVehicleLicenseOcr({ actor, draft, setDraft, onRecognized }: O
           address: result.address || current.customer.address
         }
       }));
-      await onRecognized?.(lookupResult);
+      const unchanged = lookupResult.plate === recognized.plate && lookupResult.vin === recognized.vin;
+      await onRecognized?.(lookupResult, unchanged ? uploadedFile.id : undefined);
     } catch (error) {
       if (session !== generation.current) return;
       setOcrState((current) => ({

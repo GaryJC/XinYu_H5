@@ -1,3 +1,4 @@
+import { VehicleCorrection } from '../../vehicle-identity/VehicleCorrection';
 import { canChangeDepartment } from "../../../../../shared/orderDepartment.mjs";
 import { DepartmentEdit } from "./DepartmentEdit";
 import { legacyOrderInputErrors } from "../../../../../shared/legacyInputValidation.mjs";
@@ -54,12 +55,13 @@ export function WorkOrderEditor({ controller }: { controller: WorkbenchControlle
   const editableDepartment = selectedOrder && canChangeDepartment(selectedOrder, controller.currentUser);
   const referencesDisabled = !canEditForm || vehicleHistoryLoading || Boolean(vehicleHistoryError)
     || vehicleHistory?.status === "conflict" || Boolean(vehicleHistory?.found);
+  const missingArchiveModel = canEditForm && !!vehicleHistory?.missingArchiveModel && !draft.vehicle.model.trim();
   function editIdentifier(kind: "plate" | "vin", value: string) {
     controller.resetVehicleIdentityRecognition();
     updateVehicle(kind, value);
   }
   function checkIdentifiers() {
-    if (!vehicleHistory && !vehicleHistoryLoading) void controller.lookupDraftVehicle(draft.vehicle);
+    if (!vehicleHistory && !vehicleHistoryLoading) void controller.lookupEnteredVehicle();
   }
   const confirmationRows=useRepairConfirmationRows(draft,setDraft);
   const directDispatch=useDirectDispatch(draft,setDraft,controller.users,selectedOrder?.id);
@@ -175,7 +177,7 @@ export function WorkOrderEditor({ controller }: { controller: WorkbenchControlle
               historyLoading={vehicleHistoryLoading}
               historyError={vehicleHistoryError}
               onConfirmPlate={controller.confirmPlateChoice}
-              onRetry={() => void controller.lookupDraftVehicle(draft.vehicle)}
+              onRetry={() => void controller.retryVehicleLookup()}
               onScan={scanVehicleIdentifier}
               onManualLicenseLookup={lookupVehicleLicenseForDevelopment}
             />
@@ -230,7 +232,10 @@ export function WorkOrderEditor({ controller }: { controller: WorkbenchControlle
               </div>
               <Field required error={fieldError("进厂里程")} disabled={!canEditForm} label="进厂里程" value={draft.vehicle.mileage} suffix="km" onChange={(value) => updateVehicle("mileage", value)} />
               <Form.Item className="field" label="车型" required validateStatus={fieldError("车型") ? "error" : undefined} help={fieldError("车型")}>
-                {(vehicleHistory?.models?.length ?? 0) > 1 ? (
+                {missingArchiveModel ? (
+                  <Alert type="warning" showIcon title="润丰档案未填写车型"
+                    description={vehicleHistory.archives?.length ? "此处已锁定，请先补录车型。" : "请在润丰补录车型后重新查询。"} />
+                ) : (vehicleHistory?.models?.length ?? 0) > 1 ? (
                   <SavedVehicleChoice label="车型" choices={vehicleHistory!.models!} value={draft.vehicle.modelLegacyCode}
                     disabled={!canEditForm || Boolean(actionLoading)}
                     onSelect={item => setDraft(current => ({
@@ -265,6 +270,19 @@ export function WorkOrderEditor({ controller }: { controller: WorkbenchControlle
                   onCreate={(candidate) => selectVehicleReference("model", candidate)}
                 />
                 </>}
+                {canEditForm && !!vehicleHistory?.archives?.length && <VehicleCorrection
+                  key={vehicleHistory.vinMismatch ? 'mismatch-' + vehicleHistory.vinMismatch.fileId : controller.vehicleLicenseFileId || draft.inspection.vehicleLicenseFileId || 'no-license'}
+                  missingModel={missingArchiveModel}
+                  scannedVin={vehicleHistory.vinMismatch?.fileId === controller.vehicleLicenseFileId ? vehicleHistory.vinMismatch?.vin : undefined}
+                  archives={vehicleHistory.archives}
+                  fileId={controller.vehicleLicenseFileId || draft.inspection.vehicleLicenseFileId}
+                  disabled={vehicleHistoryLoading || !!actionLoading || ocrState.vehicleLicense.status==='识别中'}
+                  onUnverified={controller.invalidateVehicleCorrection}
+                  onSaved={saved=>void controller.refreshCorrectedVehicle({
+                    plate:saved.plate, confirmedPlate:saved.plate,
+                    vin:saved.vinChanged ? saved.vin : draft.vehicle.vin || saved.vin
+                  },draft.customer.legacyCode,saved.modelCode || draft.vehicle.modelLegacyCode)}
+                />}
               </Form.Item>
             </div>
             </FormSection>

@@ -1,6 +1,6 @@
-import { classifyTender, isRepairCandidate, participationDeadline } from '../../domain/repairTenderPolicy.mjs';
+import { classifyTender, isRepairCandidate, participationDeadline, tenderClassificationVersion } from '../../domain/repairTenderPolicy.mjs';
 
-export const tenderClassificationVersion = 4;
+export { tenderClassificationVersion };
 
 const day = 86400000;
 const endingTypes = new Set([3, 4, 5, 8, 9]);

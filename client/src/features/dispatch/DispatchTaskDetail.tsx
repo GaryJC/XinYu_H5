@@ -66,7 +66,7 @@ export function DispatchTaskDetail({controller,user,readyForFocus=true}:{control
     &&(['待开工','维修中','暂停','回审'].includes(task.stage)||outsourced&&task.stage==='待检验');
   const canSupplementPhotos=canSupplementRepairPhotos(task,user);
   const inspect=hasPendingInspection(task) && (hasRole(user,'manager')||task.inspectorId===user.id) && hasInspectionRole(user) && allowsInspectionParticipation(task,user);
-  const canRetryInspection=controller.inspectionLead&&!hasRole(user,'frontdesk');
+  const canRetryInspection=controller.inspectionLead;
   const waitingForParts=hasUnpreparedParts(task);
   const mayRecordExternalParts=externalApplicant&&['待接单','待开工','维修中','暂停','回审'].includes(task.stage);
   const actions:DispatchActionName[]=[];

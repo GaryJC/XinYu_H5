@@ -27,7 +27,7 @@ const mockOrganizations = [
   { value: "青岛水务发展有限公司", code: "QDSWFZ", usageCount: 5 }
 ];
 
-export async function lookupVehicleInCompanySystem({ plate, vin, model, owner, confirmedPlate } = {}) {
+export async function lookupVehicleInCompanySystem({ plate, vin, model, owner, confirmedPlate } = {}, includeArchives = false) {
   const normalizedPlate = plateSearchKey(plate);
   const normalizedVin = normalizeIdentifier(vin);
   if (!normalizedPlate && !normalizedVin) {
@@ -40,8 +40,16 @@ export async function lookupVehicleInCompanySystem({ plate, vin, model, owner, c
     : findMockVehicles(normalizedPlate, normalizedVin);
   const vehicleResolution = resolveVehicleCandidates(candidates, normalizedPlate, normalizedVin, confirmedPlate);
 
+  // Expose only rows for the queried plate, never another plate found through a conflicting VIN.
+  const target = normalizedPlate || plateSearchKey(vehicleResolution.vehicle?.plate);
+  const archives = configured && includeArchives ? candidates.filter(row => target ? plateSearchKey(row.plate) === target
+    : vehicleResolution.plateChoices?.includes(row.plate)).map(row => ({
+      id:row.id, ...publicVehicle(row)
+    })) : [];
+  const details = archives.length ? {archives} : {};
   if (vehicleResolution.status === "conflict") {
     return {
+      ...details,
       found: false,
       status: "conflict",
       conflicts: vehicleResolution.conflicts,
@@ -54,6 +62,7 @@ export async function lookupVehicleInCompanySystem({ plate, vin, model, owner, c
     const { vehicle, models, organizations } = vehicleResolution;
     const choices = [models.length > 1 && "车型", organizations.length > 1 && "所属单位"].filter(Boolean);
     return {
+      ...details,
       found: true,
       status: "found",
       vehicle: {
@@ -65,7 +74,7 @@ export async function lookupVehicleInCompanySystem({ plate, vin, model, owner, c
       models,
       organizations,
       message: choices.length ? `请从该车的润丰档案中选择本次开单的${choices.join("和")}`
-        : "已匹配到润丰车辆档案，车型和所属单位已锁定，如需更正请先更新润丰档案"
+        : "已匹配到润丰车辆档案，车型和所属单位已锁定"
     };
   }
 
@@ -159,7 +168,7 @@ export async function createCompanyVehicleReference({ kind, name, code } = {}, c
   return { kind, ...result };
 }
 
-function plateSearchKey(plate) {
+export function plateSearchKey(plate) {
   return normalizeIdentifier(plate).replace(/[·•.－—–]/g, "");
 }
 
@@ -197,7 +206,7 @@ export function resolveVehicleCandidates(candidates, normalizedPlate, normalized
   if (!exact && plateMatch && (vinMatch || plateVins.size > 1 || (normalizedVin && plateVins.size && !plateVins.has(normalizedVin)))) {
     return {
       status: "conflict",
-      message: normalizedVin ? "当前车牌与润丰档案中的 VIN 不符，已停止自动回填。请先核对行驶证上的车牌和车架号（VIN）；如车辆已换牌或润丰档案有误，请到润丰系统更新该车辆档案的车牌号及 VIN，保存后返回本平台点击“重新查询”。" : "该车牌对应多个 VIN，请核对并输入 VIN",
+      message: normalizedVin ? "当前车牌与润丰档案中的 VIN 不符，已停止自动回填。请扫描行驶证核对车架号。如车辆已换牌，请在润丰系统更新车牌后重新查询。" : "该车牌对应多个 VIN，请核对并输入 VIN",
       conflicts: [
         { identifier: "plate", plate: plateMatch.plate, vin: plateMatch.vin },
         ...(vinMatch ? [{ identifier: "vin", plate: vinMatch.plate, vin: vinMatch.vin }] : [])

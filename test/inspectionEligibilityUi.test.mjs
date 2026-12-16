@@ -55,7 +55,7 @@ function setup(user,claimedBy) {
   const task={orderId:'o',shopId:'s',plate:'HB11035',dispatchNo:'A67673',stage:'待检验',orderStatus:'待结算',executionMode:'internal',version:2,repairRound:1,
     technicianIds:['worker'],participantIds:[user.id,'worker'],inspectorId:claimedBy,inspectorName:claimedBy,
     items:[{id:1,name:'追加维修',status:'待检验',responsibleId:'worker',responsibleName:'维修工'}]};
-  const readOnly=roles.hasRole(user,'frontdesk');
+  const readOnly=!roles.hasInspectionRole(user);
   const controller={manager:!readOnly&&roles.hasAnyRole(user,['manager','advisor']),inspectionLead:!readOnly,readOnly,detail:{task,events:[],notifications:[],files:[]},people:{inspectors:[user],technicians:[],contractors:[]},busy:false,act:async request=>calls.push(request),setError:message=>assert.fail(message)};
   const render=()=>{cursor=0;return DispatchTaskDetail({controller,user});};
   return {render,calls,task};
@@ -63,12 +63,13 @@ function setup(user,claimedBy) {
 function find(tree,predicate){if(!tree)return [];if(Array.isArray(tree))return tree.flatMap(node=>find(node,predicate));if(typeof tree!=='object')return [];return [...(predicate(tree)?[tree]:[]),...find(tree.props?.children,predicate)];}
 const buttons=tree=>find(tree,node=>node.type==='Button');
 const person=role=>({id:'operator',name:'原外包经办人',role,roles:[role],active:true,shopId:'s'});
-for(const role of ['advisor','manager'])test(`${role} with historical participation can claim and choose inspection results`,async()=>{
-  const unclaimed=setup(person(role));let tree=unclaimed.render();
+for(const role of ['advisor','manager','advisor+frontdesk','manager+frontdesk'])test(`${role} with historical participation can claim and choose inspection results`,async()=>{
+  const user={...person(role.split('+')[0]),roles:role.split('+')};
+  const unclaimed=setup(user);let tree=unclaimed.render();
   const claim=buttons(tree).find(button=>button.props.children==='开始检验');assert.ok(claim);
   assert.equal(find(tree,node=>node.type==='InspectionItems')[0].props.disabled,true);
   await claim.props.onClick();assert.equal(unclaimed.calls[0].action,'claim-inspection');
-  const claimed=setup(person(role),'operator');tree=claimed.render();
+  const claimed=setup(user,'operator');tree=claimed.render();
   const items=find(tree,node=>node.type==='InspectionItems')[0];assert.equal(items.props.disabled,false);
   items.props.onChange(1,'pass');tree=claimed.render();
   const submit=buttons(tree).find(button=>String(button.props.children).startsWith('提交检验结果'));assert.ok(submit);assert.equal(submit.props.disabled,false);
@@ -80,8 +81,8 @@ for(const role of ['technician','inspector','frontdesk'])test(`${role} without i
   assert.ok(!buttons(tree).some(button=>button.props.children==='开始检验'||String(button.props.children).startsWith('提交检验结果')));
   assert.equal(find(tree,node=>node.type==='InspectionItems')[0].props.disabled,true);
 });
-test('front desk and advisor dual member sees read-only inspection items and task controls',()=>{
-  const user={...person('advisor'),roles:['advisor','frontdesk']};
+test('front desk alone sees read-only inspection items and task controls',()=>{
+  const user=person('frontdesk');
   const tree=setup(user,'operator').render();
   const items=find(tree,node=>node.type==='InspectionItems')[0];
   assert.equal(items.props.readOnly,true);

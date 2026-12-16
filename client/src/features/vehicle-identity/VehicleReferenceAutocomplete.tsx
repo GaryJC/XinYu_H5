@@ -88,7 +88,7 @@ export function VehicleReferenceAutocomplete({ kind, value, disabled, placeholde
         >
           新增“{searchQuery.trim()}”
         </Button>
-      ) : <span>请使用下方“新增{label}”</span>}
+      ) : <span>请尝试其他关键词</span>}
     </div>
   );
 
@@ -119,8 +119,8 @@ export function VehicleReferenceAutocomplete({ kind, value, disabled, placeholde
         setOpen(false);
         onClear?.();
       }}
-      onSelect={(selectedValue, option) => {
-        const selectedOption = options.find((item) => item.key === String(option.key) || item.value === selectedValue);
+      onSelect={(_selectedValue, option) => {
+        const selectedOption = options.find((item) => item.key === String(option.key));
         if (!selectedOption) return;
         setOpen(false);
         setSearchQuery("");

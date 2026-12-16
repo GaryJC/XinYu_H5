@@ -1,7 +1,7 @@
 import { Grid } from 'antd';
 import { usePagedList } from '../../shared/hooks/usePagedList';
 import { useActionFeedback } from "../../shared/ui/useActionFeedback";
-import { hasAnyRole, hasRole } from "../../../../shared/roles.mjs";
+import { hasAnyRole, hasInspectionRole } from "../../../../shared/roles.mjs";
 import { createRequestId } from "../../shared/api/requestId";
 import { useCallback,useEffect,useRef,useState } from 'react';
 import type { RepairTaskCounts,DispatchActionRequest,DispatchDetail,DispatchPeople,DispatchTask,TechnicianSummary,UserProfile } from '../../../../shared/types';
@@ -9,7 +9,7 @@ import { dispatchApi,type DispatchFilters } from './dispatchApi';
 export type ActionInput=Omit<DispatchActionRequest,'expectedVersion'|'requestId'>;
 export function useDispatchController(user:UserProfile,view:string,initialOrderId?:string,initialStage?:string,mode:'list'|'detail'='list') {
   const feedback = useActionFeedback();
-  const readOnly=view==='检验任务'&&hasRole(user,'frontdesk');
+  const readOnly=view==='检验任务'&&!hasInspectionRole(user);
   const manager=!readOnly&&hasAnyRole(user, ['manager','advisor']);
   const inspectionLead=manager;
   const [filters,setFilters]=useState<DispatchFilters>({...(view==='配件申请'?{partsStatus:'待备料',partsSort:'newest'}:{}),stage:initialStage ?? (view==='检验任务'?'待检验':view==='我的维修'?'回审&维修中':undefined)});

@@ -1,3 +1,4 @@
+import { tenderClassificationVersion } from '../domain/repairTenderPolicy.mjs';
 import { repairTenderRoles } from '../../shared/roles.mjs';
 import { pool } from '../database/pool.mjs';
 import { finishNotificationTrace } from './notificationUsageRepository.mjs';
@@ -157,7 +158,8 @@ export async function openTenderNotices(db, ids, now, projectKeys = []) {
   const { rows } = await db.query(`
     select summary from repair_tender_participation
     where (notice_id=any($1) or project_key=any($3)) and deadline>$2
-      and not closed and not invitation_only`, [ids, now, projectKeys]);
+      and not closed and not invitation_only and summary->>'classificationVersion'=$4`,
+    [ids, now, projectKeys, String(tenderClassificationVersion)]);
   return rows.map(row => row.summary);
 }
 

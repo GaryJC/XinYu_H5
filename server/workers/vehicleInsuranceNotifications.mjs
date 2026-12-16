@@ -3,7 +3,7 @@ import { pool } from '../database/pool.mjs';
 import { notificationConfiguration, sendWorkNotification } from '../integrations/dingtalk/notifications.mjs';
 import { insuranceMessageBody } from '../integrations/dingtalk/vehicleInsuranceNotifications.mjs';
 import { dueInsurance, queueInsurance, claimInsurance, sealInsurance, insuranceContext, finishInsurance } from '../repositories/vehicleInsuranceRepository.mjs';
-import { hasRole } from '../../shared/roles.mjs';
+import { hasAnyRole, vehicleManagerRoles } from '../../shared/roles.mjs';
 import { insuranceReminder } from '../../shared/vehicleInsurance.mjs';
 
 export async function queueInsuranceReminders({ database = pool, list = listNotificationRoleMembers, env = process.env } = {}) {
@@ -12,7 +12,7 @@ export async function queueInsuranceReminders({ database = pool, list = listNoti
   const shops = new Map();
   for (const car of await dueInsurance(database)) {
     if (mode === 'dingtalk' && !shops.has(car.shop_id)) {
-      shops.set(car.shop_id, (await list(['frontdesk'])).ids);
+      shops.set(car.shop_id, (await list(vehicleManagerRoles)).ids);
     }
     await queueInsurance(database, car, shops.get(car.shop_id));
   }
@@ -27,7 +27,7 @@ export async function deliverInsuranceReminder({ database = pool, send = sendWor
   try {
     const context = await notificationRoleUser(await insuranceContext(database, row),{env});
     if (!context?.active || !context.vehicle_active || context.shop_id !== context.vehicle_shop ||
-        !hasRole(context, 'frontdesk') || context.end_date !== row.end_date ||
+        !hasAnyRole(context, vehicleManagerRoles) || context.end_date !== row.end_date ||
         insuranceReminder(context.end_date) !== row.milestone) {
       result = { status: 'suppressed', error: '保险日期、提醒阶段或收件人已变化' };
     } else {

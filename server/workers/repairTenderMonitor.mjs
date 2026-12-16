@@ -95,6 +95,7 @@ export function startRepairTenderMonitor(env = process.env) {
     running = withTenderMonitor(async db => {
       const stateKey = recipients.length ? 'delivery:audience' : 'feed:only';
       const state = await monitorState(db, stateKey, started);
+      let classificationReady = state.classification_version === tenderClassificationVersion;
       const source = publicNotices({ signal: controller.signal });
       try {
         const result = await scanRepairTenders({ source, state, now: started, historyDays,
@@ -105,11 +106,12 @@ export function startRepairTenderMonitor(env = process.env) {
           loadOpen: (ids, now, keys) => openTenderNotices(db, ids, now, keys) });
         controller.signal.throwIfAborted();
         await commitTenderScan(db, stateKey, started, result.deliveries, tenderClassificationVersion, recipients);
+        classificationReady = true;
         console.info('[repair-tender] scan', { rows: result.rows, requests: source.requests,
           elapsedMs: Date.now() - started, attachmentsToReview: result.attachmentsToReview,
           unknownDeadlines: result.unknownDeadlines });
       } finally {
-        if (group && !controller.signal.aborted) await deliver(db,[group.key],group,env,controller.signal);
+        if (classificationReady && group && !controller.signal.aborted) await deliver(db,[group.key],group,env,controller.signal);
       }
     }).catch(error => {
       if (!controller.signal.aborted) console.error('[repair-tender] cycle failed', { message: error.message });
@@ -121,7 +123,9 @@ export function startRepairTenderMonitor(env = process.env) {
     employeeRun=withTenderMonitor(async db=>{
       const {rows:[due]}=await db.query(`select 1 from repair_tender_notifications
         where (status='pending' and next_attempt_at<=now() or status='sending')
-          and (recipient=$1 or recipient ~ '^[A-Za-z0-9_-]+$') limit 1`,[tenderEmployeeAudience]);
+          and (recipient=$1 or recipient ~ '^[A-Za-z0-9_-]+$')
+          and exists (select 1 from repair_tender_monitor where recipient='delivery:audience'
+            and classification_version=$2) limit 1`,[tenderEmployeeAudience,tenderClassificationVersion]);
       if(!due)return;
       const {ids}=await listNotificationRoleMembers(repairTenderRoles);
       controller.signal.throwIfAborted();
