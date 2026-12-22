@@ -25,7 +25,7 @@ import { WorkOrder, WorkOrderDraft } from "../../../../../shared/types";
 import { canCreateOrder, canSendSignature } from "../domain/permissions";
 import { Checklist, Field, TextArea } from "../../../shared/ui/FormControls";
 import { VehicleLicenseOcrControl } from "../../vehicle-license-ocr/VehicleLicenseOcrControl";
-import { VehicleIdentityRecognition } from "../../vehicle-identity/VehicleIdentityRecognition";
+import { IdentifierScanner, VehicleIdentityRecognition } from "../../vehicle-identity/VehicleIdentityRecognition";
 import { VehicleReferenceAutocomplete } from "../../vehicle-identity/VehicleReferenceAutocomplete";
 import { VehicleReferenceTags } from "../../vehicle-identity/VehicleReferenceTags";
 import { CreateVehicleReferenceButton } from "../../vehicle-identity/CreateVehicleReferenceButton";
@@ -57,6 +57,11 @@ export function WorkOrderEditor({ controller, onNew }: { controller: WorkbenchCo
   function editIdentifier(kind: "plate" | "vin", value: string) {
     controller.resetVehicleIdentityRecognition();
     updateVehicle(kind, value);
+  }
+  const scanDisabled = !canEditForm || vehicleHistoryLoading || !!actionLoading;
+  function scanAction(kind: "plate" | "vin") {
+    return canEditForm && <IdentifierScanner kind={kind} disabled={scanDisabled}
+      state={identifierRecognition[kind]} onScan={scanVehicleIdentifier} />;
   }
   function checkIdentifiers() {
     if (!vehicleHistory && !vehicleHistoryLoading) void controller.lookupEnteredVehicle();
@@ -116,6 +121,20 @@ export function WorkOrderEditor({ controller, onNew }: { controller: WorkbenchCo
             <Form.Item className="order-source">
               <Checkbox checked={draft.isBaiyuanOrder === true} disabled={!canEditForm || Boolean(actionLoading)} onChange={event=>updateDraft({isBaiyuanOrder:event.target.checked})}>百援门店单</Checkbox>
             </Form.Item>
+
+            {!paperOnly && <div className="license-options">
+              <Form.Item label="是否军车">
+                <Radio.Group aria-label="是否军车" disabled={!canEditForm} value={draft.vehicle.isMilitary === true}
+                  onChange={event => setDraft(current => ({...current, vehicle:{...current.vehicle, isMilitary:event.target.value === true}}))}>
+                  <Radio value={false}>否</Radio><Radio value={true}>是</Radio>
+                </Radio.Group>
+              </Form.Item>
+              {!draft.vehicle.isMilitary && (
+                <VehicleLicenseAvailability key={`${draft.vehicle.plate}-${draft.vehicle.vin}-${licenseExceptionCurrent}-${hasVehicleLicense}`}
+                  disabled={!canEditForm || Boolean(actionLoading)} missing={licenseExceptionCurrent}
+                  hasPhoto={hasVehicleLicense} onConfirm={controller.reportMissingVehicleLicense}/>
+              )}
+            </div>}
 
             {selectedOrder && <dl className="order-form-summary" aria-label="委托单摘要">
               <div><dt>委托单号</dt><dd>{selectedOrder?.id || "新建草稿"}</dd></div>
@@ -189,32 +208,21 @@ export function WorkOrderEditor({ controller, onNew }: { controller: WorkbenchCo
             </Form.Item>
             </>}
 
-            <Field required error={vehiclePlateError(draft.vehicle.plate, { required: false }) || fieldError("车牌号码")} disabled={!canEditForm} label="车牌号码" value={draft.vehicle.plate} onBlur={checkIdentifiers} onChange={(value) => editIdentifier("plate", value)} />
-            <div className="license-options">
-            <Form.Item label="是否军车">
-              <Radio.Group aria-label="是否军车" disabled={!canEditForm} value={draft.vehicle.isMilitary === true}
-                onChange={event => setDraft(current => ({...current, vehicle:{...current.vehicle, isMilitary:event.target.value === true}}))}>
-                <Radio value={false}>否</Radio><Radio value={true}>是</Radio>
-              </Radio.Group>
-            </Form.Item>
-            {!draft.vehicle.isMilitary && <>
-            <VehicleLicenseAvailability key={`${draft.vehicle.plate}-${draft.vehicle.vin}-${licenseExceptionCurrent}-${hasVehicleLicense}`} disabled={!canEditForm||Boolean(actionLoading)} missing={licenseExceptionCurrent} hasPhoto={hasVehicleLicense} onConfirm={controller.reportMissingVehicleLicense}/>
-            </>}
-            </div>
+            <Field required error={vehiclePlateError(draft.vehicle.plate, { required: false }) || fieldError("车牌号码") || identifierRecognition.plate.error}
+                action={scanAction("plate")} disabled={!canEditForm} label="车牌号码" value={draft.vehicle.plate} onBlur={checkIdentifiers} onChange={(value) => editIdentifier("plate", value)} />
             <VehicleIdentityRecognition
               disabled={!canEditForm || vehicleHistoryLoading || !!actionLoading}
-              recognition={identifierRecognition}
               history={vehicleHistory}
               historyLoading={vehicleHistoryLoading}
               historyError={vehicleHistoryError}
               onConfirmPlate={controller.confirmPlateChoice}
               onRetry={() => void controller.retryVehicleLookup()}
-              onScan={scanVehicleIdentifier}
               onManualLicenseLookup={lookupVehicleLicenseForDevelopment}
             />
 
             <div className="field-grid">
-              <Field required error={fieldError("VIN")} disabled={!canEditForm} label="VIN/底盘号" value={draft.vehicle.vin} onBlur={checkIdentifiers} onChange={(value) => editIdentifier("vin", value)} />
+              <Field required error={fieldError("VIN") || identifierRecognition.vin.error}
+                action={scanAction("vin")} disabled={!canEditForm} label="VIN/底盘号" value={draft.vehicle.vin} onBlur={checkIdentifiers} onChange={(value) => editIdentifier("vin", value)} />
               <Field required error={fieldError("进厂里程")} disabled={!canEditForm} label="进厂里程" value={draft.vehicle.mileage} suffix="km" onChange={(value) => updateVehicle("mileage", value)} />
               <Form.Item className="field" label="车型" required validateStatus={fieldError("车型") ? "error" : undefined} help={fieldError("车型")}>
                 {missingArchiveModel ? (

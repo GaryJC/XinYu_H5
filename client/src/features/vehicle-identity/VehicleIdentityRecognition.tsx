@@ -1,5 +1,6 @@
 import { ArchiveSummary } from './VehicleCorrection';
 import { VehicleScanIllustration } from "./VehicleScanIllustration";
+import { ScanLine } from "lucide-react";
 import { useState } from "react";
 import { Alert, Button, Input, Modal, Spin } from "antd";
 import { VehicleHistoryLookupResult, VehicleLookupInput } from "../../../../shared/types";
@@ -9,19 +10,17 @@ import { VehicleReferenceAutocomplete } from "./VehicleReferenceAutocomplete";
 
 type Props = {
   disabled?: boolean;
-  recognition: Record<IdentifierKind, IdentifierRecognitionState>;
   history?: VehicleHistoryLookupResult;
   historyLoading: boolean;
   historyError: string;
   onConfirmPlate: (plate: string) => void;
   onRetry: () => void;
-  onScan: (kind: IdentifierKind, file: File) => Promise<void>;
   onManualLicenseLookup: (input: VehicleLookupInput) => Promise<void>;
 };
 
 const plateChoiceTitle = "请选择润丰档案中的车牌原文";
 
-export function VehicleIdentityRecognition({ disabled, recognition, history, historyLoading, historyError, onConfirmPlate, onRetry, onScan, onManualLicenseLookup }: Props) {
+export function VehicleIdentityRecognition({ disabled, history, historyLoading, historyError, onConfirmPlate, onRetry, onManualLicenseLookup }: Props) {
   const [dismissedChoices, setDismissedChoices] = useState<string[]>();
   const choices = history?.plateChoices;
   const rows=history?.archives || [];
@@ -35,12 +34,6 @@ export function VehicleIdentityRecognition({ disabled, recognition, history, his
 
   return (
     <div className="vehicle-identity-section">
-      <details className="order-scan-extra"><summary>单独识别车牌或 VIN</summary>
-      <div className="vehicle-identity-grid">
-        <IdentifierScanner kind="plate" title="识别车牌号" hint="请将完整车牌置于画面中央" disabled={disabled} state={recognition.plate} onScan={onScan} />
-        <IdentifierScanner kind="vin" title="识别 VIN 码" hint="请对准车架上的 17 位识别码" disabled={disabled} state={recognition.vin} onScan={onScan} />
-      </div>
-      </details>
       {import.meta.env.DEV ? (
         <details className="vehicle-test-tools">
           <summary>开发测试工具</summary>
@@ -127,32 +120,37 @@ export function VehicleIdentityRecognition({ disabled, recognition, history, his
   );
 }
 
-function IdentifierScanner({ kind, title, hint, disabled, state, onScan }: {
+export function IdentifierScanner({ kind, disabled, state, onScan }: {
   kind: IdentifierKind;
-  title: string;
-  hint: string;
-  disabled?: boolean;
+  disabled: boolean;
   state: IdentifierRecognitionState;
   onScan: (kind: IdentifierKind, file: File) => Promise<void>;
 }) {
-  const scanning = state.status === "识别中";
-
+  const [open, setOpen] = useState(false);
+  const title = kind === "plate" ? "识别车牌号" : "识别 VIN 码";
   return (
-    <div className="identifier-scanner">
-      <div>
-        <strong>{title}</strong>
-        <span>{state.value ? `${state.status}：${state.value}` : `${state.status} · ${hint}`}</span>
-        {state.error ? <em>{state.error}</em> : null}
-      </div>
-      <ImageSourcePicker
-        disabled={disabled}
-        loading={scanning}
-        label={title}
-        cameraArtwork={<VehicleScanIllustration kind={kind} />}
-        primaryActionLabel="拍照识别"
-        galleryActionLabel="相册选择"
-        onSelect={(file) => onScan(kind, file)}
-      />
-    </div>
+    <>
+      <Button type="primary" ghost icon={<ScanLine size={18} />} aria-label={title}
+        disabled={disabled} loading={state.status === "识别中"}
+        onMouseDown={event => event.preventDefault()} onClick={() => setOpen(true)}>
+        识别
+      </Button>
+      <Modal open={open} title={title} footer={null} centered width={380} onCancel={() => setOpen(false)}>
+        <div className="identifier-scanner">
+          <span>{kind === "plate" ? "请将完整车牌置于画面中央" : "请对准车架上的 17 位识别码"}</span>
+          <ImageSourcePicker
+            disabled={disabled}
+            label={title}
+            cameraArtwork={<VehicleScanIllustration kind={kind} />}
+            primaryActionLabel="拍照识别"
+            galleryActionLabel="相册选择"
+            onSelect={file => {
+              setOpen(false);
+              return onScan(kind, file);
+            }}
+          />
+        </div>
+      </Modal>
+    </>
   );
 }

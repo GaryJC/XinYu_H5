@@ -71,6 +71,13 @@ export async function assertPaperDraftUnsubmitted(client, order) {
     or exists(select 1 from dispatch_tasks where order_id=$1)`, [order.id]);
   if (rows.length) throw new HttpError(409,'此委托单已有同步或派工记录，不能更改开单方式');
 }
+export async function retireDraftLicenses(client,order) {
+  const {rows}=await client.query("select id from files where order_id=$1 and kind='vehicle_license'",[order.id]);
+  const inspection={...order.inspection};
+  delete inspection.vehicleLicenseFileId;
+  inspection.replacedPhotoIds=[...new Set([...(inspection.replacedPhotoIds||[]),...rows.map(file=>file.id)])];
+  return inspection;
+}
 export async function setPaperMode(client,id,mode,status,actor) {
   await client.query(`update work_orders set paper_order=jsonb_set(paper_order,'{mode}',to_jsonb($2::text)),
     status=$3,advisor=case when $2='dingtalk' then $4 else advisor end,

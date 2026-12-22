@@ -14,11 +14,9 @@
 .form-panel > .ant-card-body > .ant-form > .business-form-section:first-of-type { padding-top: 0; border-top: 0; }
 .form-panel .business-form-section .ant-select { width: 100%; }
 .form-panel .vehicle-identity-section { padding: 0; background: transparent; border: 0; gap: 12px; margin-bottom: 20px; }
-.form-panel .identifier-scanner { flex-direction: column; align-items: stretch; gap: 12px; background: #f7f9fc; border: 0; border-radius: 8px; padding: 16px; }
 .form-panel .image-source-buttons { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; width: 100%; }
 .form-panel .image-source-buttons .file-button, .form-panel .image-source-buttons .ant-btn { width: 100%; min-width: 0; }
 .form-panel .image-source-buttons .ant-btn { min-height: 44px; border-radius: 8px; }
-.form-panel .identifier-scanner .file-button .ant-btn { height: 44px; font-size: 16px; border-radius: 8px; }
 .form-panel .image-source-buttons.emphasized .file-button:first-child .ant-btn { min-width: 0; box-shadow: none; }
 .form-panel .vehicle-test-tools { color: #657085; font-size: 13px; }
 .form-panel .vehicle-test-tools summary { cursor: pointer; padding: 8px 0; }
@@ -49,8 +47,7 @@
   .order-form-summary > div { display: grid; grid-template-columns: 64px minmax(0, 1fr); gap: 8px; align-items: baseline; }
   .order-form-summary dd { margin: 0; }
   .form-panel .field-grid, .form-panel .check-section { grid-template-columns: 1fr; }
-  .form-panel .identifier-scanner { padding: 12px; }
-  .form-panel .identifier-scanner .image-source-buttons, .form-panel .vehicle-license-ocr .image-source-buttons { display: grid; grid-template-columns: 1fr 1fr; width: 100%; }
+  .form-panel .vehicle-license-ocr .image-source-buttons { display: grid; grid-template-columns: 1fr 1fr; width: 100%; }
   .form-panel .pre-repair-photo-card .image-source-buttons { grid-template-columns: 1fr; gap: 4px; }
   .form-panel .vehicle-license-ocr .button-row { display: flex; }
   .form-panel .vehicle-license-ocr .ocr-confirm-button { width: 100%; }
@@ -63,15 +60,9 @@
   .form-panel .section-title-row > .ant-btn { padding-inline: 8px; flex-shrink: 0; }
 }
 
-/* Keep the two identifier illustrations together, as a pair of scan targets. */
-.form-panel .vehicle-identity-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; }
-.form-panel .identifier-scanner > div:first-child { min-height: 64px; }
 .form-panel .vehicle-license-ocr .button-row { width: 100%; }
 .form-panel .vehicle-license-ocr .has-camera-artwork { max-width: 360px; }
 @media (max-width: 767px) {
-  .form-panel .vehicle-identity-grid { gap: 10px; }
-  .form-panel .identifier-scanner { padding: 10px; gap: 8px; }
-  .form-panel .identifier-scanner > div:first-child { min-height: 78px; }
   .form-panel .vehicle-license-ocr .has-camera-artwork { max-width: none; }
 }
 
@@ -117,10 +108,9 @@
 }
 .form-panel .order-license-picker .ant-btn { font-size: 16px; padding-inline: 8px; }
 .form-panel .order-vehicle-section .ocr-form-item { margin-bottom: 14px; }
-.form-panel .license-options { display:flex; flex-wrap:wrap; gap: 4px 20px; }
+.form-panel .license-options { display:flex; flex-wrap:wrap; gap: 4px 20px; margin-bottom: 10px; }
+.form-panel .license-options .ant-radio-group { display: flex; flex-wrap: wrap; row-gap: 8px; }
 .form-panel .license-options .ant-form-item { margin-bottom: 4px; }
-.order-scan-extra summary { color: #195eb8; padding: 8px 0; cursor: pointer; font-size: 14px; }
-.order-scan-extra[open] summary { margin-bottom: 6px; }
 .first-order-error { background:none; border:0; padding:0; font:inherit; color:inherit; text-align:left; cursor:pointer; }
 @media (max-width: 767px) {
   .form-panel .order-vehicle-section.business-form-section { padding-top: 14px; margin-top: 0; }

@@ -11,7 +11,7 @@ import { lockPaperOrder, setPaperMode, assertLegacyLinkAvailable, attachPaperPho
 import { enqueueLegacySyncEvent } from '../repositories/legacySyncOutboxRepository.mjs';
 import { activateDispatchPlan } from './dispatchPlanService.mjs';
 import { saveDispatchPlan } from '../repositories/dispatchPlanRepository.mjs';
-import { assertPaperDraftUnsubmitted } from '../repositories/paperOrderRepository.mjs';
+import { assertPaperDraftUnsubmitted, retireDraftLicenses } from '../repositories/paperOrderRepository.mjs';
 
 export async function resolvePaperOrder(id, input, actor, dependencies={}) {
   if (!input || !['runfeng','dingtalk'].includes(input.mode)) throw new HttpError(400,'请选择纸质委托书的创建方式');
@@ -42,9 +42,18 @@ export async function resolvePaperOrder(id, input, actor, dependencies={}) {
         vehicle_model:text(snapshot.vehicle?.model_name || snapshot.header.cx),
         vehicle_model_legacy_code:text(snapshot.vehicle?.model_code),
         customer_name:text(snapshot.customer?.mc),customer_legacy_code:text(snapshot.header.ssdw),
+        customer_address:text(snapshot.customer?.jydz),
         customer_contact:text(snapshot.header.lxr || snapshot.header.sxr),customer_phone:text(snapshot.header.lxdh),
         department_code:text(snapshot.header.bm),department_name:text(snapshot.header.department_name)
       });
+      const vin=change.fields.vehicle_vin.toUpperCase();
+      const sameVehicle=/^[A-HJ-NPR-Z0-9]{17}$/.test(vin) && vin===text(row.vehicle_vin).toUpperCase()
+        && change.fields.vehicle_plate===text(row.vehicle_plate);
+      if (isDraft && !sameVehicle) {
+        change.fields.vehicle_is_military=false;
+        change.fields.vehicle_purchase_date='';
+        change.fields.inspection=await retireDraftLicenses(client,row);
+      }
       await applyLegacyRefresh(client,row,change,snapshot.header,actor,{
         invalidateSignature:legacyRefreshChangesContent(row,change,items)
       });

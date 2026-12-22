@@ -84,15 +84,21 @@ test("missing, duplicate or mismatched source records never fall back to a diffe
 
 test("shared placeholder plates never supply an arbitrary VIN to a Runfeng paper order", async () => {
   const source = snapshot();
-  const header = { ...source.header, ch: "无号电动车", cx: "DDSLC 电动四轮车" };
+  const header = { ...source.header, ch: "无号电动车", cx: "DDSLC 电动四轮车", ssdw: "ORG " };
   const read = (order, vehicles) => readLegacyWorkOrder(order, run => run(async query => {
     if (query === LEGACY_ITEMS_QUERY) return { recordset: source.items };
-    if (query.includes("qxclxxb")) return { recordset: vehicles };
+    if (query.includes("qxclxxb")) {
+      assert.match(query, /v\.ssdw/);
+      return { recordset: vehicles };
+    }
     if (query.includes("khxxb")) return { recordset: [source.customer] };
     return { recordset: [header] };
   }));
   const multiple = [source.vehicle, { sbdm: "OTHER" }];
-  for (const vehicles of [[], multiple]) {
+  const foreign = [{ ...source.vehicle, ssdw: "OTHER" }];
+  const same = await read({ paperDispatchNo: header.pgd }, [{ ...source.vehicle, ssdw: "org" }]);
+  assert.equal(same.vehicle.sbdm, source.vehicle.sbdm);
+  for (const vehicles of [[], multiple, foreign, [source.vehicle]]) {
     const result = await read({ paperDispatchNo: header.pgd }, vehicles);
     assert.equal(result.vehicle, undefined);
     const change = buildLegacyRefresh(result, [], false, { initialPaperImport: true });
@@ -101,6 +107,8 @@ test("shared placeholder plates never supply an arbitrary VIN to a Runfeng paper
     assert.equal(change.items[0].name, source.items[0].hh);
   }
   const linked = { legacy_reid: 101, legacy_document_no: 201, vehicle_plate: header.ch };
+  const conflict = await read({ ...linked, paper_order: { mode: "runfeng" } }, foreign);
+  assert.ok(!("vehicle_vin" in buildLegacyRefresh(conflict, [], false).fields));
   const refresh = await read({ ...linked, paper_order: { mode: "runfeng" } }, multiple);
   assert.ok(!("vehicle_vin" in buildLegacyRefresh(refresh, [], false).fields));
   assert.throws(() => buildLegacyRefresh({ ...refresh, originalPlate: "另一车牌" }, [], false), /核对 VIN/);

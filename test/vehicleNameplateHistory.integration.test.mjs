@@ -74,6 +74,16 @@ test('nameplate history automatically reuses the latest vehicle photo across ord
   assert.deepEqual(await ensureVehicleNameplate(worker,otherVehicle,body),{id:null},'no matching history leaves the camera flow available');
   const noVin=await order(worker,{vin:'',plate:'鲁 BTEST9'});
   assert.equal((await history.vehicleNameplateHistory(worker,noVin)).matchedBy,'plate');
+  const imported=await order(worker,{vin:'',plate});
+  await pool.query(`update work_orders set paper_order='{"mode":"runfeng","photoIds":["photo"]}' where id=$1`,[imported]);
+  assert.deepEqual(await ensureVehicleNameplate(worker,imported,body),{id:null});
+  await pool.query('update work_orders set vehicle_vin=$2 where id=$1',[imported,vin]);
+  assert.ok((await ensureVehicleNameplate(worker,imported,body)).id);
+  const placeholder={vin:'',plate:'无号电动车'};
+  await upload(previousWorker,await order(previousWorker,placeholder));
+  const unrelated=await order(worker,placeholder);
+  assert.deepEqual(await ensureVehicleNameplate(worker,unrelated,body),{id:null});
+  assert.ok((await upload(worker,unrelated)).id);
   const malformed=await order(worker,{vin:'INVALID',plate});
   assert.equal(await history.vehicleNameplateHistory(worker,malformed),null);
   await upload(worker,otherVehicle);

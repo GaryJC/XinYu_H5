@@ -35,7 +35,7 @@ export async function readLegacyWorkOrder(order, runTransaction = executeSqlServ
       request.input("dh", sql.Int, header.dh);
       request.input("wd", sql.VarChar(50), String(header.wd || "").trim());
     });
-    const vehicles = await execute(`select top 2 v.sbdm, v.cx,
+    const vehicles = await execute(`select top 2 v.sbdm, v.cx, v.ssdw,
       m.bh as model_code, COALESCE(NULLIF(RTRIM(m.qc),''),NULLIF(RTRIM(m.mc),''),NULLIF(@model,''),v.cx) as model_name
       from dbo.qxclxxb v left join dbo.cxb m on COALESCE(NULLIF(@model,''),RTRIM(v.cx))=RTRIM(m.bh)
         or COALESCE(NULLIF(@model,''),RTRIM(v.cx))=RTRIM(m.bh)+' '+RTRIM(m.qc)
@@ -45,11 +45,15 @@ export async function readLegacyWorkOrder(order, runTransaction = executeSqlServ
         request.input("model", sql.VarChar(200), String(header.cx || "").trim());
       });
     // Placeholder plates can be shared by unrelated vehicles. Never pick the first match.
-    const vehicle = vehicles.recordset?.length === 1 ? vehicles.recordset[0] : undefined;
-    if (vehicles.recordset?.length > 1 && !byDispatch && order.paper_order?.mode !== "runfeng") {
+    const paperImport = byDispatch || order.paper_order?.mode === "runfeng";
+    const candidate = vehicles.recordset?.length === 1 ? vehicles.recordset[0] : undefined;
+    const unit = String(header.ssdw ?? "").trim().toUpperCase();
+    const sameUnit = unit && unit === String(candidate?.ssdw ?? "").trim().toUpperCase();
+    const vehicle = !paperImport || (String(header.ch ?? "").trim() && sameUnit) ? candidate : undefined;
+    if (vehicles.recordset?.length > 1 && !paperImport) {
       throw new HttpError(409, "润丰车辆档案存在多个匹配，请先核对润丰数据");
     }
-    const customers = await execute(`select top 2 mc, jydz from dbo.khxxb where RTRIM(bm)=@code`,
+    const customers = !unit && paperImport ? { recordset: [] } : await execute(`select top 2 mc, jydz from dbo.khxxb where RTRIM(bm)=@code`,
       (request, sql) => request.input("code", sql.VarChar(50), String(header.ssdw || "").trim()));
     if (customers.recordset?.length > 1) throw new HttpError(409, "润丰客户档案存在多个匹配");
     return { originalPlate: order.vehicle_plate, header, items: items.recordset || [], vehicle, customer: customers.recordset?.[0] };

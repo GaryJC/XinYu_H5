@@ -141,6 +141,29 @@ test('paper order creation, recording reminders, read grants and signature-free 
     });
     const snapshot={header:{reid:101,dh:201,pgd:'A123',ch:'鲁B12345',lc:'1234',jcrq:'20261017',jhrq:'20261018',wxnr:'润丰故障描述',fyhj:120,ssdw:'ORG',lxr:'联系人',lxdh:'13000000001',bm:'D',department_name:'机电部'},
       vehicle:{sbdm:'LSVAB1234A1234567',model_name:'润丰车型',model_code:'MODEL'},customer:{mc:'润丰单位',jydz:'润丰地址'},items:[{reid:301,hh:'润丰项目',je:120}]};
+    for (const same of [true,false]) await t.test('draft license and vehicle metadata require a confirmed match: '+same,async()=>{
+      const draft=await resolvePaperOrder((await makePaper()).id,{mode:'dingtalk'},advisor);
+      const license='license-'+draft.id;
+      await pool.query(`insert into files(id,order_id,kind,storage_provider,bucket,object_key,mime_type,uploaded_by)
+        values($1,$2,'vehicle_license','local','','license.jpg','image/jpeg',$3)`,[license,draft.id,advisor.id]);
+      await pool.query(`update work_orders set vehicle_plate=$2,vehicle_vin=$3,vehicle_is_military=true,
+        vehicle_purchase_date='2020-01-01',customer_address='草稿旧地址',inspection=$4 where id=$1`,
+        [draft.id,snapshot.header.ch,snapshot.vehicle.sbdm,{vehicleLicenseFileId:license,replacedPhotoIds:['prior']}]);
+      const source=structuredClone(snapshot);
+      const num=same?131:132;
+      Object.assign(source.header,{reid:num,dh:num+100,pgd:'A'+num});
+      if(!same) {
+        source.header.ssdw='';source.customer=undefined;source.vehicle=undefined;
+      }
+      const result=await resolvePaperOrder(draft.id,{mode:'runfeng',dispatchNo:source.header.pgd},advisor,{readSource:async()=>source});
+      assert.equal(result.vehicle.isMilitary,same);
+      assert.equal(result.vehicle.purchaseDate,same?'2020-01-01':'');
+      assert.equal(result.customer.address,same?'润丰地址':'');
+      assert.equal(result.inspection.vehicleLicenseFileId,same?license:undefined);
+      assert.deepEqual(result.inspection.replacedPhotoIds,same?['prior']:['prior',license]);
+      assert.ok(result.files.some(f=>f.id===license));
+      assert.deepEqual(result.paperOrder.photoIds,draft.paperOrder.photoIds);
+    });
     await t.test('unsubmitted DingTalk drafts may switch to Runfeng, preserving photos and rolling back failed imports',async()=>{
       let draft=await makePaper();
       draft=await resolvePaperOrder(draft.id,{mode:'dingtalk'},advisor);

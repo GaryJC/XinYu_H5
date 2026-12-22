@@ -1,6 +1,5 @@
 .image-source-buttons.has-camera-artwork,
 .form-panel .image-source-buttons.has-camera-artwork,
-.form-panel .identifier-scanner .image-source-buttons.has-camera-artwork,
 .form-panel .vehicle-license-ocr .image-source-buttons.has-camera-artwork { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; width: 100%; }
 .image-source-buttons.has-camera-artwork .camera-source-card { display: block; overflow: hidden; width: 100%; border-radius: 12px; background: #e9eceb; transition: box-shadow .15s, opacity .15s; }
 .camera-source-card:hover { box-shadow: 0 0 0 2px #a8b3ae; }

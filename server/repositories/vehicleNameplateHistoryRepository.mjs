@@ -5,11 +5,16 @@ export const normalizeVehicleIdentity=value=>String(value||'').replace(/\s/g,'')
 export async function findVehicleNameplateHistory(client,task) {
   const vin=normalizeVehicleIdentity(task.vehicleVin),plate=normalizeVehicleIdentity(task.plate);
   if(vin&&!/^[A-HJ-NPR-Z0-9]{17}$/.test(vin)||!vin&&!plate)return undefined;
+  // Descriptions such as 无号电动车 are shared by unrelated vehicles.
+  if(!vin&&!/^(?:[京津沪渝冀豫云辽黑湘皖鲁新苏浙赣鄂桂甘晋蒙陕吉闽贵粤青藏川宁琼][A-Z][A-Z0-9]{4,5}[A-Z0-9挂学警港澳])$/.test(plate))return undefined;
   const {rows}=await client.query(`select f.*,w.vehicle_plate
     from files f join work_orders w on w.id=f.order_id
     left join dispatch_tasks dt on dt.order_id=w.id
     where w.shop_id=$1 and w.id<>$2 and f.kind='vehicle_nameplate_photo' and f.mime_type like 'image/%'
       and w.status not in ('草稿','待客户签字','待处理纸质委托书')
+      and ($3<>'' or not exists (
+        select 1 from work_orders target where target.id=$2 and target.paper_order->>'mode'='runfeng'
+      ))
       and (($3<>'' and f.nameplate_vehicle_vin=$3) or ($3='' and f.nameplate_vehicle_plate=$4))
       and (nullif(dt.data->>'vehicleNameplateFileId','') is null or dt.data->>'vehicleNameplateFileId'=f.id)
     order by f.nameplate_recorded_at desc nulls last,f.created_at desc,f.id desc`,[task.shopId,task.orderId,vin,plate]);

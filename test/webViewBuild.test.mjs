@@ -27,6 +27,6 @@ test("production CSS preserves mobile media queries for older DingTalk WebViews"
   const mobileStyles = css.slice(css.indexOf("@media (max-width:760px)"));
   assert.match(mobileStyles, /\.metric-grid\{[^}]*grid-template-columns:repeat\(2,minmax\(0,1fr\)\)/);
   assert.match(mobileStyles, /[^{}]*\.field-grid[^{}]*\{[^}]*grid-template-columns:1fr/);
-  assert.match(mobileStyles, /\.vehicle-identity-grid\{[^}]*grid-template-columns:1fr/);
-  assert.match(mobileStyles, /\.identifier-scanner\{[^}]*flex-direction:column/);
+  assert.match(mobileStyles, /\.field-with-action>\.ant-btn\{[^}]*padding-inline(?:-start)?:8px/);
+  assert.match(mobileStyles, /\.field-with-action>\.ant-input\{[^}]*min-width:0/);
 });
