@@ -16,6 +16,12 @@ type Props = {
 };
 
 export function VehicleLicenseOcrControl({ state, result, fileId, disabled, onScan, onConfirm }: Props) {
+  if (!fileId && !result && !state.error) return (
+    <div className="order-license-picker">
+      <ImageSourcePicker label="识别行驶证照片" primaryActionLabel="扫描行驶证" galleryActionLabel="相册选择"
+        disabled={disabled} loading={state.status === "识别中"} onSelect={onScan} />
+    </div>
+  );
   const resultFields = result
     ? [
         ["车牌", result.plate],

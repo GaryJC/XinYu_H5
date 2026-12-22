@@ -44,10 +44,14 @@ export async function readLegacyWorkOrder(order, runTransaction = executeSqlServ
         request.input("plate", sql.VarChar(50), String(header.ch || "").trim());
         request.input("model", sql.VarChar(200), String(header.cx || "").trim());
       });
-    if (vehicles.recordset?.length > 1) throw new HttpError(409, "润丰车辆档案存在多个匹配，请先核对润丰数据");
+    // Placeholder plates can be shared by unrelated vehicles. Never pick the first match.
+    const vehicle = vehicles.recordset?.length === 1 ? vehicles.recordset[0] : undefined;
+    if (vehicles.recordset?.length > 1 && !byDispatch && order.paper_order?.mode !== "runfeng") {
+      throw new HttpError(409, "润丰车辆档案存在多个匹配，请先核对润丰数据");
+    }
     const customers = await execute(`select top 2 mc, jydz from dbo.khxxb where RTRIM(bm)=@code`,
       (request, sql) => request.input("code", sql.VarChar(50), String(header.ssdw || "").trim()));
     if (customers.recordset?.length > 1) throw new HttpError(409, "润丰客户档案存在多个匹配");
-    return { originalPlate: order.vehicle_plate, header, items: items.recordset || [], vehicle: vehicles.recordset?.[0], customer: customers.recordset?.[0] };
+    return { originalPlate: order.vehicle_plate, header, items: items.recordset || [], vehicle, customer: customers.recordset?.[0] };
   });
 }

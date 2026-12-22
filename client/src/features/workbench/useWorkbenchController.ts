@@ -45,10 +45,19 @@ export function useWorkbenchController() {
   const [authLoading, setAuthLoading] = useState(true);
 
   const [selectedId, setSelectedId] = useState<string | null>(null);
-  const { draft, setDraft, resetDraft, updateDraft, updateVehicle, updateCustomer, updateRepairItem, toggleArrayField } = useWorkOrderDraft();
+  const { draft, setDraft, resetDraft, dirty, applyDefaults, updateDraft, updateVehicle, updateCustomer, updateRepairItem, toggleArrayField } = useWorkOrderDraft();
   const preRepairPhotos = usePreRepairPhotos(setDraft, draft.inspection.preRepairPhotos, draft.customer);
   const paperPhotos = usePaperOrderPhotos(setDraft);
-  const [formErrors, setFormErrors] = useState<string[]>([]);
+  const [submittedErrors, setSubmittedErrors] = useState<string[]>([]);
+  const [validateLive, setValidateLive] = useState(false);
+  function setFormErrors(errors: Parameters<typeof setSubmittedErrors>[0]) {
+    setValidateLive(false);
+    setSubmittedErrors(errors);
+  }
+  function showValidationErrors() {
+    setSubmittedErrors([]);
+    setValidateLive(true);
+  }
   const [apiError, setApiError] = useState("");
 
   const [syncLabel, setSyncLabel] = useState("钉钉组织已同步");
@@ -229,7 +238,7 @@ export function useWorkbenchController() {
       setDepartments(next);
       const defaultDepartment = next.find((item) => item.isDefault) || next[0];
       if (defaultDepartment) {
-        setDraft((current) =>
+        applyDefaults((current) =>
           current.department?.code
             ? current
             : {
@@ -318,7 +327,7 @@ export function useWorkbenchController() {
     const landing=params.has('vehicleTrip')?'出车申请':partsLink?'配件申请':frontdeskDispatchNav??(
       nextRole==='employee'||(hasRole(user,'technician')&&!user.legacyEmployeeCode)?'出车申请':procurementLink&&hasAnyRole(user,['manager','warehouse'])?'配件竞价':(paperLink||orderLink)&&hasAnyRole(user,['advisor','manager','frontdesk'])?'工作台':nextRole==='warehouse'?'配件申请':nextRole==='technician'?'我的维修':nextRole==='frontdesk'?primaryNavByRole.frontdesk:dispatchLink&&['advisor','manager'].includes(nextRole)?'派工台':(user.homeRoute==='order-create'||nextRole==='advisor')&&canCreateOrder(user)?'委托开单':'工作台');
     if (!preserveEditor) setActiveNav(!dispatchEnabled && isDispatchNavigation(landing) ? "工作台" : landing);
-    setDraft((current) => ({ ...current, advisor: user.name }));
+    applyDefaults((current) => ({ ...current, advisor: user.name }));
     return true;
   }
 
@@ -386,6 +395,8 @@ export function useWorkbenchController() {
   function startNewOrder() {
     setSelectedId(null);
     resetDraft(undefined, currentUser?.name || "");
+    const department = departments.find(item => item.isDefault) || departments[0];
+    if (department) applyDefaults(current => ({ ...current, department: { code: department.code, name: department.name } }));
     setFormErrors([]);
     preRepairPhotos.reset();
     paperPhotos.reset();
@@ -420,13 +431,14 @@ export function useWorkbenchController() {
         selectOrder(updated);
         feedback.success("委托单已保存");
         await loadOrders(role, updated.id);
-        return;
+        return true;
       }
 
       const created = await workOrderApi.create(cleanedDraft, actor);
       selectOrder(created);
       feedback.success("草稿已保存");
       await loadOrders(role, created.id);
+      return true;
     } catch (error) {
       feedback.error(error);
       setFormErrors([actionError(error, "保存草稿失败")]);
@@ -493,7 +505,7 @@ export function useWorkbenchController() {
     if (licenseHistory.busy || preRepairPhotos.isUploading() || paperPhotos.isUploading() || isVehicleLicenseUploading()) { showFormErrors(["照片正在上传，请等待上传完成"]); return; }
     const errors = validateBeforeSignature();
     if (errors.length) {
-      showFormErrors(errors);
+      showValidationErrors();
       return;
     }
 
@@ -526,7 +538,7 @@ export function useWorkbenchController() {
     if (completing && vehicleLookupIssue) { showFormErrors([vehicleLookupIssue]); return; }
     if(completing) {
       const errors=validateBeforeSignature();
-      if(errors.length) {showFormErrors(errors);return;}
+      if(errors.length) {showValidationErrors();return;}
     }
     setActionLoading("save");showFormErrors([]);
     try {
@@ -545,14 +557,23 @@ export function useWorkbenchController() {
   function validateBeforeSignature() {
     const hasLicense=Boolean(vehicleLicenseFileId||draft.inspection.vehicleLicenseFileId||selectedOrder?.files?.some(file=>file.kind==='vehicle_license'&&!draft.inspection.replacedPhotoIds?.includes(file.id)));
     const errors = [...validateWorkOrderDraft(draft), ...(draft.paperOrder ? [] : missingPhotoErrors(draft.inspection.preRepairPhotos))];
-    if(!draft.vehicle.isMilitary&&!hasLicense&&!isCurrentVehicleLicenseException(draft.vehicleLicenseException,draft.vehicle))errors.push('请上传行驶证照片，或选择“本次无法提供行驶证”并填写理由');
-    if (!draft.vehicle.modelLegacyCode.trim()) {
+    if(!draft.vehicle.isMilitary&&!hasLicense&&!isCurrentVehicleLicenseException(draft.vehicleLicenseException,draft.vehicle))errors.push('请上传行驶证，或在下方办理无证备案');
+    if (!draft.vehicle.modelLegacyCode.trim() && (draft.vehicle.model.trim() || vehicleHistory?.found)) {
+      const missing = errors.indexOf("车型必填");
+      if (missing >= 0) errors.splice(missing, 1);
       errors.push((vehicleHistory?.models?.length ?? 0) > 1 ? "请选择这辆车在润丰已有的车型" : vehicleHistory?.found ? (vehicleHistory.missingArchiveModel ? "请先补录车型" : "请点击“更正润丰车型”补全车型") : "车型尚未确认，请从搜索结果中选择，或新增车型并确认编码");
     }
-    if (!draft.customer.legacyCode.trim()) {
+    if (!draft.customer.legacyCode.trim() && (draft.customer.name.trim() || vehicleHistory?.found)) {
+      const missing = errors.indexOf("车主名称/所属单位必填");
+      if (missing >= 0) errors.splice(missing, 1);
       errors.push((vehicleHistory?.organizations?.length ?? 0) > 1 ? "请选择这辆车在润丰已有的所属单位" : vehicleHistory?.found ? "请先在润丰补全该车的所属单位编码，再重新查询" : "所属单位尚未确认，请从搜索结果中选择，或新增所属单位并确认编码");
     }
-    return errors;
+    const order = ["行驶证", "车牌号码", "VIN", "进厂里程", "车型", "所属单位", "联系人", "联系电话", "车辆地址", "进厂日期", "部门", "维修前", "维修项目", "直接派工"];
+    const rank = (message: string) => {
+      const index = order.findIndex(key => message.includes(key));
+      return index < 0 ? order.length : index;
+    };
+    return [...new Set(errors)].sort((a,b) => rank(a) - rank(b));
   }
 
   const workflowActions = createWorkOrderWorkflowActions({
@@ -597,7 +618,9 @@ export function useWorkbenchController() {
     draft,
     setDraft,
     ocrState,
-    formErrors,
+    formErrors: validateLive && draft.paperOrder?.mode !== 'pending' ? validateBeforeSignature() : submittedErrors,
+    validateLive,
+    hasUnsavedChanges: canEditForm && dirty,
     preRepairPhotos,
     paperPhotos,
     submitPaperOrder,

@@ -13,7 +13,6 @@ import { PaperOrderPhotos } from "./PaperOrderPhotos";
 import { CustomerVehicleUpdateTag } from "../../customer-vehicle-update/CustomerVehicleUpdateTag";
 import { PaperOrderResolution } from "./PaperOrderResolution";
 import { SubmittedOrderPhotos } from "../../work-order-photos/SubmittedOrderPhotos";
-import { VehicleScanIllustration } from "../../vehicle-identity/VehicleScanIllustration";
 import {VehicleLicenseExceptionNotice,VehicleLicenseAvailability} from './VehicleLicenseException';
 import {isCurrentVehicleLicenseException} from '../domain/vehicleLicenseException';
 import "../work-order-form.css";
@@ -25,7 +24,6 @@ import { useState } from "react";
 import { WorkOrder, WorkOrderDraft } from "../../../../../shared/types";
 import { canCreateOrder, canSendSignature } from "../domain/permissions";
 import { Checklist, Field, TextArea } from "../../../shared/ui/FormControls";
-import { ImageSourcePicker } from "../../../shared/ui/ImageSourcePicker";
 import { VehicleLicenseOcrControl } from "../../vehicle-license-ocr/VehicleLicenseOcrControl";
 import { VehicleIdentityRecognition } from "../../vehicle-identity/VehicleIdentityRecognition";
 import { VehicleReferenceAutocomplete } from "../../vehicle-identity/VehicleReferenceAutocomplete";
@@ -36,15 +34,15 @@ import { belongings, exteriorIssues } from "../../workbench/workbenchConfig";
 import { WorkOrderSignatureDialog } from "../../signature/WorkOrderSignatureDialog";
 import { FormActionBar, FormSection, FormSurface } from "../../../shared/ui/BusinessForm";
 
-export function WorkOrderEditor({ controller }: { controller: WorkbenchController }) {
+export function WorkOrderEditor({ controller, onNew }: { controller: WorkbenchController; onNew: () => void }) {
   const [signatureSession, setSignatureSession] = useState<{ token: string; order: WorkOrder }>();
-  const [showSignatureValidation, setShowSignatureValidation] = useState(false);
+
   const [modelCreateRequest, setModelCreateRequest] = useState<{ key: number; name: string }>();
   const [organizationCreateRequest, setOrganizationCreateRequest] = useState<{ key: number; name: string }>();
   const screens = Grid.useBreakpoint();
   const isMobile = !screens.md;
   const {
-    selectedOrder, startNewOrder, canEditForm, saveDraft, role, sendSignature,
+    selectedOrder, canEditForm, saveDraft, role, sendSignature,
     formErrors, vehicleLicenseOcr, ocrState, scanVehicleLicense,
     confirmVehicleLicenseOcr, draft, updateDraft, updateVehicle, updateCustomer,
     toggleArrayField, setDraft,
@@ -68,9 +66,9 @@ export function WorkOrderEditor({ controller }: { controller: WorkbenchControlle
   const paperOnly = draft.paperOrder?.mode === "pending";
   const paperDingTalk = draft.paperOrder?.mode === "dingtalk";
   const showLegacySyncStatus = Boolean(selectedOrder && !["草稿","待客户签字"].includes(selectedOrder.status));
-  const inputErrors = [...legacyOrderInputErrors(draft), ...formErrors];
+  const inputErrors = controller.validateLive ? formErrors : [...legacyOrderInputErrors(draft), ...formErrors];
   const fieldError = (...phrases: string[]) => inputErrors.find((error) => phrases.some((phrase) => error.includes(phrase)));
-  const hasValidationError = formErrors.some((error) => ["车牌号码", "必填", "VIN", "里程", "维修项目", "编码", "选择已有"].some((phrase) => error.includes(phrase)));
+  const hasValidationError = controller.validateLive || formErrors.some((error) => ["车牌号码", "必填", "VIN", "里程", "维修项目", "编码", "选择已有"].some((phrase) => error.includes(phrase)));
   const canResumeSignature = Boolean(selectedOrder?.status === "待客户签字" && !selectedOrder.signatures.customer);
   const signatureDisabled = Boolean(actionLoading) || Boolean(controller.preRepairPhotos.uploading) || !canResumeSignature && (!canEditForm || (Boolean(selectedOrder) && !canSendSignature(controller.currentUser, selectedOrder)));
   const signatureDisabledReason = selectedOrder && !["草稿", "待客户签字"].includes(selectedOrder.status) ? `当前状态“${selectedOrder.status}”不能再次发起签字` : "";
@@ -90,11 +88,9 @@ export function WorkOrderEditor({ controller }: { controller: WorkbenchControlle
   async function handleSendSignature() {
     const session = await sendSignature();
     if (session) {
-      setShowSignatureValidation(false);
       setSignatureSession(session);
       return;
     }
-    setShowSignatureValidation(true);
     scrollToFirstFormError();
   }
 
@@ -106,26 +102,26 @@ export function WorkOrderEditor({ controller }: { controller: WorkbenchControlle
                 <h2>{selectedOrder ? "委托开单" : "新建委托开单"}</h2>
               </div>
               <div className="button-row">
-                <Button className="new-order-button" color="primary" variant="outlined" icon={<Plus size={16} />} onClick={startNewOrder} disabled={!canCreateOrder(controller.currentUser) || Boolean(actionLoading)}>新建委托</Button>
+                <Button className="new-order-button" color="primary" variant="outlined" icon={<Plus size={16} />} onClick={onNew} disabled={!canCreateOrder(controller.currentUser) || Boolean(actionLoading)}>新建委托</Button>
               </div>
             </div>
 
-            <Form.Item label="委托书形式">
-              <Radio.Group aria-label="使用纸质委托书" value={Boolean(draft.paperOrder)} disabled={Boolean(selectedOrder) || !canEditForm || controller.paperPhotos.uploading}
+            <Form.Item className="order-kind" label="委托书形式">
+              <Radio.Group optionType="button" buttonStyle="solid" aria-label="使用纸质委托书" value={Boolean(draft.paperOrder)} disabled={Boolean(selectedOrder) || !canEditForm || controller.paperPhotos.uploading}
                 onChange={event=>updateDraft({paperOrder:event.target.value ? {mode:"pending",photoIds:[]} : undefined})}>
-                <Radio value={false}>电子委托书</Radio><Radio value={true}>使用纸质委托书</Radio>
+                <Radio.Button value={false}>电子委托书</Radio.Button><Radio.Button value={true}>使用纸质委托书</Radio.Button>
               </Radio.Group>
             </Form.Item>
 
-            <Form.Item>
+            <Form.Item className="order-source">
               <Checkbox checked={draft.isBaiyuanOrder === true} disabled={!canEditForm || Boolean(actionLoading)} onChange={event=>updateDraft({isBaiyuanOrder:event.target.checked})}>百援门店单</Checkbox>
             </Form.Item>
 
-            <dl className="order-form-summary" aria-label="委托单摘要">
+            {selectedOrder && <dl className="order-form-summary" aria-label="委托单摘要">
               <div><dt>委托单号</dt><dd>{selectedOrder?.id || "新建草稿"}</dd></div>
               <div><dt>服务顾问</dt><dd>{draft.advisor || "根据钉钉账号自动填写"}</dd></div>
               <div><dt>派工号</dt><dd>{draft.dispatchNo || (paperOnly ? "待选择开单方式" : "同步成功后自动回填")}</dd></div>
-            </dl>
+            </dl>}
 
             {selectedOrder && <CustomerVehicleUpdateTag order={selectedOrder} />}
 
@@ -150,7 +146,7 @@ export function WorkOrderEditor({ controller }: { controller: WorkbenchControlle
             ) : null}
 
             {formErrors.length ? (
-              <Alert className="error-box" type="error" showIcon title={hasValidationError ? "请完善委托单信息" : "操作失败"} description={formErrors.join("；")} />
+              <Alert className="error-box" type="error" showIcon title={hasValidationError ? "请完善委托单信息" : "操作失败"} description={controller.validateLive ? <button type="button" className="first-order-error" onClick={scrollToFirstFormError}>{formErrors[0]}{formErrors.length > 1 ? `（另有 ${formErrors.length - 1} 项）` : ""}</button> : formErrors.join("；")} />
             ) : null}
 
             {canEditForm&&selectedOrder?.status==="待客户签字"?<Alert type="info" showIcon title="客户尚未签字，可以修改委托单" description="保存修改后旧签字链接失效，请重新发送签字链接。"/>:null}
@@ -169,27 +165,8 @@ export function WorkOrderEditor({ controller }: { controller: WorkbenchControlle
             </FormSection>}
             {!paperOnly && <>
             <VehicleLicenseHistoryPrompt controller={controller.licenseHistory}/>
-            <FormSection title="车辆识别与资料" description="请上传行驶证照片；本次无法提供时须填写理由，后续可在委托单详情补传。OCR 确认选填。">
-            <VehicleIdentityRecognition
-              disabled={!canEditForm}
-              recognition={identifierRecognition}
-              history={vehicleHistory}
-              historyLoading={vehicleHistoryLoading}
-              historyError={vehicleHistoryError}
-              onConfirmPlate={controller.confirmPlateChoice}
-              onRetry={() => void controller.retryVehicleLookup()}
-              onScan={scanVehicleIdentifier}
-              onManualLicenseLookup={lookupVehicleLicenseForDevelopment}
-            />
-
-            <Form.Item label="是否军车">
-              <Radio.Group aria-label="是否军车" disabled={!canEditForm} value={draft.vehicle.isMilitary === true}
-                onChange={event => setDraft(current => ({...current, vehicle:{...current.vehicle, isMilitary:event.target.value === true}}))}>
-                <Radio value={false}>否</Radio><Radio value={true}>是</Radio>
-              </Radio.Group>
-            </Form.Item>
+            <FormSection title="车辆识别与资料" className="order-vehicle-section">
             {draft.vehicle.isMilitary ? <Alert type="info" showIcon title="军车无需上传行驶证" style={{marginBottom:16}}/> : <>
-            <VehicleLicenseAvailability key={`${draft.vehicle.plate}-${draft.vehicle.vin}-${licenseExceptionCurrent}-${hasVehicleLicense}`} disabled={!canEditForm||Boolean(actionLoading)} missing={licenseExceptionCurrent} hasPhoto={hasVehicleLicense} onConfirm={controller.reportMissingVehicleLicense}/>
             <Form.Item
               className="ocr-form-item"
               label="行驶证照片"
@@ -212,24 +189,32 @@ export function WorkOrderEditor({ controller }: { controller: WorkbenchControlle
             </Form.Item>
             </>}
 
+            <Field required error={vehiclePlateError(draft.vehicle.plate, { required: false }) || fieldError("车牌号码")} disabled={!canEditForm} label="车牌号码" value={draft.vehicle.plate} onBlur={checkIdentifiers} onChange={(value) => editIdentifier("plate", value)} />
+            <div className="license-options">
+            <Form.Item label="是否军车">
+              <Radio.Group aria-label="是否军车" disabled={!canEditForm} value={draft.vehicle.isMilitary === true}
+                onChange={event => setDraft(current => ({...current, vehicle:{...current.vehicle, isMilitary:event.target.value === true}}))}>
+                <Radio value={false}>否</Radio><Radio value={true}>是</Radio>
+              </Radio.Group>
+            </Form.Item>
+            {!draft.vehicle.isMilitary && <>
+            <VehicleLicenseAvailability key={`${draft.vehicle.plate}-${draft.vehicle.vin}-${licenseExceptionCurrent}-${hasVehicleLicense}`} disabled={!canEditForm||Boolean(actionLoading)} missing={licenseExceptionCurrent} hasPhoto={hasVehicleLicense} onConfirm={controller.reportMissingVehicleLicense}/>
+            </>}
+            </div>
+            <VehicleIdentityRecognition
+              disabled={!canEditForm || vehicleHistoryLoading || !!actionLoading}
+              recognition={identifierRecognition}
+              history={vehicleHistory}
+              historyLoading={vehicleHistoryLoading}
+              historyError={vehicleHistoryError}
+              onConfirmPlate={controller.confirmPlateChoice}
+              onRetry={() => void controller.retryVehicleLookup()}
+              onScan={scanVehicleIdentifier}
+              onManualLicenseLookup={lookupVehicleLicenseForDevelopment}
+            />
+
             <div className="field-grid">
-              <Field required error={vehiclePlateError(draft.vehicle.plate, { required: false }) || fieldError("车牌号码")} disabled={!canEditForm} label="车牌号码" value={draft.vehicle.plate} onBlur={checkIdentifiers} onChange={(value) => editIdentifier("plate", value)} />
-              <div style={{ marginBottom: 16 }}>
-                <Field required error={fieldError("VIN")} disabled={!canEditForm} label="VIN/底盘号" value={draft.vehicle.vin} onBlur={checkIdentifiers} onChange={(value) => editIdentifier("vin", value)} />
-                <ImageSourcePicker
-                  disabled={!canEditForm || vehicleHistoryLoading}
-                  loading={identifierRecognition.vin.status === "识别中"}
-                  label="VIN 码识别"
-                  cameraArtwork={<VehicleScanIllustration kind="vin" />}
-                  primaryActionLabel="拍照识别 VIN"
-                  onSelect={(file) => scanVehicleIdentifier("vin", file)}
-                />
-                <div role="status" style={{ marginTop: 8, color: "rgba(0, 0, 0, .65)", fontSize: 12 }}>
-                  {identifierRecognition.vin.status === "识别中"
-                    ? "正在识别 VIN 码…"
-                    : identifierRecognition.vin.error || "对准完整的 17 位 VIN 码拍照，识别后自动填写。"}
-                </div>
-              </div>
+              <Field required error={fieldError("VIN")} disabled={!canEditForm} label="VIN/底盘号" value={draft.vehicle.vin} onBlur={checkIdentifiers} onChange={(value) => editIdentifier("vin", value)} />
               <Field required error={fieldError("进厂里程")} disabled={!canEditForm} label="进厂里程" value={draft.vehicle.mileage} suffix="km" onChange={(value) => updateVehicle("mileage", value)} />
               <Form.Item className="field" label="车型" required validateStatus={fieldError("车型") ? "error" : undefined} help={fieldError("车型")}>
                 {missingArchiveModel ? (
@@ -288,7 +273,7 @@ export function WorkOrderEditor({ controller }: { controller: WorkbenchControlle
             </FormSection>
             <FormSection title="客户联系信息">
             <div className="field-grid">
-              <Form.Item className="field" label="车主名称/所属单位" required validateStatus={fieldError("车主名称/所属单位") ? "error" : undefined} help={fieldError("车主名称/所属单位")}>
+              <Form.Item className="field" label="车主名称/所属单位" required validateStatus={fieldError("所属单位") ? "error" : undefined} help={fieldError("所属单位")}>
                 {(vehicleHistory?.organizations?.length ?? 0) > 1 ? (
                   <SavedVehicleChoice label="车主名称/所属单位" choices={vehicleHistory!.organizations!} value={draft.customer.legacyCode}
                     disabled={!canEditForm || Boolean(actionLoading)}
@@ -468,21 +453,15 @@ export function WorkOrderEditor({ controller }: { controller: WorkbenchControlle
                     description={selectedOrder?.customerSignatureReview?.state === "pending" ? "需确认用户签字，确认前不会同步润丰或派工。" : signatureUploadDescription}
                   />
                 ) : <span>现场签字完成后，委托单会进入润丰待拉取队列；远程链接签字需经服务顾问或管理员确认。</span>}
-                {showSignatureValidation && formErrors.length ? (
-                  <Alert
-                    className="signature-validation-summary"
-                    type="error"
-                    showIcon
-                    title="暂时无法发起签字"
-                    description={formErrors.join("；")}
-                  />
-                ) : null}
+                {controller.validateLive && formErrors.length > 0 && <Button type="link" onClick={scrollToFirstFormError}>
+                  查看未完成项（{formErrors.length}）
+                </Button>}
               </div>
             </div>}
               <FormActionBar label="委托开单操作">
                 {(!paperOnly || !draft.paperOrder) && <Button size="large" icon={<Save size={16} />} onClick={saveDraft} loading={actionLoading === "save"} disabled={!canEditForm || Boolean(actionLoading) || Boolean(controller.preRepairPhotos.uploading)}>{selectedOrder?.status==="待客户签字"?"保存修改":"保存草稿"}</Button>}
                 {draft.paperOrder ? <Button className={paperOnly ? "paper-order-create-action" : undefined} size="large" type="primary" loading={actionLoading==="save"}
-                  disabled={!canEditForm || Boolean(actionLoading) || controller.paperPhotos.uploading || Boolean(controller.preRepairPhotos.uploading)} onClick={()=>void controller.submitPaperOrder()}>
+                  disabled={!canEditForm || Boolean(actionLoading) || controller.paperPhotos.uploading || Boolean(controller.preRepairPhotos.uploading)} onClick={async()=>{await controller.submitPaperOrder(); scrollToFirstFormError();}}>
                   {paperDingTalk ? "提交委托单（免签字）" : "创建纸质委托书"}</Button> : <Tooltip title={signatureDisabledReason}>
                   <span><Button size="large" color="blue" variant="solid" icon={<Send size={17} />} onClick={handleSendSignature} loading={actionLoading === "signature"} disabled={signatureDisabled}>{canResumeSignature ? "继续签字" : "发起签字"}</Button></span>
                 </Tooltip>}
@@ -500,9 +479,9 @@ function scrollToFirstFormError() {
     const firstError = document.querySelector<HTMLElement>(
       ".form-panel .ant-form-item-has-error, .form-panel .ant-input-status-error, .form-panel .pre-repair-photo-card.has-error"
     );
-    if (!firstError) return;
+    if (!firstError) { document.querySelector(".form-panel .error-box")?.scrollIntoView({block:"center"}); return; }
     firstError.scrollIntoView({ behavior: "smooth", block: "center" });
-    firstError.querySelector<HTMLElement>("input, textarea, [role='combobox']")?.focus({ preventScroll: true });
+    firstError.querySelector<HTMLElement>("input:not([type=file]):not(:disabled), textarea, [role='combobox']")?.focus({ preventScroll: true });
   }));
 }
 

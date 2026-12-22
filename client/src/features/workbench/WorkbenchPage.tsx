@@ -1,3 +1,4 @@
+import { useDraftGuard } from "../work-orders/components/DraftGuard";
 import {usePersonalWorkbench} from '../personal-workbench/usePersonalWorkbench';
 import {PersonalMessageBell,PersonalNotificationPage} from '../personal-workbench/PersonalWorkbench';
 import { lazy } from "../../shared/ui/recoverableLazy";
@@ -46,11 +47,12 @@ export function WorkbenchPage() {
   const [devPersona, setDevPersona] = useState<DevelopmentPersonaKey>();
   const controller = useWorkbenchController();
   const {
-    activeNav, setActiveNav, role, orders, syncLabel,
+    activeNav, role, orders, syncLabel,
     currentUser, visibleNavItems, counters, apiError, dashboard, users,
     devLoginLoading, loginForDevelopment
   } = controller;
 
+  const { dialog, request: setActiveNav } = useDraftGuard(controller);
   const personal = usePersonalWorkbench(currentUser?.id, activeNav === '消息');
   useEffect(() => {
     if (!currentUser?.id) return;
@@ -176,7 +178,7 @@ export function WorkbenchPage() {
 
         {!bindingRequired && currentUser && hasAnyRole(currentUser, orderCreatorRoles) && activeNav === "委托开单" ? (
           <Suspense fallback={<LoadingState label="正在加载委托开单…" />}>
-            <WorkOrderEditor controller={controller} />
+            <WorkOrderEditor controller={controller} onNew={() => setActiveNav("新建委托")} />
           </Suspense>
         ) : null}
 
@@ -215,6 +217,7 @@ export function WorkbenchPage() {
         <button type="button" aria-label="打开菜单" aria-expanded={menuOpen} aria-current={!visibleNavItems.slice(0, 3).some(item => item.label === activeNav) ? 'page' : undefined} onClick={() => setMenuOpen(true)}><Menu size={20} /><span>更多</span></button>
       </nav>}
 
+      {dialog}
     </Layout>
   );
 }

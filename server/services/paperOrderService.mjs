@@ -35,7 +35,7 @@ export async function resolvePaperOrder(id, input, actor, dependencies={}) {
       if (String(snapshot.header.pgd || '').trim()!==dispatchNo) throw new HttpError(409,'润丰派工号与输入不一致');
       await assertLegacyLinkAvailable(client,id,snapshot.header);
       const {items,hasExecution}=await readRefreshItems(client,id);
-      const change=buildLegacyRefresh(snapshot,items,hasExecution);
+      const change=buildLegacyRefresh(snapshot,items,hasExecution,{initialPaperImport:true});
       const text=value=>String(value??'').trim();
       // Initial import includes all identity/contact fields in addition to refreshable repair content.
       Object.assign(change.fields,{

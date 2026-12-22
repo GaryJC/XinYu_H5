@@ -109,3 +109,35 @@
   overflow-wrap: anywhere;
 }
 .department-correction > button { flex-shrink: 0; }
+
+.form-panel .order-kind { margin-bottom: 6px; }
+.form-panel .order-source { margin-bottom: 12px; }
+.form-panel .order-license-picker .image-source-buttons {
+  display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); gap: 10px;
+}
+.form-panel .order-license-picker .ant-btn { font-size: 16px; padding-inline: 8px; }
+.form-panel .order-vehicle-section .ocr-form-item { margin-bottom: 14px; }
+.form-panel .license-options { display:flex; flex-wrap:wrap; gap: 4px 20px; }
+.form-panel .license-options .ant-form-item { margin-bottom: 4px; }
+.order-scan-extra summary { color: #195eb8; padding: 8px 0; cursor: pointer; font-size: 14px; }
+.order-scan-extra[open] summary { margin-bottom: 6px; }
+.first-order-error { background:none; border:0; padding:0; font:inherit; color:inherit; text-align:left; cursor:pointer; }
+@media (max-width: 767px) {
+  .form-panel .order-vehicle-section.business-form-section { padding-top: 14px; margin-top: 0; }
+  .form-panel .order-vehicle-section .business-form-section-heading { margin-bottom: 10px; }
+  .form-panel .order-kind .ant-form-item-label { display: none; }
+  .form-panel .order-kind .ant-radio-group { display: flex; width: 100%; }
+  .form-panel .order-kind .ant-radio-button-wrapper {
+    flex: 1; height: auto; line-height: 1.4; padding: 10px 3px; text-align: center; font-size: 15px;
+  }
+  .form-panel .order-kind .ant-radio-button-wrapper-checked:not(.ant-radio-button-wrapper-disabled) {
+    color: #1556b4; background: #edf5ff; border-color: #6399e8; font-weight: 600;
+  }
+}
+
+.form-panel .ant-form-item-explain-error { padding: 4px 0 10px; line-height: 1.5; }
+.form-panel .order-vehicle-section .field { min-width: 0; }
+.form-panel .license-options .ant-form-item-row { flex-direction: row; align-items: center; gap: 8px; }
+.form-panel .license-options .ant-form-item-label { flex: none; padding: 0; }
+.form-panel .license-options .ant-form-item-control { flex: auto; }
+.form-panel .license-options .ant-radio-wrapper { margin-inline-end: 4px; }

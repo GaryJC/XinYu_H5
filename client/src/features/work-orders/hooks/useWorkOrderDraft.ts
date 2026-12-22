@@ -1,12 +1,22 @@
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { RepairItem, WorkOrder, WorkOrderDraft } from "../../../../../shared/types";
 import { createEmptyDraft } from "../domain/workOrderDomain";
 
 export function useWorkOrderDraft() {
   const [draft, setDraft] = useState<WorkOrderDraft>(() => createEmptyDraft());
 
+  const [baseline, setBaseline] = useState(draft);
+  const dirty = useMemo(() => draft !== baseline && JSON.stringify(draft) !== JSON.stringify(baseline), [draft, baseline]);
+
+  function applyDefaults(patch: (current: WorkOrderDraft) => WorkOrderDraft) {
+    setDraft(patch);
+    setBaseline(patch);
+  }
+
   function resetDraft(order?: WorkOrder, advisor = "") {
-    setDraft(order ? orderToDraft(order) : createEmptyDraft(advisor));
+    const next = order ? orderToDraft(order) : createEmptyDraft(advisor);
+    setBaseline(next);
+    setDraft(next);
   }
 
   function updateDraft(patch: Partial<WorkOrderDraft>) {
@@ -54,6 +64,8 @@ export function useWorkOrderDraft() {
     draft,
     setDraft,
     resetDraft,
+    applyDefaults,
+    dirty,
     updateDraft,
     updateVehicle,
     updateCustomer,

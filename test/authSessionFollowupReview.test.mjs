@@ -137,9 +137,9 @@ function workbench(search='',initialUser={id:'user-a',name:'顾问甲',role:'adv
     '../../../../shared/orderOwnership.mjs':orderOwnership,
     '../../../../shared/orderDepartment.mjs':orderDepartment,
     '../work-orders/hooks/usePaperOrderPhotos':{usePaperOrderPhotos:()=>({reset(){resets.paperPhotos++;},isUploading:()=>false})},
-    '../work-orders/domain/vehicleLicenseException':{},'../../shared/api/requestId':{createRequestId:()=> 'request-id'},
+    '../work-orders/domain/vehicleLicenseException':{isCurrentVehicleLicenseException:()=>false},'../../shared/api/requestId':{createRequestId:()=> 'request-id'},
     '../pre-repair-photos/usePreRepairPhotos':{usePreRepairPhotos:()=>({reset(){resets.prePhotos++;},isUploading:()=>false})},
-    '../pre-repair-photos/photoSlots':{},'../work-orders/domain/workOrderDomain':domain,'../work-orders/domain/repairItems':{filterEmptyRepairItems:items=>items.filter(item=>item.name.trim())},
+    '../pre-repair-photos/photoSlots':{missingPhotoErrors:()=>[]},'../work-orders/domain/workOrderDomain':domain,'../work-orders/domain/repairItems':{filterEmptyRepairItems:items=>items.filter(item=>item.name.trim())},
     '../work-orders/domain/permissions':{canCreateOrder:()=>true},'../../integrations/dingtalk/auth':{},
     '../../shared/api/httpClient':http,'../work-orders/api/workOrderApi':{workOrderApi:api},'../work-orders/hooks/useWorkOrderDraft':draft,
     '../work-orders/hooks/createWorkOrderWorkflowActions':{createWorkOrderWorkflowActions:()=>({})},
@@ -264,4 +264,36 @@ test('a successful save remains selected when the following detail refresh fails
  await fixture.h.value.saveDraft();await fixture.h.flush();
  assert.equal(fixture.h.value.selectedOrder.id,'saved-order');assert.equal(fixture.h.value.apiError,'刷新失败');
  await fixture.h.value.saveDraft();await fixture.h.flush();assert.equal(creates,1);assert.equal(updates,1);
+});
+
+test('editing a draft protects unsaved input, including after a failed save',async()=>{
+  const {h,api}=workbench();await h.flush();
+  assert.equal(h.value.hasUnsavedChanges,false);
+  h.value.updateVehicle('mileage','123456');await h.flush();
+  assert.equal(h.value.hasUnsavedChanges,true);
+  api.create=async()=>{throw new Error('保存失败')};
+  assert.ok(!await h.value.saveDraft());await h.flush();
+  assert.equal(h.value.draft.vehicle.mileage,'123456');
+  assert.equal(h.value.hasUnsavedChanges,true);
+  h.value.updateVehicle('mileage','');await h.flush();
+  assert.equal(h.value.hasUnsavedChanges,false);
+  h.value.updateCustomer('contact','测试');await h.flush();
+  assert.equal(h.value.hasUnsavedChanges,true);
+  h.value.startNewOrder();await h.flush();
+  assert.equal(h.value.hasUnsavedChanges,false);
+});
+
+test('signature errors follow form order and update after edits without resubmitting',async()=>{
+  const {h}=workbench();await h.flush();
+  assert.equal(h.value.formErrors.length,0);
+  await h.value.sendSignature();await h.flush();
+  assert.match(h.value.formErrors[0],/行驶证/);
+  assert.equal(h.value.formErrors.filter(x=>x.includes('车型')).length,1);
+  assert.ok(h.value.formErrors.some(x=>x.includes('里程')));
+  h.value.updateVehicle('mileage','123456');await h.flush();
+  assert.ok(!h.value.formErrors.some(x=>x.includes('里程')));
+  h.value.updateVehicle('mileage','abc');await h.flush();
+  assert.ok(h.value.formErrors.some(x=>x.includes('里程')));
+  h.value.startNewOrder();await h.flush();
+  assert.equal(h.value.formErrors.length,0);
 });

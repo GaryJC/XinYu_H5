@@ -144,8 +144,10 @@ test('paper order creation, recording reminders, read grants and signature-free 
     await t.test('unsubmitted DingTalk drafts may switch to Runfeng, preserving photos and rolling back failed imports',async()=>{
       let draft=await makePaper();
       draft=await resolvePaperOrder(draft.id,{mode:'dingtalk'},advisor);
-      draft=await updateWorkOrder({...draft,faultDescription:'保留到关联成功的草稿内容',repairItems:[{id:1,name:'草稿项目'}]},advisor.name,'保存草稿',advisor);
-      const source=structuredClone(snapshot);source.header={...source.header,reid:102,dh:202,pgd:'A125'};
+      draft=await updateWorkOrder({...draft,vehicle:{...draft.vehicle,vin:'LSVAB1234A1234567'},faultDescription:'保留到关联成功的草稿内容',repairItems:[{id:1,name:'草稿项目'}]},advisor.name,'保存草稿',advisor);
+      assert.equal(draft.vehicle.vin,'LSVAB1234A1234567');
+      const source=structuredClone(snapshot);source.header={...source.header,reid:102,dh:202,pgd:'A125',ch:'无号电动车',cx:'DDSLC 电动四轮车'};
+      source.vehicle=undefined;
       const importOrder=user=>resolvePaperOrder(draft.id,{mode:'runfeng',dispatchNo:'A125'},user,{readSource:async()=>source});
       await assert.rejects(()=>importOrder({...advisor,id:'paper-advisor-namesake'}),/自己负责/);
       await assert.rejects(()=>importOrder(other),/无权/);
@@ -158,6 +160,7 @@ test('paper order creation, recording reminders, read grants and signature-free 
       const imported=await importOrder({...advisor,name:'更名后的顾问'});
       assert.equal(imported.advisorUserId,advisor.id);
       assert.equal(imported.paperOrder.mode,'runfeng');assert.equal(imported.dispatchNo,'A125');
+      assert.equal(imported.vehicle.vin,'');assert.equal(imported.vehicle.model,source.header.cx);
       assert.equal(imported.status,'已委托');assert.equal(imported.legacySyncStatus,'synced');
       assert.deepEqual(imported.paperOrder.photoIds,draft.paperOrder.photoIds);
       assert.equal(imported.repairItems.length,1);assert.equal(imported.repairItems[0].name,'润丰项目');

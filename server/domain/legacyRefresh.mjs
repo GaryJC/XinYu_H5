@@ -24,10 +24,10 @@ export function legacyRefreshChangesContent(order, change, existingItems) {
   return fieldsChanged || existingItems.length !== change.items.length || change.items.some((item, index) =>
     item.name !== existingItems[index]?.name || item.laborFee !== Number(existingItems[index]?.labor_fee ?? 0));
 }
-export function buildLegacyRefresh(snapshot, existingItems, hasExecution) {
+export function buildLegacyRefresh(snapshot, existingItems, hasExecution, { initialPaperImport = false } = {}) {
   const { header: h, vehicle: v, customer: c } = snapshot;
   if (!/^[A-Z][0-9]+$/.test(text(h.pgd))) throw new HttpError(409, "润丰派工号无效");
-  if (!v && text(h.ch) !== text(snapshot.originalPlate)) throw new HttpError(409, "润丰未找到对应车辆档案，无法核对 VIN");
+  if (!initialPaperImport && !v && text(h.ch) !== text(snapshot.originalPlate)) throw new HttpError(409, "润丰未找到对应车辆档案，无法核对 VIN");
   if (!c && text(h.ssdw)) throw new HttpError(409, "润丰未找到对应客户档案，原数据未修改");
   const used = new Set();
   const sourceIds = new Set();
@@ -55,7 +55,7 @@ export function buildLegacyRefresh(snapshot, existingItems, hasExecution) {
     legacy_approved: text(h.shbz) === '1',
     dispatch_no: text(h.pgd), arrival_date: legacyDate(h.jcrq), estimated_delivery_at: legacyDate(h.jhrq),
     vehicle_plate: text(h.ch), vehicle_mileage: text(h.lc),
-    ...(v ? { vehicle_vin: text(v.sbdm) } : {}),
+    ...(v || initialPaperImport ? { vehicle_vin: text(v?.sbdm) } : {}),
     ...(c ? { customer_address: text(c.jydz) } : {}),
     fault_description: text(h.wxnr), estimated_fee: money(h.fyhj)
   }, items, removed };

@@ -35,10 +35,12 @@ export function VehicleIdentityRecognition({ disabled, recognition, history, his
 
   return (
     <div className="vehicle-identity-section">
+      <details className="order-scan-extra"><summary>单独识别车牌或 VIN</summary>
       <div className="vehicle-identity-grid">
         <IdentifierScanner kind="plate" title="识别车牌号" hint="请将完整车牌置于画面中央" disabled={disabled} state={recognition.plate} onScan={onScan} />
         <IdentifierScanner kind="vin" title="识别 VIN 码" hint="请对准车架上的 17 位识别码" disabled={disabled} state={recognition.vin} onScan={onScan} />
       </div>
+      </details>
       {import.meta.env.DEV ? (
         <details className="vehicle-test-tools">
           <summary>开发测试工具</summary>
