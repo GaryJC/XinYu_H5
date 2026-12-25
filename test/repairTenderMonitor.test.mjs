@@ -123,7 +123,9 @@ test('DingTalk accepts the initial summary for one employee and a manual query c
   const rowForSend = { notice_key: 'initial', notices: [classifyTender(row('123'), qingdao), part] };
   const env = { APP_ENV: 'test', DISPATCH_NOTIFICATION_MODE: 'dingtalk', DINGTALK_AGENT_ID: '1',
     DINGTALK_APP_KEY: 'mock-key', DINGTALK_APP_SECRET: 'mock-secret', DISPATCH_APP_URL: 'https://example.com' };
-  const options = { env, token: async () => 'mock-token', source: 'repair-tender' };
+  let targets;
+  const options = { env, token: async () => 'mock-token', source: 'repair-tender',
+    reserve: async urls => { targets = urls; return urls.map((_, i) => String(i).padStart(16, 'a')); } };
   const notification = { id: 'repair-tender:initial' };
   const sent = await sendWorkNotification(notification, recipient, {
     ...options,
@@ -132,9 +134,11 @@ test('DingTalk accepts the initial summary for one employee and a manual query c
       const body = JSON.parse(request.body);
       assert.equal(body.userid_list, recipient);
       assert.equal(body.to_all_user, false);
-      assert.match(body.msg.markdown.text, /首次报名汇总/);
-      assert.match(body.msg.markdown.text, /配件采购 · 交货地点待核实/);
-      assert.match(body.msg.markdown.text, /trade-info-detail\?id=123/);
+      assert.match(body.msg.text.content, /首次报名汇总/);
+      assert.match(body.msg.text.content, /配件采购 · 交货地点待核实/);
+      assert.equal(body.msg.msgtype,'text');
+      assert.equal(body.msg.text.content.match(/https:\/\/example.com\/api\/t\//g).length,2);
+      assert.match(targets[0], /trade-info-detail\?id=123/);
       return Response.json({ errcode: 0, task_id: 'sandbox-task-1' });
     }
   });

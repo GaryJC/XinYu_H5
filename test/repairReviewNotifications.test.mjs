@@ -197,8 +197,8 @@ test('manual reminders during selective review target active review workers or t
   });
   assert.equal(result.payload.summary,expected);
   const body=messageBody(result,'mock-user',{DISPATCH_APP_URL:'https://example.com',DINGTALK_AGENT_ID:'1'});
-  assert.ok(body.msg.markdown.text.includes(expected));
-  assert.ok(!body.msg.markdown.text.includes(recipient===tech.id?'项目二':'项目一'));
+  assert.ok(body.sections[0].text.includes(expected));
+  assert.ok(!body.sections[0].text.includes(recipient===tech.id?'项目二':'项目一'));
  }
 });
 

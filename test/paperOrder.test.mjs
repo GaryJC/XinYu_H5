@@ -42,9 +42,9 @@ test('creation keeps cross-shop grants separate from the same-shop reminder',asy
 test('historical paper notification links still open the order detail instead of dispatch',()=>{
   const body=messageBody({kind:'纸质委托书已创建',payload:{orderId:'WT-TEST',paperOrder:true,summary:'测试'}},'user',
     {DISPATCH_APP_URL:'https://repair.example/app',DINGTALK_AGENT_ID:'123'});
-  assert.match(body.msg.markdown.text,/paperOrder=WT-TEST/);
-  assert.match(body.msg.markdown.text,/查看纸质委托书/);
-  assert.doesNotMatch(body.msg.markdown.text,/dispatchOrder=|undefined/);
+  assert.match(body.sections[0].url,/paperOrder=WT-TEST/);
+  assert.match(body.sections[0].label,/查看纸质委托书/);
+  assert.doesNotMatch(body.sections[0].url,/dispatchOrder=|undefined/);
 });
 test('Runfeng paper import queries the exact dispatch number and rejects ambiguous or foreign H5 sources',async()=>{
   for (const headers of [[],[{pgd:'A123'},{pgd:'A123'}],[{pgd:'A123',bzxx:'H5:other'}]]) {

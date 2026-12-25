@@ -5,7 +5,7 @@ import { useActionFeedback } from "../../shared/ui/useActionFeedback";
 import {useVehicleLicenseHistory} from '../vehicle-license-history/useVehicleLicenseHistory';
 import {isUnsignedOrderEditable} from '../../../../shared/workOrderEditPolicy.mjs';
 import { useArchiveFilters } from "./useArchiveFilters";
-import { hasRole, hasAnyRole, hasInspectionRole } from "../../../../shared/roles.mjs";
+import { hasRole, hasAnyRole, hasInspectionRole, repairTenderRoles } from "../../../../shared/roles.mjs";
 import { isOrderAdvisor } from "../../../../shared/orderOwnership.mjs";
 import { usePaperOrderPhotos } from "../work-orders/hooks/usePaperOrderPhotos";
 import {isCurrentVehicleLicenseException} from '../work-orders/domain/vehicleLicenseException';
@@ -326,7 +326,16 @@ export function useWorkbenchController() {
     }
     const landing=params.has('vehicleTrip')?'出车申请':partsLink?'配件申请':frontdeskDispatchNav??(
       nextRole==='employee'||(hasRole(user,'technician')&&!user.legacyEmployeeCode)?'出车申请':procurementLink&&hasAnyRole(user,['manager','warehouse'])?'配件竞价':(paperLink||orderLink)&&hasAnyRole(user,['advisor','manager','frontdesk'])?'工作台':nextRole==='warehouse'?'配件申请':nextRole==='technician'?'我的维修':nextRole==='frontdesk'?primaryNavByRole.frontdesk:dispatchLink&&['advisor','manager'].includes(nextRole)?'派工台':(user.homeRoute==='order-create'||nextRole==='advisor')&&canCreateOrder(user)?'委托开单':'工作台');
-    if (!preserveEditor) setActiveNav(!dispatchEnabled && isDispatchNavigation(landing) ? "工作台" : landing);
+    if (!preserveEditor) {
+      const tenderLink = params.get('repairTenders') === 'true';
+      if (tenderLink) {
+        const url = new URL(location.href);
+        url.searchParams.delete('repairTenders');
+        history.replaceState(null, '', url);
+      }
+      const defaultNav = !dispatchEnabled && isDispatchNavigation(landing) ? "工作台" : landing;
+      setActiveNav(tenderLink && hasAnyRole(user, repairTenderRoles) ? '汽修招标' : defaultNav);
+    }
     applyDefaults((current) => ({ ...current, advisor: user.name }));
     return true;
   }

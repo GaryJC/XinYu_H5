@@ -40,7 +40,7 @@ test('resubmission queues latest parts and edit instructions for every active wa
   assert.equal(await validatePartsPickupNotification(row,people.find(p=>p.id===row.recipient_id),validator(task,stored(db))),true);
  }
  const body=messageBody(rows[0],'ding-w',{DISPATCH_APP_URL:'https://example.com',DINGTALK_AGENT_ID:'1'});
- assert.match(body.msg.markdown.title,/配件申请已更新/);assert.match(body.msg.markdown.text,/新滤芯 3个/);assert.match(body.msg.markdown.text,/dispatchOrder=o/);
+ assert.match(body.sections[0].text,/配件申请已更新/);assert.match(body.sections[0].text,/新滤芯 3个/);assert.match(body.sections[0].url,/dispatchOrder=o/);
 });
 
 test('changing request to no parts still notifies warehouse to stop preparing the old list',async()=>{

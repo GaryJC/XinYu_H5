@@ -13,6 +13,18 @@ export const pool = new Pool({
 
 pool.on("error", error => console.error("[database-idle-error]", {code:error.code}));
 
+// Separate limits keep a blocked redirect from consuming the business pool.
+// pg opens connections on demand. Server-side timeouts cancel the actual SQL.
+export const shortLinkPool = new Pool({
+  connectionString: requiredEnv("DATABASE_URL"),
+  max: 2,
+  connectionTimeoutMillis: 1500,
+  lock_timeout: 750,
+  statement_timeout: 2000,
+  query_timeout: 3000
+});
+shortLinkPool.on("error", error => console.error("[short-link-idle-error]", {code:error.code}));
+
 export async function transaction(callback, {interactive=true}={}) {
   const client = await measureStage("db_wait",()=>pool.connect());
   let failedRollback;
@@ -31,5 +43,5 @@ export async function transaction(callback, {interactive=true}={}) {
 }
 
 export async function closePool() {
-  await pool.end();
+  await Promise.all([pool.end(), shortLinkPool.end()]);
 }

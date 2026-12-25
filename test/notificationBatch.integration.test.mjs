@@ -17,6 +17,41 @@ test('durable notification batches preserve claims, snapshots, retries, partial 
   const {processNotification}=await import('../server/workers/dispatchNotifications.mjs');
   const service=await import('../server/services/notificationQueryService.mjs');
   const tracing=await import('../server/repositories/notificationUsageRepository.mjs');
+  await t.test('concurrent reservations share one code per destination and preserve link order',async()=>{
+   const {reserveShortCodes,findShortLink}=await import('../server/repositories/notificationShortLinks.mjs');
+   const a='https://example.test/?dispatchOrder=a', b='https://example.test/?dispatchOrder=b';
+   const sets=await Promise.all(Array.from({length:12},()=>reserveShortCodes([b,a,b],pool)));
+   for(const codes of sets)assert.deepEqual(codes,sets[0]);
+   const [first,second,third]=sets[0];
+   assert.match(first,/^[a-zA-Z0-9]{16}$/);assert.equal(first,third);assert.notEqual(first,second);
+   assert.equal(await findShortLink(first,pool),b);assert.equal(await findShortLink(second,pool),a);
+   assert.equal(await findShortLink('x'.repeat(16),pool),undefined);
+   assert.equal((await pool.query('select count(*)::int n from notification_short_links')).rows[0].n,2);
+  });
+  await t.test('locked links time out before sending, release the connection and allow retry',async()=>{
+   const {sendWorkNotification}=await import('../server/integrations/dingtalk/notifications.mjs');
+   const {findShortLink}=await import('../server/repositories/notificationShortLinks.mjs');
+   const {shortLinkPool}=await import('../server/database/pool.mjs');
+   const env={APP_ENV:'test',DISPATCH_NOTIFICATION_MODE:'dingtalk',DINGTALK_AGENT_ID:'1',
+    DINGTALK_APP_KEY:'test',DINGTALK_APP_SECRET:'test',DISPATCH_APP_URL:'https://example.test'};
+   let calls=0;
+   const send=()=>sendWorkNotification({kind:'新派工',payload:{orderId:'lock-test'}},'fixture',{
+    env,token:async()=>'fixture',fetcher:async()=>{calls++;return Response.json({errcode:0,task_id:1});}
+   });
+   const blocker=await pool.connect();
+   try{
+    await blocker.query('begin');
+    await blocker.query('lock table notification_short_links in access exclusive mode');
+    const started=Date.now();
+    const [result]=await Promise.all([send(),assert.rejects(findShortLink('a'.repeat(16)),{code:'55P03'})]);
+    assert.ok(Date.now()-started<4500);
+    assert.equal(result.status,'failed');assert.equal(result.retryable,true);assert.equal(calls,0);
+   }finally{
+    await blocker.query('rollback');blocker.release();
+   }
+   assert.equal((await send()).status,'accepted');assert.equal(calls,1);
+   assert.equal((await shortLinkPool.query('show statement_timeout')).rows[0].statement_timeout,'2s');
+  });
   const actor={id:'manager',shopId:'s'};
   for(const id of ['manager','u1','u2','u3'])await pool.query("insert into users(id,name,role,roles,shop_id,dingtalk_user_id) values($1,$1,'manager',array['manager'],'s',$2)",[id,'ding-'+id]);
   for(const id of ['order','other']){
@@ -116,7 +151,8 @@ test('durable notification batches preserve claims, snapshots, retries, partial 
    const {sendWorkNotification}=await import('../server/integrations/dingtalk/notifications.mjs');
    let calls=0;const env={APP_ENV:'test',DISPATCH_NOTIFICATION_MODE:'dingtalk',DINGTALK_AGENT_ID:'1',DINGTALK_APP_KEY:'fixture',DINGTALK_APP_SECRET:'fixture',DISPATCH_APP_URL:'https://example.test'};
    await deliverNotificationGroup('dispatch',{env,prepare:row=>processNotification({claim:async()=>row,prepareOnly:true}),finish:finishNotification,send:(n,ids,options)=>sendWorkNotification(n,ids,{...options,token:async()=>'fixture',log:()=>{},recorder:{start:c=>tracing.startNotificationTrace(pool,c),finish:(id,r)=>tracing.finishNotificationTrace(pool,id,r)},fetcher:async(url,request)=>{
-    calls++;assert.match(url.pathname,/asyncsend_v2$/);assert.equal(JSON.parse(request.body).userid_list.split(',').length,3);return new Response(JSON.stringify({errcode:0,task_id:12345}));
+    calls++;assert.match(url.pathname,/asyncsend_v2$/);const body=JSON.parse(request.body);assert.equal(body.userid_list.split(',').length,3);
+    assert.equal(body.msg.msgtype,'text');assert.match(body.msg.text.content,/https:\/\/example\.test\/api\/t\/[a-zA-Z0-9]{16}$/);return new Response(JSON.stringify({errcode:0,task_id:12345}));
    }})});
    assert.equal(calls,1);const delivered=await get(noticeIds);assert.ok(delivered.every(n=>n.status==='accepted'&&n.task_id==='12345'&&n.next_attempt_at===null));
    const traces=(await pool.query('select * from notification_call_traces where delivery_batch_id=$1',[delivered[0].delivery_batch_id])).rows;assert.equal(traces.length,1);assert.equal(traces[0].recipient_count,3);
@@ -265,5 +301,5 @@ test('durable notification batches preserve claims, snapshots, retries, partial 
     }
    }
   });
- }finally{if(pool)await pool.end();await admin.query(`drop database if exists "${name}" with(force)`);await admin.end();}
+ }finally{if(pool)await (await import('../server/database/pool.mjs')).closePool();await admin.query(`drop database if exists "${name}" with(force)`);await admin.end();}
 });

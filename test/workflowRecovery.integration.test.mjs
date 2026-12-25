@@ -219,7 +219,7 @@ test('signature recovery and handover transactions',{skip:!adminUrl,timeout:1200
         assert.deepEqual(notices.map(r=>r.recipient_id),['a']);
         const {messageBody}=await import('../server/integrations/dingtalk/notifications.mjs');
         const message=messageBody(notices[0],'customer-advisor',{DISPATCH_APP_URL:'https://example.com/',DINGTALK_AGENT_ID:'1'});
-        assert.match(message.msg.markdown.text,/workOrder=remote/);assert.match(message.msg.markdown.text,/确认/);
+        assert.match(message.sections[0].url,/workOrder=remote/);assert.match(message.sections[0].text,/确认/);
         assert.equal((await post('/api/work-orders/remote/confirm-customer-signature',{})).status,401);
         await assert.rejects(()=>db.confirmCustomerSignature('remote',{...manager,id:'b',role:'advisor',name:'其他顾问'}),e=>e.status===403);
         await assert.rejects(()=>db.confirmCustomerSignature('remote',{...manager,shopId:'other'}),e=>e.status===403);

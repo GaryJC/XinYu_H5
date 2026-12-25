@@ -123,7 +123,7 @@ test('pending lifecycle persists committed transitions, excludes history, dedupl
   source:'repair-tender',recorder:tenderNotificationRecorder(db,'desk-account','initial'),
   env:{APP_ENV:'production',DISPATCH_NOTIFICATION_MODE:'dingtalk',DINGTALK_AGENT_ID:'1',
    DINGTALK_APP_KEY:'test',DINGTALK_APP_SECRET:'test',DISPATCH_APP_URL:'https://example.test'},
-  token:async()=> 'test-token',buildMessage:()=>({}),
+  token:async()=> 'test-token',buildMessage:()=>({sections:[{text:'测试公告'}]}),
   fetcher:async()=>Response.json({errcode:0,task_id:'tender-task'}),log:()=>{},
  });
  assert.equal(result.status,'accepted');

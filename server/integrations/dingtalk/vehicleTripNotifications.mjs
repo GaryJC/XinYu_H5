@@ -1,10 +1,8 @@
+import { workText, workUrl } from './workText.mjs';
 import {vehicleDescription} from '../../../shared/vehicleInsurance.mjs';
 import {tripNotificationKinds} from '../../domain/vehicleTripNotifications.mjs';
 export function vehicleTripMessageBody(notification,recipient,env=process.env) {
-  const p=notification.payload,url=new URL(env.DISPATCH_APP_URL);
-  for(const key of ['dispatchOrder','workOrder','paperOrder','procurementTender','procurementReport'])url.searchParams.delete(key);
-  const corpId=env.DINGTALK_CORP_ID?.trim()||env.VITE_DINGTALK_CORP_ID?.trim();
-  if(corpId)url.searchParams.set('corpid',corpId);
+  const p=notification.payload,url=workUrl(env);
   url.searchParams.set('vehicleTrip',p.id);
   const escape=value=>String(value||'').replace(/[\\`*_{}\[\]<>#|\r\n]/g,' ');
   const time=value=>value?new Date(value).toLocaleString('zh-CN',{timeZone:'Asia/Shanghai',hour12:false}):'';
@@ -18,7 +16,5 @@ export function vehicleTripMessageBody(notification,recipient,env=process.env) {
   if(notification.action==='return')details.push(`收车时间：${time(p.returnAt)}`, '车辆已归还，无需再次审核。');
   if(notification.action==='approve-return')details.push(`收车审核时间：${time(p.returnReviewedAt)}`);
   if(notification.action==='reject-return')details.push(`退回原因：${escape(p.returnRejectionReason)}`, '请重新拍照并提交还车。');
-  return {agent_id:Number(env.DINGTALK_AGENT_ID),userid_list:recipient,to_all_user:false,msg:{msgtype:'markdown',markdown:{
-    title:`${kind} · ${escape(p.vehicle.plate)}`,text:`### ${kind}\n\n${details.join('\n\n')}\n\n[查看出车申请](${url.toString()})`
-  }}};
+  return workText(env,recipient,[kind,...details],'查看出车申请',url);
 }

@@ -323,7 +323,7 @@ test('company fleet and vehicle trips: migrations, auth, transaction retries, ph
           const page=await context.newPage();page.setDefaultTimeout(12000);
           await page.addInitScript(token=>localStorage.setItem('repair-h5-auth-token',token),await tokenFor(user));
           const message=vehicleTripMessageBody({action,payload:{...request,actorName:user.name}},'mock-recipient',{DISPATCH_APP_URL:base,DINGTALK_AGENT_ID:'123'});
-          await page.goto(message.msg.markdown.text.match(/\[查看出车申请\]\(([^)]+)\)/)[1]);
+          await page.goto(message.sections[0].url);
           return page;
         };
         const applicantPage=await openNotice(employee,'create',rosterTrip,true);

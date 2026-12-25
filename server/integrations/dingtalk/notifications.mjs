@@ -1,3 +1,4 @@
+import { workUrl, workText, renderWorkText } from './workText.mjs';
 import {tracedNotificationFetch} from './notificationTracing.mjs';
 import { getDingTalkAccessToken } from './accessToken.mjs';
 import {inspectionCompletedKind} from '../../domain/inspectionNotificationAudience.mjs';
@@ -15,34 +16,40 @@ export function notificationConfiguration(env=process.env) {
 }
 export function messageBody(notification, recipient, env=process.env) {
   const data=notification.payload;
-  const url=new URL(env.DISPATCH_APP_URL);
-  const corpId=env.DINGTALK_CORP_ID?.trim() || env.VITE_DINGTALK_CORP_ID?.trim();
-  if(corpId) url.searchParams.set('corpid',corpId);
+  const url=workUrl(env);
   url.searchParams.set(data.customerSignature ? 'workOrder' : data.paperOrder ? 'paperOrder' : 'dispatchOrder',data.orderId);
-  const due=data.dueAt?new Date(data.dueAt).toLocaleString('zh-CN',{timeZone:'Asia/Shanghai',hour12:false}):'未设置';
-  const escape=value=>String(value||'').replace(/[\\`*_{}\[\]<>#|]/g,' ');
   if(notification.kind===inspectionCompletedKind) {
     url.searchParams.set('dispatchSection','inspection');
-    const identity=data.dispatchNo||data.orderId;
-    const title=`${inspectionCompletedKind} · ${identity}`;
-    return {agent_id:Number(env.DINGTALK_AGENT_ID),userid_list:recipient,to_all_user:false,
-      msg:{msgtype:'markdown',markdown:{title,text:`### ${escape(title)}\n\n${escape(data.plate)}\n\n${escape(data.summary)}\n\n[查看检验任务详情](${url.toString()})`}}};
+    return workText(env,recipient,[
+      `${inspectionCompletedKind} · ${data.dispatchNo || data.orderId}`, data.plate, data.summary
+    ],'查看检验任务详情',url);
   }
-  return {agent_id:Number(env.DINGTALK_AGENT_ID),userid_list:recipient,to_all_user:false,
-    msg:{msgtype:'markdown',markdown:{title:`${notification.kind} · ${data.plate || data.orderId}`,
-      text:`### ${escape(notification.kind)} · ${escape(data.plate || data.orderId)}\n\n${escape(data.dispatchNo || data.orderId)}\n\n${escape(data.summary)}${data.actorName?`\n\n操作人：${escape(data.actorName)}`:''}${data.notice?`\n\n${escape(data.notice)}`:''}\n\n${data.customerSignature ? (data.supplemental ? '请核对补充签名并确认' : '需确认用户签字，确认后才进入后续流程') : data.paperOrder ? '创建人已上传纸质委托书照片' : `预计完工：${due}`}${data.reason?`\n\n${escape(data.reason)}`:''}\n\n[${data.customerSignature ? "查看委托单并确认签字" : data.paperOrder ? "查看纸质委托书" : "查看维修任务"}](${url.toString()})`}}};
+  const due=data.dueAt?new Date(data.dueAt).toLocaleString('zh-CN',{timeZone:'Asia/Shanghai',hour12:false}):'未设置';
+  const action=data.customerSignature ? (data.supplemental ? '请核对补充签名并确认' : '需确认用户签字，确认后才进入后续流程')
+    : data.paperOrder ? '创建人已上传纸质委托书照片' : `预计完工：${due}`;
+  const label=data.customerSignature ? '查看委托单并确认签字' : data.paperOrder ? '查看纸质委托书' : '查看维修任务';
+  return workText(env,recipient,[
+    `${notification.kind} · ${data.plate || data.orderId}`,data.dispatchNo || data.orderId,data.summary,
+    data.actorName && `操作人：${data.actorName}`,data.notice,action,data.reason
+  ],label,url);
 }
-export async function sendWorkNotification(notification, recipient, {env=process.env,fetcher=fetch,token=getDingTalkAccessToken,buildMessage=messageBody,source='dispatch',recorder,log}={}) {
+export async function sendWorkNotification(notification, recipient, {env=process.env,fetcher=fetch,token=getDingTalkAccessToken,buildMessage=messageBody,reserve,source='dispatch',recorder,log}={}) {
   const mode=notificationConfiguration(env);
   if(mode==='mock') return {status:'accepted',taskId:`mock-${notification.id}`};
   if(mode!=='dingtalk') return {status:'failed',error:'通知发送尚未启用',retryable:false};
   if(!recipient) return {status:'failed',error:'员工未绑定钉钉账号，请先登录应用',retryable:false};
+  let body;
+  try {
+    body=await renderWorkText(buildMessage(notification,recipient,env),env,reserve);
+  } catch {
+    return {status:'failed',error:'工作通知正文或短链接生成失败',retryable:true};
+  }
   let accessToken;
   try { accessToken=await token(); } catch { return {status:'failed',error:'获取钉钉凭据失败',retryable:true}; }
   try {
     const url=new URL('https://oapi.dingtalk.com/topapi/message/corpconversation/asyncsend_v2');
     url.searchParams.set('access_token',accessToken);
-    const request={method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(buildMessage(notification,recipient,env)),signal:AbortSignal.timeout(10000)};
+    const request={method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body),signal:AbortSignal.timeout(10000)};
     const response=await tracedNotificationFetch(url,request,{fetcher,env,source,notification,operation:'send',recorder,log});
     const payload=await response.json().catch(()=>null);
     if(response.status===429) return {status:'failed',error:'钉钉限流',retryable:true};

@@ -27,16 +27,16 @@ test('each trip event targets only authorized people, excludes self approval and
 test('all trip messages link to the exact request with enterprise context and readable status',()=>{
  for(const action of Object.keys(states)) {
   const body=vehicleTripMessageBody({action,payload:{...trip,status:states[action],rejectionReason:'车辆维修',departureAt:'2026-10-29T01:00:00Z',returnAt:'2026-10-29T02:00:00Z'}},'ding-e',env);
-  const text=body.msg.markdown.text,url=new URL(text.match(/\[查看出车申请\]\(([^)]+)\)/)[1]);
+  const text=body.sections[0].text,url=new URL(body.sections[0].url);
   assert.equal(url.searchParams.get('vehicleTrip'),'trip-1');assert.equal(url.searchParams.get('corpid'),'ding-corp');assert.equal(url.searchParams.get('source'),'message');
   for(const key of ['dispatchOrder','workOrder','paperOrder','procurementTender'])assert.equal(url.searchParams.has(key),false);
   assert.equal(body.userid_list,'ding-e');assert.equal(body.to_all_user,false);assert.match(text,/申请人：员工甲/);assert.match(text,/用车事由：送配件/);
-  assert.ok(body.msg.markdown.title.includes(tripNotificationKinds[action]));assert.doesNotMatch(text,/secret|预计完工|查看维修任务/);
+  assert.ok(body.sections[0].text.includes(tripNotificationKinds[action]));assert.doesNotMatch(text,/secret|预计完工|查看维修任务/);
   if(action==='reject')assert.match(text,/驳回原因：车辆维修/);
   if(action==='depart')assert.match(text,/09:00:00/);
   if(action==='return')assert.match(text,/10:00:00/);
  }
- const text=vehicleTripMessageBody({action:'create',payload:{...trip,reason:'[伪造](https://evil.example)\n# 标题'}},'ding-e',env).msg.markdown.text;
+ const text=vehicleTripMessageBody({action:'create',payload:{...trip,reason:'[伪造](https://evil.example)\n# 标题'}},'ding-e',env).sections[0].text;
  assert.doesNotMatch(text,/\[伪造\]|\n# 标题/);
 });
 async function runWorker({row={},context={},...extra}={}) {
@@ -67,10 +67,10 @@ test('pre-send failures retry, ambiguous sends stop automatic resends',async()=>
 });
 test('trip payload uses the real DingTalk adapter contract without network or real recipients',async()=>{
  let posted;
- const options={env,token:async()=>'test-token',buildMessage:vehicleTripMessageBody,fetcher:async(url,request)=>{posted=JSON.parse(request.body);return new Response(JSON.stringify({errcode:0,task_id:789}));}};
+ const options={env,reserve:async()=>['aaaaaaaaaaaaaaaa'],token:async()=>'test-token',buildMessage:vehicleTripMessageBody,fetcher:async(url,request)=>{posted=JSON.parse(request.body);return new Response(JSON.stringify({errcode:0,task_id:789}));}};
  const notice={id:'n',action:'approve',payload:{...trip,status:'待出车'}};
  const result=await sendWorkNotification(notice,'ding-e',options);
- assert.equal(result.status,'accepted');assert.equal(result.taskId,'789');assert.equal(posted.msg.markdown.title,'出车申请已批准 · 鲁B12345');
+ assert.equal(result.status,'accepted');assert.equal(result.taskId,'789');assert.equal(posted.msg.msgtype,'text');assert.match(posted.msg.text.content,/出车申请已批准[\s\S]*鲁B12345/);
  const queried=await queryWorkNotification({...notice,task_id:'789'},'ding-e',{...options,fetcher:async()=>new Response(JSON.stringify({errcode:0,send_result:{unread_user_id_list:['ding-e']}}))});
  assert.equal(queried.status,'sent');
  const limited=await sendWorkNotification(notice,'ding-e',{...options,fetcher:async()=>new Response('{}',{status:429})});

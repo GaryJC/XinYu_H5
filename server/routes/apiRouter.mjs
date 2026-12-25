@@ -1,3 +1,4 @@
+import { handleNotificationShortLink } from "./notificationShortLinkRouter.mjs";
 import { updateOrderDepartment } from "../services/orderDepartmentService.mjs";
 import { handleRepairTenders } from './repairTenderRouter.mjs';
 import { handlePurchaseDocuments } from './purchaseDocumentRouter.mjs';
@@ -66,6 +67,7 @@ import { assertOcrRecordAccess, assertWorkOrderAccess } from "../repositories/ac
 import { confirmOcrRecord, createOcrRecord } from "../repositories/ocrRecordRepository.mjs";
 
 export async function handleApiRequest(req, res, url) {
+  if (await handleNotificationShortLink(req, res, url)) return true;
   if (await handleAppVersion(req, res, url)) return true;
   if (handleOrderPhotoDownload(req,res,url)) return true;
   if (handlePrintPdfDownload(req, res, url)) return true;

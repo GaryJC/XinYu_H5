@@ -9,7 +9,7 @@ test('personal tasks reminder preserves the configured login enterprise while re
   [{DINGTALK_CORP_ID:' ding-server ',VITE_DINGTALK_CORP_ID:'ding-client'},'ding-server'],
  ]){
   const body=pendingMessageBody({payload:{items:[]}},'recipient',{...base,...settings});
-  const link=new URL(body.msg.markdown.text.match(/\[打开我的事项\]\(([^)]+)\)/)[1]);
+  const link=new URL(body.sections[0].url);
   assert.equal(link.pathname,'/app');
   assert.deepEqual(Object.fromEntries(link.searchParams),{corpid:expected,personalTasks:'true'});
  }
@@ -43,7 +43,7 @@ test('digest merges inspection items and escalation for the same card; no automa
  const {deliverPendingDigest}=await import('../server/workers/pendingReminders.mjs');
  const rows=[{id:1,level:0},{id:2,level:1}],finished=[];let calls=0;
  const base={env:{APP_ENV:'test',DISPATCH_NOTIFICATION_MODE:'mock'},claim:async()=>rows,seal:async()=>true,context:async()=>({user:{id:'i',name:'i',dingtalk_user_id:'ding'},subject:{source_key:'order',target_id:'o',shop_id:'s',entered_at:'2026-11-15T00:00:00Z'},slot:{kind:'待检验',title:'鲁B测试'}}),finish:async(row,result)=>finished.push(result.status)};
- await deliverPendingDigest({...base,send:async(notification)=>{calls++;assert.equal(notification.payload.items.length,1);assert.equal(notification.payload.items[0].level,1);const body=pendingMessageBody(notification,'ding',{DISPATCH_APP_URL:'https://example.com',DINGTALK_AGENT_ID:'1'});assert.match(body.msg.markdown.text,/personalTasks=true/);return {status:'accepted'};}});
+ await deliverPendingDigest({...base,send:async(notification)=>{calls++;assert.equal(notification.payload.items.length,1);assert.equal(notification.payload.items[0].level,1);const body=pendingMessageBody(notification,'ding',{DISPATCH_APP_URL:'https://example.com',DINGTALK_AGENT_ID:'1'});assert.match(body.sections[0].url,/personalTasks=true/);return {status:'accepted'};}});
  assert.equal(calls,1);assert.deepEqual(finished,['accepted','accepted']);finished.length=0;
  await deliverPendingDigest({...base,send:async()=>{throw Error('unknown');}});assert.deepEqual(finished,['unknown','unknown']);
 });

@@ -1777,9 +1777,9 @@ test('dispatch PostgreSQL migrations, concurrency, HTTP permissions and notifica
       assert.equal(revoked.result.status,'suppressed');
       await pool.query("update users set role='frontdesk',roles=array['frontdesk'] where id=$1",[frontdesk.id]);
       const {messageBody}=await import('../server/integrations/dingtalk/notifications.mjs');
-      const message=messageBody(notice,frontdesk.id,{DISPATCH_APP_URL:base,DINGTALK_AGENT_ID:'1'}).msg.markdown;
-      assert.match(message.title,new RegExp(dispatchNo));
-      const detailUrl=message.text.match(/\[查看检验任务详情\]\(([^)]+)\)/)[1];
+      const message=messageBody(notice,frontdesk.id,{DISPATCH_APP_URL:base,DINGTALK_AGENT_ID:'1'}).sections[0];
+      assert.match(message.text,new RegExp(dispatchNo));
+      const detailUrl=message.url;assert.equal(message.label,'查看检验任务详情');
       assert.equal(new URL(detailUrl).searchParams.get('dispatchOrder'),id);
       assert.equal(new URL(detailUrl).searchParams.get('dispatchSection'),'inspection');
       if(process.env.FRONTDESK_INSPECTION_UI_TEST==='true'){

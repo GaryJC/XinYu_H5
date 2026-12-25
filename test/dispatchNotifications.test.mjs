@@ -7,11 +7,11 @@ const {processNotification}=await import('../server/workers/dispatchNotification
 const env={DISPATCH_NOTIFICATION_MODE:'dingtalk',APP_ENV:'test',DINGTALK_AGENT_ID:'123',DINGTALK_APP_KEY:'test',DINGTALK_APP_SECRET:'test',DISPATCH_APP_URL:'https://repair.example/app'};
 const notification={id:'n',payload:{orderId:'WT-1',plate:'鲁B12345',summary:'制动维修',dueAt:'2026-09-11T10:00:00Z'},kind:'新派工'};
 const response=(data,status=200)=>new Response(JSON.stringify(data),{status,headers:{'content-type':'application/json'}});
-const options=fetcher=>({env,fetcher,token:async()=>'test-token'});
+const options=fetcher=>({env,fetcher,reserve:async()=>['aaaaaaaaaaaaaaaa'],token:async()=>'test-token'});
 
 test('notification links use internal order ID and never expose credentials',()=>{
   const body=messageBody(notification,'worker',env);
-  assert.equal(new URL(body.msg.markdown.text.match(/\[查看维修任务\]\(([^)]+)\)/)[1]).searchParams.get('dispatchOrder'),'WT-1');
+  assert.equal(new URL(body.sections[0].url).searchParams.get('dispatchOrder'),'WT-1');
   assert.equal(body.to_all_user,false);assert.equal(body.userid_list,'worker');
   assert.doesNotMatch(JSON.stringify(body),/test-token|APP_SECRET/);
   assert.throws(()=>notificationConfiguration({...env,APP_ENV:'production',DISPATCH_NOTIFICATION_MODE:'mock'}));
@@ -20,7 +20,7 @@ test('notification links use internal order ID and never expose credentials',()=
   assert.throws(()=>notificationConfiguration({...env,DISPATCH_APP_URL:'http://user:password@120.26.195.38/'}));
 });
 test('notification entry preserves enterprise context and task across HTTP IP links',()=>{
-  const linkFor=config=>new URL(messageBody(notification,'worker',config).msg.markdown.text.match(/\[查看维修任务\]\(([^)]+)\)/)[1]);
+  const linkFor=config=>new URL(messageBody(notification,'worker',config).sections[0].url);
   const config={...env,DISPATCH_APP_URL:'http://120.26.195.38:8788/?corpid=$CORPID$&source=notification',DINGTALK_CORP_ID:'ding-enterprise'};
   const link=linkFor(config);
   assert.equal(link.origin,'http://120.26.195.38:8788');
@@ -82,9 +82,9 @@ test('manual result interpretation never treats unknown or contradictory recipie
 });
 
 test('scheduler notices include operator, reason and due reminders include a clear instruction',()=>{
- const text=messageBody({...notification,kind:'维修暂停',payload:{...notification.payload,actorName:'维修工甲',reason:'待配件：缺少滤芯'}},'scheduler',env).msg.markdown.text;
+ const text=messageBody({...notification,kind:'维修暂停',payload:{...notification.payload,actorName:'维修工甲',reason:'待配件：缺少滤芯'}},'scheduler',env).sections[0].text;
  assert.match(text,/操作人：维修工甲/);assert.match(text,/待配件：缺少滤芯/);
- assert.match(messageBody({...notification,kind:'即将到期',payload:{...notification.payload,notice:'工单将在1小时内到期，请尽快处理。'}},'t',env).msg.markdown.text,/请尽快处理/);
+ assert.match(messageBody({...notification,kind:'即将到期',payload:{...notification.payload,notice:'工单将在1小时内到期，请尽快处理。'}},'t',env).sections[0].text,/请尽快处理/);
 });
 
 test('scheduler fanout checks role and store again before sending',async()=>{

@@ -5,7 +5,7 @@ process.env.DATABASE_URL||='postgresql://test:test@127.0.0.1:5432/test';
 const {deliverProcurementNotification,resolveProcurementRecipients}=await import('../server/workers/procurementWorker.mjs');
 test('notification contains an internal deep link only, with correct enterprise and report context',()=>{
   const msg=procurementMessageBody({payload:{title:'报告已发布',reportId:'report-1'}},'manager',{DISPATCH_APP_URL:'https://repair.example/?dispatchOrder=old#secret',DINGTALK_AGENT_ID:'123',DINGTALK_CORP_ID:'ding-id'});
-  const url=new URL(msg.msg.markdown.text.match(/\]\(([^)]+)\)/)[1]);
+  const url=new URL(msg.sections[0].url);
   assert.equal(url.searchParams.get('procurementReport'),'report-1');assert.equal(url.searchParams.get('corpid'),'ding-id');assert.equal(url.hash,'');assert.equal(url.searchParams.has('dispatchOrder'),false);
   assert.doesNotMatch(JSON.stringify(msg),/token|supplier-portal/);
 });
@@ -27,8 +27,8 @@ test('recipient resolution requests only the warehouse roster for ordinary notic
 
 test('staff notification includes submitted quote summary without public supplier tokens',()=>{
   const msg=procurementMessageBody({payload:{title:'供应商A已提交报价：刹车片',summary:'含税含运费总价：¥200.00',tenderId:'tender-1'}},'warehouse',{DISPATCH_APP_URL:'https://repair.example/',DINGTALK_AGENT_ID:'123'});
-  assert.match(msg.msg.markdown.text,/200.00/);assert.match(msg.msg.markdown.text,/procurementTender=tender-1/);
-  assert.doesNotMatch(msg.msg.markdown.text,/supplier#|token_hash/);
+  assert.match(msg.sections[0].text,/200.00/);assert.match(msg.sections[0].url,/procurementTender=tender-1/);
+  assert.doesNotMatch(msg.sections[0].text,/supplier#|token_hash/);
 });
 
 test('approval requests target managers; results target warehouse; legacy jobs follow the same routing',async()=>{

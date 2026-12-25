@@ -5,7 +5,7 @@ import {sendWorkNotification,queryWorkNotification} from '../server/integrations
 const env={APP_ENV:'test',DISPATCH_NOTIFICATION_MODE:'dingtalk',DINGTALK_AGENT_ID:'1',DINGTALK_APP_KEY:'a',DINGTALK_APP_SECRET:'secret',DISPATCH_APP_URL:'https://example.test'};
 test('each actual send/query gets its own trace; no payload or credentials enter logs',async()=>{
  const starts=[],ends=[],logs=[];let calls=0;
- const options={env,token:async()=>'secret-token',log:(...r)=>logs.push(r),recorder:{start:async c=>starts.push(c),finish:async(id,r)=>ends.push({id,...r})},fetcher:async()=>{calls++;return new Response(JSON.stringify({errcode:0,task_id:55,send_result:{unread_user_id_list:['secret-user']}}));}};
+ const options={env,reserve:async()=>['aaaaaaaaaaaaaaaa'],token:async()=>'secret-token',log:(...r)=>logs.push(r),recorder:{start:async c=>starts.push(c),finish:async(id,r)=>ends.push({id,...r})},fetcher:async()=>{calls++;return new Response(JSON.stringify({errcode:0,task_id:55,send_result:{unread_user_id_list:['secret-user']}}));}};
  const n={id:'notice',kind:'新派工',payload:{orderId:'o',summary:'customer private'}};
  assert.equal((await sendWorkNotification(n,'secret-user',options)).status,'accepted');
  assert.equal((await queryWorkNotification({...n,task_id:'55'},'secret-user',options)).status,'sent');
