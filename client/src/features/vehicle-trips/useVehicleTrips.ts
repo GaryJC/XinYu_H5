@@ -104,7 +104,7 @@ export function useVehicleTrips(initialScope = 'all', reportOnly = false, onTrip
     act: (action: VehicleTripAction, options: { reason?: string; fileIds?: string[] } = {}) => run(async () => {
       if (!detail) return;
       const fileIds = options.fileIds;
-      const input = { fileIds, reason: options.reason, ...(['proxy-return', 'approve-return', 'reject-return'].includes(action) ? { returnRound: detail.returnRound } : {}) };
+      const input = { fileIds, confirmedPlate:['approve','depart'].includes(action)?detail.currentPlate:undefined, reason: options.reason, ...(['proxy-return', 'approve-return', 'reject-return'].includes(action) ? { returnRound: detail.returnRound } : {}) };
       const key = JSON.stringify({ id: detail.id, action, ...input });
       const item = await vehicleTripApi.act(detail.id, action, { ...input, requestId: requestId(key) });
       onTripChanged?.();

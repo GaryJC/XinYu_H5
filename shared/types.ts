@@ -693,17 +693,23 @@ export type OrderPhotoExportRequest = { categories: OrderPhotoCategory[] };
 export type OrderPhotoExportDownload = { path: string; fileName: string; expiresAt: string; photoCount: number };
 
 export type VehicleInsuranceDetails = Partial<Record<"originalPlate"|"registrationNote"|"condition"|"department"|"owner"|"payer"|"insurer",string>>;
-export type CompanyVehicleImportRow = {plate:string;model:string;insuranceStart:string;insuranceEnd:string;insuranceDetails:VehicleInsuranceDetails};
+export type CompanyVehicleImportRow = {
+  renewal?:boolean; previousModel?:string; sheet:string; line:number; action:'新增'|'更新'|'换牌'|'异常'; error?:string;
+  plate:string; model:string; insuranceStart?:string; insuranceEnd?:string; insuranceDetails:VehicleInsuranceDetails;
+};
 export type CompanyVehicle = {
+  version?:string;
+  nextPolicy?:{insuranceStart:string;insuranceEnd:string;insuranceDetails:VehicleInsuranceDetails};
   insuranceStart?:string; insuranceEnd?:string; insuranceDetails?:VehicleInsuranceDetails;
   id: string; shopId: string; plate: string; brand: string; model: string; active: boolean;
 };
-export type CompanyVehicleInput = Pick<CompanyVehicle, "plate" | "brand" | "model" | "active" | "insuranceStart" | "insuranceEnd" | "insuranceDetails">;
+export type CompanyVehicleInput = Pick<CompanyVehicle, "version" | "plate" | "brand" | "model" | "active" | "insuranceStart" | "insuranceEnd" | "insuranceDetails">;
 export type VehicleTripStatus = "待审批" | "待出车" | "用车中" | "待收车审核" | "已还车" | "已驳回" | "已取消";
 export type VehicleTripStage = "departure" | "return" | "signature";
 export type VehicleTripAction = "approve" | "reject" | "cancel" | "depart" | "return" | "proxy-return" | "approve-return" | "reject-return";
 export type VehicleTripAttachment = { fileId: string; stage: VehicleTripStage; confirmed: boolean; returnRound: number };
 export type VehicleTrip = {
+  currentPlate?:string;
   id: string; shopId: string; applicantId: string; applicantName: string; vehicleId: string;
   vehicle: Pick<CompanyVehicle, "plate" | "brand" | "model">;
   reason: string; note: string; status: VehicleTripStatus; createdAt: string;
@@ -725,7 +731,7 @@ export type VehicleUsageCount = Pick<VehicleTrip, "applicantId" | "applicantName
 export type VehicleUsageSummary = { items: VehicleUsageCount[] };
 export type VehicleTripOccupancyConflict = { occupyingTripId: string };
 export type VehicleTripCreateInput = { requestId: string; vehicleId: string; reason: string; note: string; departurePhotos: string[] };
-export type VehicleTripActionInput = { requestId: string; fileIds?: string[]; reason?: string; returnRound?: number };
+export type VehicleTripActionInput = { confirmedPlate?:string; requestId: string; fileIds?: string[]; reason?: string; returnRound?: number };
 export type VehicleTripUploadInput = { requestId: string; stage: Exclude<VehicleTripStage, "signature">; imageBase64: string; returnRound?: number };
 export interface AppVersionResponse { version: string }
 

@@ -46,6 +46,7 @@ test('company fleet and vehicle trips: migrations, auth, transaction retries, ph
     assert.deepEqual(cars.map(v => v.plate).sort(), ['鲁B60778','鲁BDT7922','鲁BDS3250','鲁BDQ2235','鲁BD56565','鲁BB62767','鲁BD09326','鲁BA86281'].sort());
     await fails(svc.saveVehicle(employee, { plate: '鲁BTEST', brand: '测试', model: '测试' }), 403);
     const car = await svc.saveVehicle(manager, { plate: ' 鲁 btest ', brand: '测试', model: '测试',insuranceStart:'2020-01-01',insuranceEnd:'2099-12-31' }); assert.equal(car.plate, '鲁BTEST');
+    const currentCar=async()=> (await svc.vehicles(manager,true)).find(c=>c.id===car.id);
     await fails(svc.saveVehicle(manager, { plate: '鲁BTEST', brand: '其他', model: '其他' }), 409);
     await fails(svc.saveVehicle(stranger, car, car.id), 404);
     const vehicleForFrontdesk = await svc.saveVehicle(frontdesk, {
@@ -60,10 +61,10 @@ test('company fleet and vehicle trips: migrations, auth, transaction retries, ph
     assert.equal(trip.id,retry.id);assert.equal(trip.status,'待审批');assert.equal(trip.departureAt,undefined);assert.equal(trip.departureEvidence,'mileage');
     await fails(create(employee,{...input,reason:'更改'}),409);
     await fails(create(employee,{...input,departurePhotos:[imageBase64,imageBase64]}),409);
-    await svc.saveVehicle(manager,{...car,insuranceStart:'2020-01-01',insuranceEnd:'2020-02-01'},car.id);
+    await svc.saveVehicle(manager,{...car,version:(await currentCar()).version,insuranceStart:'2020-01-01',insuranceEnd:'2020-02-01'},car.id);
     await fails(svc.act(manager,trip.id,'approve',key()),409);
     await fails(create(employee,{...key(),vehicleId:car.id,reason:'expired'}),409);
-    await svc.saveVehicle(manager,car,car.id);
+    await svc.saveVehicle(manager,{...car,version:(await currentCar()).version},car.id);
     const photo=(await svc.detail(manager,trip.id)).attachments[0];assert.equal(photo.confirmed,true);
     await svc.authorizeFile(manager,photo.fileId);
     await fails(svc.authorizeFile(other,photo.fileId),404);await fails(svc.authorizeFile(stranger,photo.fileId),404);
@@ -76,9 +77,9 @@ test('company fleet and vehicle trips: migrations, auth, transaction retries, ph
     await fails(prepareTripImage({imageBase64:'invalid'},'departure'),400);
     const upload=(user,id,stage,extra={})=>svc.upload(user,id,{...key(),stage,imageBase64,...extra});
     await fails(upload(manager,trip.id,'signature'),400);
-    await svc.saveVehicle(manager,{...car,active:false},car.id);
+    await svc.saveVehicle(manager,{...car,version:(await currentCar()).version,active:false},car.id);
     await fails(svc.act(manager,trip.id,'approve',key()),409);
-    await svc.saveVehicle(manager,{...car,active:true,model:'新车型'},car.id);
+    await svc.saveVehicle(manager,{...car,version:(await currentCar()).version,active:true,model:'新车型'},car.id);
     assert.equal((await svc.detail(employee,trip.id)).vehicle.model,'测试');
     const approveInput=key();
     const approvals=await Promise.allSettled([svc.act(manager,trip.id,'approve',approveInput),svc.act(manager2,trip.id,'approve',key())]);
@@ -94,7 +95,7 @@ test('company fleet and vehicle trips: migrations, auth, transaction retries, ph
     const unusedPhoto=await upload(employee,trip.id,'return');
     const returnedPhoto=await upload(employee,trip.id,'return');
     await fails(svc.authorizeFile(manager,returnedPhoto.fileId),404);
-    await svc.saveVehicle(manager,{...car,active:false},car.id);
+    await svc.saveVehicle(manager,{...car,version:(await currentCar()).version,active:false},car.id);
     const returnInput={...key(),fileIds:[returnedPhoto.fileId]};
     const returned=await svc.act(employee,trip.id,'return',returnInput);
     assert.equal(returned.status,'已还车');assert.ok(returned.returnAt);assert.equal(returned.returnReviewedBy,null);
@@ -103,7 +104,7 @@ test('company fleet and vehicle trips: migrations, auth, transaction retries, ph
     assert.ok(!(await svc.detail(employee,trip.id)).attachments.some(a=>a.fileId===unusedPhoto.fileId));
     for(const action of ['approve-return','reject-return'])await fails(svc.act(manager,trip.id,action,{...key(),returnRound:1,reason:'停用审核'}),409);
     assert.deepEqual((await svc.detail(employee,trip.id)).history.map(h=>h.action),['create','approve','return']);
-    await svc.saveVehicle(manager,{...car,active:true},car.id);
+    await svc.saveVehicle(manager,{...car,version:(await currentCar()).version,active:true},car.id);
     const own=await create(manager,{...key(),vehicleId:car.id,reason:'管理员本人申请'});
     await fails(svc.act(manager,own.id,'approve',key()),403);
     await fails(svc.act(manager,own.id,'reject',{...key(),reason:'自审'}),403);
@@ -264,6 +265,8 @@ test('company fleet and vehicle trips: migrations, auth, transaction retries, ph
     assert.equal((await get(`/api/files/${photo.fileId}/content`, await tokenFor(stranger))).status, 404);
     assert.equal((await create(technician, { ...key(), vehicleId: cars[4].id, reason: '未绑定员工也可申请' })).status, '待审批');
     if(process.env.VEHICLE_TRIP_UI_TEST==='true') {
+      const shots=process.env.VEHICLE_TRIP_SCREENSHOTS||path.join(uploads,'screenshots');
+      await fs.mkdir(shots,{recursive:true});
       const {chromium}=await import(process.env.DISPATCH_PLAYWRIGHT_MODULE||'playwright');
       const {vehicleTripMessageBody}=await import('../server/integrations/dingtalk/vehicleTripNotifications.mjs');
       const browser=await chromium.launch({headless:true,executablePath:process.env.DISPATCH_CHROME_PATH});
@@ -286,6 +289,34 @@ test('company fleet and vehicle trips: migrations, auth, transaction retries, ph
         });
         assert.equal(cardLayout.width, 360);
         assert.ok(cardLayout.lines > 1 && cardLayout.padding > 0);
+        const excel=await import('xlsx'),mixedBook=excel.utils.book_new();
+        excel.utils.book_append_sheet(mixedBook,excel.utils.aoa_to_sheet([
+          ['原车号','新车牌号','车型','登记及年审时间','保险终保时间','车辆状况','车辆使用部门','产权归属','投保付款单位','承保公司'],
+          ['',car.plate,'测试车辆','','2020.1.1-2099.12.31'],
+          [vehicleForFrontdesk.plate,'鲁BNEW01','换牌车辆','','2026.9.3-2027.9.2'],
+          ['','鲁BNEW02','新车','','2026.9.3-2027.9.2'],
+          ['','鲁BNEW03','测试日期错误及换行的车辆名称'.repeat(3),'','2026.9.3-2027.9.210']
+        ]),'承保明细');
+        await frontdeskPage.locator('input[type=file]').setInputFiles({name:'混合.xlsx',mimeType:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',buffer:excel.write(mixedBook,{type:'buffer',bookType:'xlsx'})});
+        const mixedPreview=frontdeskPage.getByRole('dialog',{name:'确认导入车辆及保险'});
+        await mixedPreview.getByText(/保险时间须为/).waitFor();
+        assert.ok(await mixedPreview.getByRole('button',{name:'确认更新'}).isDisabled());
+        for(const name of ['新增','更新','换牌','异常']){
+          await mixedPreview.getByRole('button',{name:name+' 1'}).click();
+          assert.equal(await mixedPreview.locator('.ant-card').count(),1);
+          if(name==='换牌'){
+            await mixedPreview.getByText(/鲁BFD360 → 鲁BNEW01/).waitFor();
+            const confirm=mixedPreview.getByRole('checkbox',{name:/确认同一辆车/});
+            await confirm.check();
+            assert.ok(await confirm.isChecked());
+            assert.ok(await mixedPreview.getByRole('button',{name:'确认更新'}).isDisabled());
+          }
+        }
+        for(const width of [320,390]){
+          await frontdeskPage.setViewportSize({width,height:720});
+          assert.ok(await mixedPreview.evaluate(e=>e.scrollWidth<=e.clientWidth));
+          await frontdeskPage.screenshot({path:path.join(shots,'insurance-'+width+'.png'),animations:'disabled'});
+        }
         await frontdeskPage.close();
         const openNotice=async(user,action,request,mobile)=>{
           const context=await browser.newContext({viewport:mobile?{width:390,height:844}:{width:1440,height:1000},isMobile:mobile,hasTouch:mobile});
@@ -330,11 +361,11 @@ test('company fleet and vehicle trips: migrations, auth, transaction retries, ph
         assert.equal(await form.getByAltText('仪表盘总公里数拍摄示例').count(),1);
         const file={name:'mileage.png',mimeType:'image/png',buffer:Buffer.from(imageBase64,'base64')};
         await camera.setInputFiles(file);await form.getByAltText('公里数照片 1',{exact:true}).waitFor();
-        await fs.mkdir('output/playwright/trip-approval-correction',{recursive:true});
+        await fs.mkdir(shots,{recursive:true});
         await form.getByText('点亮仪表盘，拍清总公里数和单位',{exact:true}).scrollIntoViewIfNeeded();
-        await applicantPage.screenshot({path:'output/playwright/trip-approval-correction/mileage-camera-mobile.png',animations:'disabled'});
+        await applicantPage.screenshot({path:shots+'/mileage-camera-mobile.png',animations:'disabled'});
         await form.locator('button[type="submit"]').scrollIntoViewIfNeeded();
-        await applicantPage.screenshot({path:'output/playwright/trip-approval-correction/application-mobile.png',animations:'disabled'});
+        await applicantPage.screenshot({path:shots+'/application-mobile.png',animations:'disabled'});
         await form.locator('button[type="submit"]').click();
         await form.getByAltText('公里数照片 1',{exact:true}).waitFor({state:'detached'});
         const created=(await svc.list(employee)).find(t=>t.reason===reason);assert.ok(created);
@@ -350,7 +381,7 @@ test('company fleet and vehicle trips: migrations, auth, transaction retries, ph
         });
         await reviewDrawer.getByRole('button',{name:'批准并出车',exact:true}).scrollIntoViewIfNeeded();
         assert.equal(await reviewer.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false);
-        await reviewer.screenshot({path:'output/playwright/trip-approval-correction/approval-mobile.png',animations:'disabled'});
+        await reviewer.screenshot({path:shots+'/approval-mobile.png',animations:'disabled'});
         await reviewDrawer.getByRole('button',{name:'批准并出车',exact:true}).click();
         await reviewDrawer.getByText('用车中',{exact:true}).waitFor();
         const approved=await svc.detail(employee,created.id);assert.ok(approved.departureAt);assert.equal(approved.approvedBy,manager2.id);
@@ -365,13 +396,13 @@ test('company fleet and vehicle trips: migrations, auth, transaction retries, ph
         await drawer.getByText('已还车',{exact:true}).waitFor();
         const completed=await svc.detail(employee,created.id);assert.ok(completed.returnAt);assert.equal(completed.returnReviewedBy,null);
         assert.equal(await drawer.getByRole('button',{name:'审核通过',exact:true}).count(),0);
-        await driver.screenshot({path:'output/playwright/trip-approval-correction/returned-mobile.png',animations:'disabled'});
+        await driver.screenshot({path:shots+'/returned-mobile.png',animations:'disabled'});
         await reviewer.goto(base);await reviewer.setViewportSize({width:1440,height:1000});
         await reviewer.getByRole('button',{name:'查看待审批事项',exact:true}).click();
         await reviewer.getByRole('button',{name:'查看出车申请待审批事项',exact:true}).click();
         await reviewer.getByRole('combobox',{name:'筛选出车申请',exact:true}).waitFor();
         assert.equal(await reviewer.getByRole('button',{name:/查看申请：.*，用车中$/}).count(),0);
-        await reviewer.screenshot({path:'output/playwright/trip-approval-correction/pending-desktop.png',animations:'disabled'});
+        await reviewer.screenshot({path:shots+'/pending-desktop.png',animations:'disabled'});
         await reviewer.setViewportSize({width:390,height:844});
         await reviewer.getByRole('button',{name:'打开菜单',exact:true}).click();
         await reviewer.getByRole('button',{name:'车辆管理',exact:true}).click();
@@ -383,11 +414,14 @@ test('company fleet and vehicle trips: migrations, auth, transaction retries, ph
         ]),'Sheet1');
         await reviewer.locator('input[type="file"]').setInputFiles({name:'保险.xlsx',mimeType:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',buffer:UIX.write(uiBook,{type:'buffer',bookType:'xlsx'})});
         const preview=reviewer.getByRole('dialog',{name:'确认导入车辆及保险',exact:true});await preview.waitFor();await preview.locator('.ant-card').first().scrollIntoViewIfNeeded();
-        await reviewer.screenshot({path:'output/playwright/trip-approval-correction/insurance-import-mobile.png',animations:'disabled'});
+        await reviewer.screenshot({path:shots+'/insurance-import-mobile.png',animations:'disabled'});
+        await reviewer.route('**/api/company-vehicles?all=true',route=>route.fulfill({status:503,json:{error:'列表加载失败'}}),{times:1});
         await preview.getByRole('button',{name:'确认更新',exact:true}).click();await preview.waitFor({state:'hidden'});
+        await reviewer.getByText(/已导入成功，但列表刷新失败/).waitFor({timeout:5000});
+        await reviewer.getByRole('button',{name:'刷新车辆'}).click();
         await reviewer.getByRole('searchbox',{name:'搜索公司车辆',exact:true}).fill(car.plate);
         await reviewer.locator('.company-vehicle-grid').getByText('保险公司承保服务中心长文字换行测试',{exact:false}).waitFor();
-        await reviewer.screenshot({path:'output/playwright/trip-approval-correction/insurance-vehicle-mobile.png',animations:'disabled'});
+        await reviewer.screenshot({path:shots+'/insurance-vehicle-mobile.png',animations:'disabled'});
         const denied=await openNotice(other,'create',created,true);
         await denied.getByText('申请不存在或无权访问',{exact:true}).first().waitFor();
 
@@ -407,7 +441,7 @@ test('company fleet and vehicle trips: migrations, auth, transaction retries, ph
         await confirm.getByText(borrower.name, { exact: true }).waitFor();
         assert.equal(await confirm.locator('input[type=file]').inputValue(), '');
         assert.equal(await confirm.evaluate(el => el.scrollWidth <= el.clientWidth), true);
-        const screenshots = 'output/playwright/trip-proxy-return';
+        const screenshots = shots;
         await fs.mkdir(screenshots, { recursive: true });
         const handoverButton = confirm.getByRole('button', { name: '确认已交车' });
         await handoverButton.click({ trial: true });
@@ -479,12 +513,42 @@ test('company fleet and vehicle trips: migrations, auth, transaction retries, ph
     const importInput={fileBase64:XLSX.write(book,{type:'base64',bookType:'xlsx'})};
     await fails(svc.importVehicles(employee,importInput),403);
     assert.equal((await svc.importVehicles(frontdesk,importInput)).rows.length,1);
-    await svc.saveVehicle(manager,{...car,active:false},car.id);
-    await svc.importVehicles(frontdesk,{...importInput,preview:false});
+    await svc.saveVehicle(manager,{...car,version:(await currentCar()).version,active:false},car.id);
+    await svc.importVehicles(frontdesk,{...importInput,preview:false,revision:(await svc.importVehicles(manager,importInput)).revision});
     const imported=(await svc.vehicles(frontdesk,true)).find(v=>v.id===car.id);
     assert.equal(imported.active,false);assert.equal(imported.insuranceEnd,'2099-12-31');assert.equal(imported.insuranceDetails.owner,'产权');
-    await svc.importVehicles(manager,{...importInput,preview:false});
+    await svc.importVehicles(manager,{...importInput,preview:false,revision:(await svc.importVehicles(manager,importInput)).revision});
     assert.equal((await svc.vehicles(manager,true)).filter(v=>v.plate===car.plate).length,1);
+    const importBook=(...records)=>{
+      const wb=XLSX.utils.book_new();
+      XLSX.utils.book_append_sheet(wb,XLSX.utils.aoa_to_sheet([
+        ['原车号','新车牌号','车型','登记及年审时间','保险终保时间','车辆状况','车辆使用部门','产权归属','投保付款单位','承保公司'],
+        ...records.map(([from,to,model,term])=>[from,to,model,'2016-12-29/26年12',term||'2026.9.3-2027.9.2'])
+      ]),'车辆');
+      return {fileBase64:XLSX.write(wb,{type:'base64',bookType:'xlsx'})};
+    };
+    const prior=await svc.saveVehicle(manager,{...imported,plate:'鲁B1234A',model:'捷达',insuranceStart:'2020-01-01',insuranceEnd:'2021-01-01',insuranceDetails:{payer:'付款'},active:false});
+    const rename=['鲁B1234A','鲁B1234B','捷达'];
+    const createRow=['','鲁B1234C','海鸥'];
+    const invalid=importBook(rename,createRow,['',car.plate,'捷达','2020.1.1-2099.12.31'],['','鲁B1234D','']);
+    const mixed=await svc.importVehicles(frontdesk,invalid);
+    assert.deepEqual(mixed.rows.map(r=>r.action),['换牌','新增','更新','异常']);
+    await fails(svc.importVehicles(frontdesk,{...invalid,preview:false,revision:mixed.revision}),400);
+    const valid=importBook(rename,createRow);
+    const before=await svc.importVehicles(frontdesk,valid);
+    assert.deepEqual(before.rows.map(r=>r.action),['换牌','新增']);
+    await svc.saveVehicle(manager,{...prior,brand:'大众'},prior.id);
+    await fails(svc.importVehicles(frontdesk,{...valid,preview:false,revision:before.revision}),409);
+    const fresh=await svc.importVehicles(frontdesk,valid);
+    await svc.importVehicles(frontdesk,{...valid,preview:false,revision:fresh.revision});
+    const fleetAfter=await svc.vehicles(frontdesk,true);
+    const changed=fleetAfter.find(c=>c.id===prior.id);
+    assert.equal(changed.plate,rename[1]);assert.equal(changed.brand,'大众');assert.equal(changed.active,false);
+    assert.equal(changed.insuranceDetails.payer,'付款');assert.equal(changed.insuranceDetails.registrationNote,'2016-12-29/26年12');
+    assert.equal(fleetAfter.find(c=>c.plate===createRow[1]).brand,'未填写');
+    assert.deepEqual((await svc.importVehicles(frontdesk,valid)).rows.map(r=>r.action),['更新','更新']);
+    assert.equal((await svc.importVehicles(stranger,valid)).rows[0].action,'异常');
+    assert.equal((await svc.importVehicles(manager,importBook([rename[1],createRow[1],'海鸥']))).rows[0].action,'异常');
     const {queueInsuranceReminders,deliverInsuranceReminder}=await import('../server/workers/vehicleInsuranceNotifications.mjs');
     const mockEnv={APP_ENV:'test',DISPATCH_NOTIFICATION_MODE:'mock'};
     const historical=[];
@@ -529,6 +593,60 @@ test('company fleet and vehicle trips: migrations, auth, transaction retries, ph
       for (const job of jobs) assert.equal(await deliverInsuranceReminder({database:pool,env:mockEnv,send}),true);
       assert.deepEqual(insuranceSends.filter(item=>item.days===days).map(item=>item.id).sort(),insuranceRecipients);
       assert.ok(insuranceSends.every(item=>item.source==='vehicle-insurance'));
+    }
+    {
+      // The old registration may not resurrect a disabled car, even on a later rename.
+      for(const target of [rename[0],'鲁B1234Z']){
+        const replay=await svc.importVehicles(manager,importBook([rename[0],target,'捷达']));
+        assert.match(replay.rows[0].error,/历史车牌/);
+      }
+      const {insuranceToday,insuranceState}=await import('../shared/vehicleInsurance.mjs');
+      const {dueInsurance}=await import('../server/repositories/vehicleInsuranceRepository.mjs');
+      const day=n=>new Date(Date.parse(insuranceToday())+86400000*n).toISOString().slice(0,10);
+      const period=(from,to)=>day(from)+'至'+day(to);
+      const current=await svc.saveVehicle(manager,{...car,plate:'鲁BVE001',brand:'大众',model:'捷达',insuranceStart:day(-30),insuranceEnd:day(7)});
+      const pendingTrip=await create(employee,{...key(),vehicleId:current.id,reason:'换牌核对'});
+      const renewal=importBook([current.plate,'鲁BVE002','海鸥',period(8,370)]);
+      const preview=await svc.importVehicles(manager,renewal);
+      assert.equal(preview.rows[0].previousModel,'捷达');
+      assert.equal(preview.rows[0].renewal,true);
+      const commit={...renewal,preview:false,revision:preview.revision};
+      await fails(svc.importVehicles(manager,commit),409);
+      await svc.importVehicles(manager,{...commit,confirmedModels:['鲁BVE002']});
+      await fails(svc.saveVehicle(manager,{...current,active:false},current.id),409);
+      const stopped=await svc.saveVehicle(manager,{active:false},current.id);
+      assert.equal(stopped.active,false);assert.equal(stopped.plate,'鲁BVE002');
+      assert.equal(stopped.insuranceEnd,day(7));assert.equal(stopped.nextPolicy.insuranceEnd,day(370));
+      const renewed=await svc.saveVehicle(manager,{active:true},current.id);
+      assert.equal(insuranceState(renewed),'保险有效');
+      assert.equal(insuranceState(renewed,day(8)),'保险有效');
+      assert.equal(insuranceState(renewed,day(371)),'保险已到期');
+      assert.equal((await dueInsurance(pool)).some(v=>v.id===current.id),false);
+      const stale=await svc.importVehicles(manager,importBook(['',renewed.plate,'海鸥',period(-400,-30)]));
+      assert.match(stale.rows[0].error,/到期日早于/);
+      const waiting=await svc.detail(manager,pendingTrip.id);
+      assert.equal(waiting.vehicle.plate,current.plate);assert.equal(waiting.currentPlate,renewed.plate);
+      await fails(svc.act(manager,pendingTrip.id,'approve',key()),409);
+      const approved=await svc.act(manager,pendingTrip.id,'approve',{...key(),confirmedPlate:renewed.plate});
+      assert.equal(approved.vehicle.plate,renewed.plate);
+      const gap=await svc.saveVehicle(manager,{...current,plate:'鲁BVE003'});
+      const gapFile=importBook(['',gap.plate,'捷达',period(10,375)]);
+      const gapPreview=await svc.importVehicles(manager,gapFile);
+      await svc.importVehicles(manager,{...gapFile,preview:false,revision:gapPreview.revision});
+      const gapCar=(await svc.vehicles(manager,true)).find(v=>v.id===gap.id);
+      assert.notEqual(insuranceState(gapCar,day(8)),'保险有效');
+      assert.equal(insuranceState(gapCar,day(10)),'保险有效');
+      assert.ok((await dueInsurance(pool)).some(v=>v.id===gap.id&&v.milestone===7));
+      const normalized=await svc.importVehicles(manager,importBook(['','鲁ＢＶＥ００３','捷达',period(10,375)]));
+      assert.equal(normalized.rows[0].action,'更新');
+      const overlap=await svc.saveVehicle(manager,{...current,plate:'鲁BVE004'});
+      const overlapping=await svc.saveVehicle(manager,{...overlap,insuranceStart:day(6),insuranceEnd:day(366)},overlap.id);
+      const edited=await svc.saveVehicle(manager,{...overlapping,brand:'测试',insuranceDetails:{originalPlate:'鲁B9S90N鲁BAJ6789'}},overlap.id);
+      assert.equal(edited.nextPolicy.insuranceStart,day(6));
+      for(const plate of ['鲁B9S90N','鲁BAJ6789']){
+        const replay=await svc.importVehicles(manager,importBook(['',plate,'捷达']));
+        assert.match(replay.rows[0].error,/历史车牌/);
+      }
     }
     await pool.query('update users set active=false where id=$1', [employee.id]);
     assert.equal((await get('/api/vehicle-trip-requests')).status, 401);

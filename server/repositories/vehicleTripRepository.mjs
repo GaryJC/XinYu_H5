@@ -1,14 +1,21 @@
+import {insuranceToday} from '../../shared/vehicleInsurance.mjs';
 import { pagination } from '../domain/pagination.mjs';
 import { pool, transaction } from '../database/pool.mjs';
 import { hasRole, hasAnyRole, vehicleManagerRoles } from '../../shared/roles.mjs';
 
 const iso = value => value ? new Date(value).toISOString() : undefined;
 function vehicle(row) {
-  return row && { id: row.id, shopId: row.shop_id, plate: row.plate, brand: row.brand, model: row.model, active: row.active, insuranceStart: row.insurance_start ? String(row.insurance_start).slice(0,10) : undefined, insuranceEnd: row.insurance_end ? String(row.insurance_end).slice(0,10) : undefined, insuranceDetails: row.insurance_details || {} };
+  if(!row)return undefined;
+  const latest={insuranceStart:row.insurance_start||undefined,insuranceEnd:row.insurance_end||undefined,insuranceDetails:row.insurance_details||{}};
+  const pending=row.previous_policy && latest.insuranceStart>insuranceToday();
+  return {id:row.id,shopId:row.shop_id,plate:row.plate,brand:row.brand,model:row.model,active:row.active,
+    version:String(row.edit_version)+(pending?":renewal":""),...(pending?row.previous_policy:latest),nextPolicy:pending?latest:undefined};
 }
+const tripColumns=`*,case when status in ('待审批','待出车') then
+  (select plate from company_vehicles where id=vehicle_trip_requests.vehicle_id) end as current_plate`;
 function trip(row) {
   return row && { id: row.id, shopId: row.shop_id, applicantId: row.applicant_id, applicantName: row.applicant_name,
-    vehicleId: row.vehicle_id, vehicle: row.vehicle_snapshot, reason: row.reason, note: row.note, status: row.status,
+    currentPlate:row.current_plate || undefined, vehicleId: row.vehicle_id, vehicle: row.vehicle_snapshot, reason: row.reason, note: row.note, status: row.status,
     approvedBy: row.approved_by, approvedName: row.approved_name, approvedAt: iso(row.approved_at),
     departureAt: iso(row.departure_at), returnAt: iso(row.return_at), rejectionReason: row.rejection_reason, createdAt: iso(row.created_at),
     proxyReturnedBy: row.proxy_returned_by ?? undefined, proxyReturnedName: row.proxy_returned_name ?? undefined,
@@ -22,6 +29,16 @@ export class VehicleTripRepository {
     const { rows } = await this.database.query('select *,insurance_start::text,insurance_end::text from company_vehicles where shop_id=$1 and ($2 or active) order by plate', [user.shopId, Boolean(all && hasAnyRole(user, vehicleManagerRoles))]);
     return rows.map(vehicle);
   }
+  async insuranceCandidates(plates,lock) {
+    const {rows}=await this.database.query(`select *,insurance_start::text,insurance_end::text
+      from company_vehicles where fleet_plate_key(plate)=any($1::text[]) or plate_history && $1::text[] order by id ${lock?'for update':''}`,[plates]);
+    return rows.map(row=>({...vehicle(row),plateHistory:row.plate_history}));
+  }
+  async setVehicleActive(id,shopId,active) {
+    const {rows}=await this.database.query(`update company_vehicles set active=$3,updated_at=now()
+      where id=$1 and shop_id=$2 returning *,insurance_start::text,insurance_end::text`,[id,shopId,active]);
+    return vehicle(rows[0]);
+  }
   async getVehicle(id, lock = false) {
     return vehicle((await this.database.query(`select *,insurance_start::text,insurance_end::text from company_vehicles where id=$1${lock ? ' for update' : ''}`, [id])).rows[0]);
   }
@@ -32,9 +49,11 @@ export class VehicleTripRepository {
     return rows[0];
   }
   async saveVehicle(id, shopId, input, existing) {
-    const values = [id, shopId, input.plate, input.brand, input.model, input.active, input.insuranceStart, input.insuranceEnd, JSON.stringify(input.insuranceDetails)];
+    const latest=input.nextPolicy||input;
+    const values = [id, shopId, input.plate, input.brand, input.model, input.active, latest.insuranceStart, latest.insuranceEnd, JSON.stringify(latest.insuranceDetails)];
+    if(existing)values.push(input.nextPolicy?JSON.stringify({insuranceStart:input.insuranceStart,insuranceEnd:input.insuranceEnd,insuranceDetails:input.insuranceDetails}):null,input.nextPolicy?input.insuranceEnd:null);
     const sql = existing
-      ? 'update company_vehicles set plate=$3,brand=$4,model=$5,active=$6,insurance_start=$7,insurance_end=$8,insurance_details=$9,updated_at=now() where id=$1 and shop_id=$2 returning *,insurance_start::text,insurance_end::text'
+      ? 'update company_vehicles set plate=$3,brand=$4,model=$5,active=$6,insurance_start=$7,insurance_end=$8,insurance_details=$9,previous_policy=$10,previous_end=$11,updated_at=now() where id=$1 and shop_id=$2 returning *,insurance_start::text,insurance_end::text'
       : 'insert into company_vehicles(id,shop_id,plate,brand,model,active,insurance_start,insurance_end,insurance_details) values($1,$2,$3,$4,$5,$6,$7,$8,$9) returning *,insurance_start::text,insurance_end::text';
     return vehicle((await this.database.query(sql, values)).rows[0]);
   }
@@ -44,15 +63,15 @@ export class VehicleTripRepository {
     if(query.scope==='mine')where+=' and applicant_id=$3';
     if(query.scope==='pending'||query.scope==='using'){params.push(query.scope==='pending'?'待审批':'用车中');where+=' and status=$4';}
     if(query.scope==='return-review'){params.push('待收车审核');where+=' and status=$4';}
-    if(query.page===undefined)return (await this.database.query(`select * from vehicle_trip_requests ${where} order by created_at desc,id desc`,params)).rows.map(trip);
+    if(query.page===undefined)return (await this.database.query(`select ${tripColumns} from vehicle_trip_requests ${where} order by created_at desc,id desc`,params)).rows.map(trip);
     const {page:requested,pageSize}=pagination(query);
     const {rows:[{total}]}=await this.database.query(`select count(*)::integer as total from vehicle_trip_requests ${where}`,params);
     const page=Math.min(requested,Math.max(1,Math.ceil(total/pageSize)));
-    const {rows}=await this.database.query(`select * from vehicle_trip_requests ${where} order by created_at desc,id desc limit $${params.length+1} offset $${params.length+2}`,[...params,pageSize,(page-1)*pageSize]);
+    const {rows}=await this.database.query(`select ${tripColumns} from vehicle_trip_requests ${where} order by created_at desc,id desc limit $${params.length+1} offset $${params.length+2}`,[...params,pageSize,(page-1)*pageSize]);
     return {items:rows.map(trip),total,page,pageSize};
   }
   async getTrip(id, lock = false) {
-    return trip((await this.database.query(`select * from vehicle_trip_requests where id=$1${lock ? ' for update' : ''}`, [id])).rows[0]);
+    return trip((await this.database.query(`select ${tripColumns} from vehicle_trip_requests where id=$1${lock ? ' for update' : ''}`, [id])).rows[0]);
   }
   async monthlyReport(user, month, applicantId, query, missedOnly) {
     // Keep departure_at unmodified so the partial shop/month index supplies both bounds.
@@ -86,8 +105,9 @@ export class VehicleTripRepository {
   }
   async changeTrip(id, action, user, note) {
     const returned = "status='已还车',return_at=now(),return_reviewed_by=null,return_reviewed_name=null,return_reviewed_at=null,return_rejection_reason=null";
-    const changes = { approve: "status='用车中',approved_by=$2,approved_name=$3,approved_at=now(),departure_at=now()", reject: "status='已驳回',rejection_reason=$2",
-      cancel: "status='已取消'", depart: "status='用车中',departure_at=now()",
+    const departurePlate="vehicle_snapshot=vehicle_snapshot||jsonb_build_object('plate',(select plate from company_vehicles where id=vehicle_trip_requests.vehicle_id)),";
+    const changes = { approve: departurePlate+ "status='用车中',approved_by=$2,approved_name=$3,approved_at=now(),departure_at=now()", reject: "status='已驳回',rejection_reason=$2",
+      cancel: "status='已取消'", depart: departurePlate+"status='用车中',departure_at=now()",
       return: returned,
       'proxy-return': returned + ',proxy_returned_by=$2,proxy_returned_name=$3',
       'approve-return': "status='已还车',return_reviewed_by=$2,return_reviewed_name=$3,return_reviewed_at=now()",

@@ -1,3 +1,4 @@
+import {singlePlate} from './fleetIdentity.mjs';
 import {insuranceInput} from './vehicleInsurance.mjs';
 import { hasRole, hasAnyRole, vehicleManagerRoles } from '../../shared/roles.mjs';
 import { HttpError } from '../http/HttpError.mjs';
@@ -20,7 +21,7 @@ export function tripText(value, label, max = 500, optional = false) {
   return text;
 }
 export function vehicleInput(input) {
-  const plate = tripText(input.plate, '车牌号', 30).replace(/\s/g, '').toUpperCase();
+  const plate = singlePlate(tripText(input.plate, '车牌号', 30));
   if (!plate) throw new HttpError(400, '车牌号不能为空');
   if (input.active !== undefined && typeof input.active !== 'boolean') throw new HttpError(400, '车辆启用状态无效');
   return { ...insuranceInput(input), plate, brand: tripText(input.brand, '品牌', 50), model: tripText(input.model, '车型', 100), active: input.active ?? true };

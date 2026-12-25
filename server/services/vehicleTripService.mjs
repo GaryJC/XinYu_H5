@@ -1,5 +1,7 @@
-import {assertVehicleInsured} from '../domain/vehicleInsurance.mjs';
-import {parseInsuranceWorkbook} from '../domain/vehicleInsuranceImport.mjs';
+import {fleetPlateKey} from '../domain/fleetIdentity.mjs';
+import {insuranceToday} from '../../shared/vehicleInsurance.mjs';
+import {assertVehicleInsured,insuranceInput} from '../domain/vehicleInsurance.mjs';
+import {parseInsuranceWorkbook,planInsuranceImport} from '../domain/vehicleInsuranceImport.mjs';
 import {enqueueTripNotification} from '../repositories/vehicleTripNotificationRepository.mjs';
 import { createHash, randomUUID } from 'node:crypto';
 import sharp from 'sharp';
@@ -58,13 +60,29 @@ export function createVehicleTripService(repository = new VehicleTripRepository(
     async vehicles(user, all = false) { requireTripUser(user); return repository.listVehicles(user, all); },
     async saveVehicle(user, input, id) {
       requireVehicleManager(user);
+      if(id && Object.keys(input||{}).length===1 && typeof input.active==='boolean'){
+        const saved=await repository.setVehicleActive(id,user.shopId,input.active);
+        if(!saved)throw new HttpError(404,'车辆不存在');
+        return saved;
+      }
       let normalized = vehicleInput(input);
       try {
         return await repository.transaction(async repo => {
           if (id) {
             const existing = await repo.getVehicle(id, true);
             if (!existing || existing.shopId !== user.shopId) throw new HttpError(404, '车辆不存在');
+            if(!input.version||input.version!==existing.version)throw new HttpError(409,'车辆资料已变化，请关闭并刷新后重新编辑');
             normalized=vehicleInput({...existing,...input});
+            if(existing.nextPolicy){
+              const datesChanged=normalized.insuranceStart!==existing.insuranceStart || normalized.insuranceEnd!==existing.insuranceEnd;
+              if(datesChanged && (!normalized.insuranceEnd||normalized.insuranceEnd>=existing.nextPolicy.insuranceStart))
+                throw new HttpError(409,'当前保险必须在下一期生效前结束');
+              normalized.nextPolicy=existing.nextPolicy;
+            } else if(existing.insuranceStart<=insuranceToday() && existing.insuranceEnd>=insuranceToday() &&
+              normalized.insuranceStart>insuranceToday() && normalized.insuranceEnd>existing.insuranceEnd){
+              normalized.nextPolicy=insuranceInput(normalized);
+              Object.assign(normalized,insuranceInput(existing));
+            }
           }
           return repo.saveVehicle(id || `cv_${randomUUID()}`, user.shopId, normalized, Boolean(id));
         });
@@ -75,19 +93,43 @@ export function createVehicleTripService(repository = new VehicleTripRepository(
     },
     async importVehicles(user, input) {
       requireVehicleManager(user);
-      const rows=await parseInsuranceWorkbook(input.fileBase64);
-      if(input.preview!==false)return {rows};
-      return repository.transaction(async repo=>{
-        await repo.database.query('select pg_advisory_xact_lock(hashtextextended($1,0))',['insurance-import:'+user.shopId]);
-        const existing=await repo.listVehicles(user,true);
-        for(const row of rows){
-          const found=existing.find(car=>car.plate===row.plate);
-          const car=found?await repo.getVehicle(found.id,true):undefined;
-          const normalized=vehicleInput({...car,...row,brand:car?.brand||row.model,active:car?.active??true});
-          await repo.saveVehicle(car?.id||`cv_${randomUUID()}`,user.shopId,normalized,Boolean(car));
-        }
-        return {count:rows.length};
-      });
+      const rows=await parseInsuranceWorkbook(input.fileBase64,{collectErrors:true});
+      const plates=[...new Set(rows.flatMap(row=>[row.plate,fleetPlateKey(row.insuranceDetails.originalPlate)]).filter(Boolean))];
+      async function preview(repo,lock) {
+        const candidates=await repo.insuranceCandidates(plates,lock);
+        const plan=planInsuranceImport(rows,candidates,user.shopId);
+        const revision=createHash('sha256').update(JSON.stringify([input.fileBase64,user.shopId,candidates.filter(c=>c.shopId===user.shopId),plan])).digest('hex');
+        return {rows:plan,revision,candidates};
+      }
+      if(input.preview!==false){
+        const {rows,revision}=await preview(repository,false);
+        return {rows,revision};
+      }
+      try {
+        return await repository.transaction(async repo=>{
+          await repo.database.query('select pg_advisory_xact_lock(hashtextextended($1,0))',['insurance-import:'+user.shopId]);
+          const plan=await preview(repo,true);
+          const bad=plan.rows.find(row=>row.error);
+          if(bad)throw new HttpError(400,`${bad.sheet} 第 ${bad.line} 行：${bad.error}`);
+          if(input.revision!==plan.revision)
+            throw new HttpError(409,'车辆信息已变化，请重新选择文件预览');
+          const confirmed=new Set(Array.isArray(input.confirmedModels)?input.confirmedModels:[]);
+          if(plan.rows.some(row=>row.previousModel&&!confirmed.has(row.plate)))
+            throw new HttpError(409,'请逐项核对换牌车辆的车型变化');
+          const existing=new Map(plan.candidates.map(car=>[car.id,car]));
+          for(const row of plan.rows){
+            if(row.renewal){
+              row.nextPolicy=insuranceInput(row);
+              Object.assign(row,insuranceInput(existing.get(row.vehicleId)));
+            }
+            await repo.saveVehicle(row.vehicleId||`cv_${randomUUID()}`,user.shopId,row,Boolean(row.vehicleId));
+          }
+          return {count:plan.rows.length};
+        });
+      } catch(error) {
+        if(error.code==='23505')throw new HttpError(409,'车牌已占用，请重新选择文件预览');
+        throw error;
+      }
     },
     async list(user, query) { requireTripUser(user); return repository.listTrips(user, query); },
     missedReturns(user, query) { return monthlyReport(user, query, true); },
@@ -129,6 +171,8 @@ export function createVehicleTripService(repository = new VehicleTripRepository(
         if (['depart', 'approve'].includes(action)) {
           const car = await repo.getVehicle(trip.vehicleId, true);
           if (!car?.active) throw new HttpError(409, '车辆已停用，不能出车');
+          if((input.confirmedPlate??trip.vehicle.plate)!==car.plate)
+            throw new HttpError(409,'车辆已换牌，请刷新并核对当前车牌');
           assertVehicleInsured(car);
           // The vehicle lock serializes departures across different applications.
           await assertVehicleAvailable(repo, trip.vehicleId, user, id);

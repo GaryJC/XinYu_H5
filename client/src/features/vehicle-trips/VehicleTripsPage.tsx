@@ -1,12 +1,12 @@
 import {RefreshButton} from '../../shared/ui/RefreshButton';
-import {insuranceState} from '../../../../shared/vehicleInsurance.mjs';
+import {insuranceState,vehicleDescription} from '../../../../shared/vehicleInsurance.mjs';
 import { NotificationRecords } from '../notifications/NotificationRecords';
 import { ListPagination } from '../../shared/ui/ListPagination';
 import { ActionHistory } from "../../shared/ui/ActionHistory";
 import { LoadingState } from "../../shared/ui/LoadingState";
 import { useActionFeedback } from "../../shared/ui/useActionFeedback";
 import { useState } from 'react';
-import { Alert, Button, Card, Drawer, Empty, Form, Input, Modal, Select, Tag } from 'antd';
+import { Alert, Button, Card, Checkbox, Drawer, Empty, Form, Input, Modal, Select, Tag } from 'antd';
 import { CarFront, ClipboardCheck, Clock3, CircleAlert } from 'lucide-react';
 import { hasRole } from '../../../../shared/roles.mjs';
 import type { UserProfile, VehicleTripStage } from '../../../../shared/types';
@@ -38,11 +38,15 @@ export function VehicleTripsPage({ user, initialScope = "all", reportMonth, onTr
   const manager = hasRole(user, 'manager');
   const showingReport = manager && (reportOpen || Boolean(reportMonth));
   const detail = state.detail;
+  const [checkedPlate,setCheckedPlate]=useState('');
+  const changedPlate=detail?.currentPlate && detail.currentPlate!==detail.vehicle.plate;
+  const plateKey=detail?.id+'-'+detail?.currentPlate;
+  const verifyPlate=Boolean(changedPlate && checkedPlate!==plateKey);
   const mine = detail?.applicantId === user.id;
   const stage = detail && ['待审批', '待出车'].includes(detail.status) ? 'departure' : detail?.status === '用车中' ? 'return' : undefined;
   const photoIds = detail?.attachments.filter(a => a.stage === stage && (stage !== 'return' || a.returnRound === detail.returnRound) && !excluded.includes(a.fileId)).map(a => a.fileId) || [];
   const hasApplicationPhotos = detail?.attachments.some(a => a.stage === 'departure' && a.confirmed);
-  function open(id: string) { setProxyOpen(false); setRejectOpen(false); rejectForm.resetFields(); setExcluded([]); state.select(id); }
+  function open(id: string) { setCheckedPlate(''); setProxyOpen(false); setRejectOpen(false); rejectForm.resetFields(); setExcluded([]); state.select(id); }
   const occupyingId = manager && state.occupyingTripId;
   const errorAlert = state.error && <Alert className="trip-error" type="error" showIcon title={state.error} action={occupyingId && <Button disabled={state.busy} onClick={() => {
     if (detail?.status === '待审批') setApprovalId(detail.id);
@@ -63,7 +67,7 @@ export function VehicleTripsPage({ user, initialScope = "all", reportMonth, onTr
       <p>驾驶员：{user.name}</p>
       <Form name="vehicle-trip-create" form={form} layout="vertical" disabled={state.busy} onFinishFailed={() => feedback.warning("请选择车辆并填写用车事由")} onFinish={async values => { if (await state.create(values)) form.resetFields(); }}>
         <Form.Item label="公司车辆" name="vehicleId" rules={[{ required: true, message: '请选择车辆' }]}>
-          <Select showSearch optionFilterProp="label" placeholder="请选择公司车辆" options={state.vehicles.map(car => ({ value: car.id, disabled:insuranceState(car)!=='保险有效', label: `${car.plate} · ${car.brand} ${car.model}${insuranceState(car)!=='保险有效'?' · '+insuranceState(car):''}` }))} />
+          <Select showSearch optionFilterProp="label" placeholder="请选择公司车辆" options={state.vehicles.map(car => ({ value: car.id, disabled:insuranceState(car)!=='保险有效', label: `${car.plate} · ${vehicleDescription(car)}${insuranceState(car)!=='保险有效'?' · '+insuranceState(car):''}` }))} />
         </Form.Item>
         {!state.busy && !state.vehicles.length && <Alert type="info" title="暂无可用车辆，请联系管理员录入或启用车辆" />}
         <Form.Item label="用车事由" name="reason" rules={[{ required: true, whitespace: true, message: '请填写用车事由' }]}><Input.TextArea rows={3} maxLength={500} showCount /></Form.Item>
@@ -88,11 +92,11 @@ export function VehicleTripsPage({ user, initialScope = "all", reportMonth, onTr
     {showingReport ? <VehicleUsageReport key={`${user.shopId}:${user.id}`} initialMonth={reportMonth} revision={reportRevision} mobile={state.mobile} busy={state.busy} onOpenTrip={open} /> : <>
     {!state.busy && !state.trips.length && <Empty description="暂无出车申请" />}
     {state.pending === 'list' && <LoadingState label="正在加载出车申请…" />}
-    <div className="trip-card-grid">{state.trips.map(t => <Card className="trip-record-card" role="button" tabIndex={state.busy ? -1 : 0} aria-label={`查看申请：${t.vehicle.plate}，${t.applicantName}，${t.status}`} aria-disabled={state.busy}
+    <div className="trip-card-grid">{state.trips.map(t => <Card className="trip-record-card" role="button" tabIndex={state.busy ? -1 : 0} aria-label={`查看申请：${t.currentPlate||t.vehicle.plate}，${t.applicantName}，${t.status}`} aria-disabled={state.busy}
       onClick={() => { if (!state.busy) open(t.id); }} onKeyDown={event => {
         if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); if (!state.busy) open(t.id); }
-      }} key={t.id} title={t.vehicle.plate} extra={<Tag color={['待审批', '待收车审核'].includes(t.status) ? 'orange' : t.status === '用车中' ? 'blue' : t.status === '已还车' ? 'green' : 'default'}>{t.status}</Tag>}>
-      <p className="trip-muted">{t.vehicle.brand} {t.vehicle.model} · {t.applicantName}</p><p className="trip-record-reason">{t.reason}</p>
+      }} key={t.id} title={t.currentPlate||t.vehicle.plate} extra={<Tag color={['待审批', '待收车审核'].includes(t.status) ? 'orange' : t.status === '用车中' ? 'blue' : t.status === '已还车' ? 'green' : 'default'}>{t.status}</Tag>}>
+      <p className="trip-muted">{vehicleDescription(t.vehicle)} · {t.applicantName}</p><p className="trip-record-reason">{t.reason}</p>
       <div className="trip-record-footer"><span><Clock3 size={14} />{time(t.createdAt)}</span></div>
     </Card>)}</div>
     <ListPagination mobile={state.mobile} page={state.list.page} total={state.list.total} loaded={state.trips.length} loading={state.busy} onPage={state.list.setPage} onMore={state.list.loadMore}/>
@@ -104,7 +108,7 @@ export function VehicleTripsPage({ user, initialScope = "all", reportMonth, onTr
       {detail && <>
         <div className="trip-vehicle-summary">
           <div className="trip-vehicle-icon"><CarFront size={26} /></div>
-          <div><span className="trip-eyebrow">出车申请</span><h2>{detail.vehicle.plate}</h2><p>{detail.vehicle.brand} {detail.vehicle.model}</p></div>
+          <div><span className="trip-eyebrow">出车申请</span><h2>{detail.currentPlate||detail.vehicle.plate}</h2><p>{vehicleDescription(detail.vehicle)}</p></div>
           <Tag color={['待审批', '待收车审核'].includes(detail.status) ? 'orange' : detail.status === '用车中' ? 'blue' : detail.status === '已还车' ? 'green' : 'default'}>{detail.proxyReturnedBy ? '已还车 · 管理员代登记' : detail.status}</Tag>
         </div>
         <section className="trip-section"><h3 className="trip-section-heading"><ClipboardCheck size={18} />申请信息</h3>
@@ -123,6 +127,8 @@ export function VehicleTripsPage({ user, initialScope = "all", reportMonth, onTr
 
           </dl>
         </section>
+        {changedPlate && <Alert type="warning" title={`车牌已变更：${detail.vehicle.plate} → ${detail.currentPlate}`}
+          description={<Checkbox checked={!verifyPlate} onChange={e=>setCheckedPlate(e.target.checked?plateKey:'')}>已核对当前车辆和车牌</Checkbox>}/>}
         {detail.rejectionReason && <Alert type="warning" title={`驳回原因：${detail.rejectionReason}`} />}
         {detail.returnRejectionReason && <Alert className="trip-return-feedback" type="warning" showIcon title={`收车退回：${detail.returnRejectionReason}`} />}
         {photos('departure', detail.departureEvidence === 'license' ? '申请行驶证照片' : '申请公里数照片')}{photos('return', '本次收车公里数照片', detail.returnRound)}
@@ -130,7 +136,7 @@ export function VehicleTripsPage({ user, initialScope = "all", reportMonth, onTr
         {manager && !mine && detail.status === '待审批' && <section className="trip-section trip-approval">
           <h3 className="trip-section-heading"><ClipboardCheck size={18} />出车审批</h3>
           <div className="trip-approval-actions">
-            <Button type="primary" loading={state.pending === 'approve'} disabled={state.busy} onClick={() => void state.act('approve')}>批准并出车</Button>
+            <Button type="primary" loading={state.pending === 'approve'} disabled={state.busy || verifyPlate} onClick={() => void state.act('approve')}>批准并出车</Button>
             <Button danger disabled={state.busy} onClick={() => { rejectForm.resetFields(); setRejectOpen(true); }}>驳回申请</Button>
           </div>
         </section>}
@@ -144,7 +150,7 @@ export function VehicleTripsPage({ user, initialScope = "all", reportMonth, onTr
             <TripCameraInput license={stage === 'departure' && detail.departureEvidence === 'license'} label={stage === 'departure' ? '上传申请照片' : '上传收车公里数照片'} busy={state.pending === 'upload'} disabled={state.busy || photoIds.length >= 9} onCapture={file => void state.upload(file, stage)} />
             <p>已选 {photoIds.length} 张照片（最多 9 张）</p>
           </div>}
-          {detail.status !== '待审批' && <Button type="primary" loading={state.pending === 'depart' || state.pending === 'return'} disabled={state.busy || !photoIds.length} onClick={() => void state.act(stage === 'departure' ? 'depart' : 'return', { fileIds: photoIds })}>{stage === 'departure' ? '确认出车' : '确认还车'}</Button>}
+          {detail.status !== '待审批' && <Button type="primary" loading={state.pending === 'depart' || state.pending === 'return'} disabled={state.busy || verifyPlate || !photoIds.length} onClick={() => void state.act(stage === 'departure' ? 'depart' : 'return', { fileIds: photoIds })}>{stage === 'departure' ? '确认出车' : '确认还车'}</Button>}
         </section>}
         {mine && detail.status === '待审批' && <Button danger loading={state.pending === 'cancel'} disabled={state.busy} onClick={() => void state.act('cancel')}>取消申请</Button>}
         <ActionHistory title="操作记录" items={detail.history.map((entry,index)=>({key:index,title:actions[entry.action]||entry.action,actor:entry.actorName,time:time(entry.at)}))}/>

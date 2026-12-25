@@ -1,7 +1,18 @@
 .company-vehicles-page { max-width: 1120px; margin: 0 auto; }
-.company-vehicles-heading { display: flex; align-items: center; justify-content: space-between; gap: 16px; flex-wrap: wrap; margin-bottom: 24px; }
-.company-vehicles-heading h2 { margin: 0 0 8px; font-size: 25px; }
-.company-vehicles-heading p { margin: 0; font-size: 13px; color: #738196; }
+.company-vehicles-heading { display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 12px; margin-bottom: 16px; }
+.company-vehicles-heading h2 { margin: 0; font-size: 22px; }
+.company-vehicle-actions { display: grid; grid-template-columns: auto auto; gap: 10px; }
+.company-vehicle-actions .ant-upload-wrapper, .company-vehicle-actions .ant-upload-select { display: block; width: 100%; }
+.company-vehicle-actions .ant-btn { width: 100%; height: 44px; font-weight: 500; box-shadow: none; }
+.company-vehicle-actions .ant-btn-default:not(:disabled) { color: #195eb8; border-color: #b7cff5; background: #fff; }
+@media (max-width: 640px) {
+ .company-vehicles-heading { grid-template-columns: minmax(0, 1fr); gap: 10px; margin-bottom: 12px; }
+ .company-vehicle-actions { grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr); gap: 10px; }
+ .company-vehicle-actions .ant-btn { padding-inline: 4px; gap: 6px; font-size: 15px; }
+}
+@media (max-width: 350px) {
+ .company-vehicle-actions .ant-btn { font-size: 14px; gap: 4px; }
+}
 .company-vehicle-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 280px), 1fr)); gap: 16px; margin: 16px 0; }
 .company-vehicle-grid .ant-card { border-radius: 14px; border-color: #e4eaf1; }
 .company-vehicle-grid .ant-card-head { border-bottom-color: #eef1f5; min-height: 64px; }
@@ -28,3 +39,18 @@
 .company-vehicle-insurance { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; padding: 14px 16px; margin-bottom: 20px; border-radius: 10px; background: #f7f9fc; color: #6d7e94; line-height: 1.6; overflow-wrap: anywhere; }
 .company-vehicle-insurance .ant-tag { margin: 0; }
 .company-vehicle-insurance > span { max-width: 100%; }
+.insurance-preview-modal .ant-modal-container { padding: 20px; }
+.insurance-preview-modal .ant-modal-body { display: grid; gap: 12px; margin-top: 16px; min-width: 0; grid-template-columns: minmax(0,1fr); }
+.insurance-preview-modal .ant-modal-body > p { margin: 0; color: #52647a; }
+.insurance-categories { display: grid; grid-template-columns: repeat(4,minmax(0,1fr)); gap: 6px; }
+.insurance-categories .ant-btn { padding-inline: 2px; min-height: 42px; height: auto; white-space: normal; }
+.insurance-categories .ant-btn[aria-pressed=true] { color: #1556b4; background: #edf5ff; border-color: #6399e8; }
+.insurance-categories .ant-btn-dangerous[aria-pressed=true] { color: #bd2929; background: #fff1f0; border-color: #ff9a96; }
+.insurance-preview-modal .insurance-import-preview { margin: 0; max-height: 45vh; grid-template-columns: minmax(0,1fr); overflow-wrap: anywhere; }
+.insurance-source { color: #657085; font-size: 13px; margin-top: 4px; }
+.insurance-row-error { color: #bd2929; }
+.insurance-preview-modal .ant-modal-footer { margin-top: 16px; }
+@media (max-width: 375px) {
+ .insurance-preview-modal .ant-modal-container { padding: 16px; }
+ .insurance-categories .ant-btn { font-size: 13px; }
+}
