@@ -467,6 +467,14 @@ export type RepairPhotoUploadRequest = {requestId:string;fileName:string;mimeTyp
 export type VehicleNameplateEnsureRequest = {requestId:string;repairRound:number};
 export type PartsRequirement = { referencePhotoIds?:string[]; preparationOnly?:boolean; applicantId?:string; applicantName?:string; ownerId?:string; ownerName?:string; sourcePhotoIds?:string[]; revision?:number; batch?:number; preparedBy?:string; preparedName?:string; preparedAt?:string; issuedBy?:string; issuedName?:string; issuedAt?:string; recipientIds?:string[]; recipientName?:string; confirmedBy?:string; confirmedName?:string; confirmedAt?:string; mode:"none"|"list"|"photo"; items:Array<{name:string;quantity:number;unit:string;recipientId?:string;recipientName?:string;issuedAt?:string;issuedBy?:string;issuedName?:string;preparedAt?:string;preparedBy?:string;preparedName?:string}>; photoIds:string[]; recordedBy?:string; recordedName?:string; recordedAt?:string };
 export type RepairPhotoWaiver = {id:string;applicantId:string;applicantName:string;reason:string;requestedAt:string;repairRound:number;scope:string;includesOutsourced?:boolean;status:"pending"|"approved"|"rejected";decidedBy?:string;decidedName?:string;decidedAt?:string;decisionReason?:string};
+export type WarehouseOrderSummary = {
+  applicants: string[];
+  recordedAt?: string;
+  state: '待备料' | '部分备齐' | '备料完成' | '暂不可备料';
+  pendingItems: number;
+  pendingPhotoRequests: number;
+};
+
 export type DispatchTask = DispatchExecution & {
   workloadProjectNames?: string[];
   projectExecutions?: ProjectExecutions;
@@ -480,6 +488,7 @@ export type DispatchTask = DispatchExecution & {
   deferredItems?:DispatchItem[];
   partsRequirement?:PartsRequirement;
   partsRequests?:PartsRequirement[];
+  warehouseSummary?: WarehouseOrderSummary;
   workerPauses?:Record<string,{pauseReason?:string;pauseNote?:string;pausedAt?:string;resumeStage?:DispatchStage}>;
   workerOffers?:Record<string,{status:'declined'|'pending';name:string;reason?:string;at:string}>;
   workerSubmissions?:Record<string,{at:string;note:string}>;

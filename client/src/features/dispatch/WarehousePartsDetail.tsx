@@ -1,3 +1,4 @@
+import {completedWarehouseBatches} from '../../../../shared/warehouseRequests.mjs';
 import { ActionHistory } from "../../shared/ui/ActionHistory";
 import {VehicleNameplatePhotos} from './VehicleNameplatePhotos';
 import {PartsReferencePhotos} from './PartsReferencePhotos';
@@ -80,15 +81,17 @@ function WarehousePartsApplication({detail,controller}:{detail:DispatchDetail;co
   </>;
 }
 
-export function WarehousePartsDetail({detail,controller,onOpenOrder}:{detail:DispatchDetail;controller?:DispatchController;onOpenOrder?:()=>void}) {
-  const {task}=detail, parts=task.partsRequirement;
-  const applications=warehouseRequests([controller?.detail?.task||task]);
-  applications.sort((a,b)=>Number(b.partsRequirement?.ownerId===parts?.ownerId)-Number(a.partsRequirement?.ownerId===parts?.ownerId));
+export function WarehousePartsDetail({detail,controller,onOpenOrder,ownerId,state}:{detail:DispatchDetail;ownerId?:string;state:string;controller?:DispatchController;onOpenOrder?:()=>void}) {
+  const {task}=detail;
+  const applications=warehouseRequests([task]);
+  applications.sort((a,b)=>Number(b.partsRequirement?.ownerId===ownerId)-Number(a.partsRequirement?.ownerId===ownerId));
+  const selected=applications[0];
+  const parts=selected?.partsRequirement;
   const events=partsHistoryEvents(detail.events).filter(e=>['accept','record-parts','edit-parts','confirm-parts','issue-parts'].includes(e.action)&&e.detail.partsRequirement);
-  const issuedEvents=events.filter(event=>event.detail.partsRequirement?.ownerId===parts?.ownerId&&((event.action==='issue-parts'&&event.detail.partsRequirement?.issuedAt)||(event.action==='confirm-parts'&&event.detail.partsRequirement?.preparedAt&&!events.some(other=>other.action==='issue-parts'&&other.detail.partsRequirement?.issuedAt&&(other.detail.partsRequirement.batch??1)===(event.detail.partsRequirement?.batch??1)&&(other.detail.repairRound??0)===(event.detail.repairRound??0))))&&(event.detail.repairRound??0)===(task.repairRound??0)&&(event.detail.partsRequirement.batch??1)<(parts?.batch??1)).slice().reverse();
+  const issuedEvents=completedWarehouseBatches(task,events);
   return <div className="warehouse-detail">
     <section className="warehouse-order" aria-label="申请工单信息">
-      <div className="warehouse-order-heading"><h2>车辆信息</h2><Tag color={parts?.issuedAt||parts?.preparedAt?'green':parts && parts.mode!=='none'?'gold':'default'}>{partsStatus(parts)}</Tag>{onOpenOrder?<Button className="warehouse-open-order" onClick={onOpenOrder}>查看委托单</Button>:null}</div>
+      <div className="warehouse-order-heading"><h2>车辆信息</h2><Tag color={state==='备料完成'?'green':state==='部分备齐'?'blue':state==='待备料'?'gold':'default'}>{state}</Tag>{onOpenOrder?<Button className="warehouse-open-order" onClick={onOpenOrder}>查看委托单</Button>:null}</div>
       <WarehouseVehicleInfo task={task}/>
       <VehicleNameplatePhotos currentId={task.vehicleNameplateFileId} files={detail.files}/>
     </section>
@@ -98,17 +101,16 @@ export function WarehousePartsDetail({detail,controller,onOpenOrder}:{detail:Dis
         return <WarehousePartsApplication key={application.partsRequirement?.ownerId||'legacy'} detail={{...detail,task:application}} controller={scoped}/>;
       })}
     </Card>
-    {isSupplementalParts(parts)?<Card className="warehouse-issued-parts" size="small" title="已完成配件申请">
-      <p className="warehouse-muted">以下为本轮之前已完成的配件申请，仅供查看。</p>
+    {applications.some(t=>isSupplementalParts(t.partsRequirement))?<Card className="warehouse-issued-parts" size="small" title="已完成配件申请">
       {issuedEvents.map(event=><section className="warehouse-issued-batch" key={event.id} aria-label={`已完成第 ${event.detail.partsRequirement?.batch??1} 批配件`}>
-        <h4>第 {event.detail.partsRequirement?.batch??1} 批 · {dispatchEventLabel(event)}</h4>
+        <h4>{event.detail.partsRequirement?.ownerName||event.detail.partsRequirement?.applicantName||event.detail.partsRequirement?.recordedName||'共同申请'} · 第 {event.detail.partsRequirement?.batch??1} 批 · {dispatchEventLabel(event)}</h4>
         <PartsTable value={event.detail.partsRequirement}/>
-        <div className="warehouse-audit-meta"><span>经办人：{event.detail.partsRequirement?.issuedName||event.actorName}</span><time>{displayTime(event.detail.partsRequirement?.issuedAt||event.at)}</time></div>
+        <div className="warehouse-audit-meta"><span>经办人：{event.detail.partsRequirement?.issuedName||event.detail.partsRequirement?.preparedName||event.actorName}</span><time>{displayTime(event.detail.partsRequirement?.issuedAt||event.detail.partsRequirement?.preparedAt||event.at)}</time></div>
         <p className="warehouse-muted">领取人：{event.detail.partsRequirement?.recipientName||'未记录'}</p>
       </section>)}
       {!issuedEvents.length?<Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="暂无可展示的历史配件明细"/>:null}
     </Card>:null}
-    {showVehiclePartsHistory && canProcessParts(task) && partsStatus(parts)==='待备料'?<WarehouseStockSearch key={`stock-${task.orderId}`} orderId={task.orderId} requirement={parts}/>:null}
+    {showVehiclePartsHistory && selected && canProcessParts(selected) && partsStatus(parts)==='待备料'?<WarehouseStockSearch key={`stock-${task.orderId}`} orderId={task.orderId} requirement={parts}/>:null}
     <WarehouseRepairItems task={task} disabled={controller?.busy} onRefresh={controller?()=>Promise.all([controller.refresh(),controller.refreshDetail()]):undefined}/>
     <Collapse key={task.orderId} className="warehouse-history" items={[{key:'history',label:'申请与备料记录',extra:<span className="warehouse-muted">{events.length} 条</span>,children:
       <ActionHistory items={events.map(event=>({key:event.id,title:dispatchEventLabel(event),actor:event.actorName,time:displayTime(event.at),detail:<><p>{event.detail.repairRound?`返工第 ${event.detail.repairRound} 轮`:'首次维修'}</p>

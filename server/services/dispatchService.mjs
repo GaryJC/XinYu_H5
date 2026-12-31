@@ -6,7 +6,7 @@ import {pendingPhotoWaivers} from '../../shared/repairPhotoWaiver.mjs';
 import {suppressedDispatchNotificationKinds} from '../domain/notificationPolicy.mjs';
 import {photoWaiverActions} from '../domain/repairPhotoWaiver.mjs';
 import {sortDispatchTasks} from '../domain/dispatchTaskSort.mjs';
-import { warehouseRequests, matchesPartsStatus, sortWarehouseRequests } from '../../shared/warehouseRequests.mjs';
+import { summarizeWarehouseOrder, matchesWarehouseOrderStatus, sortWarehouseRequests } from '../../shared/warehouseRequests.mjs';
 import { pageResult } from '../domain/pagination.mjs';
 import {filterDispatchTasks,countDispatchTaskStatuses,selectedWorkloadProjects} from '../domain/dispatchTaskFilters.mjs';
 import {completedProjectMonth,technicianCompletedProjects} from '../domain/technicianCompletedProjects.mjs';
@@ -55,11 +55,14 @@ export async function queryDispatchTasks(actor, query={}) {
     : filterDispatchTasks(tasks,actor,query,undefined,workloadProjects);
   if(query.partsStatus) {
     if(!['all','待备料','部分备齐','备料完成'].includes(query.partsStatus))throw new HttpError(400,'配件状态无效');
-    const requests=warehouseRequests(filtered);
-    const counts=Object.fromEntries(['待备料','部分备齐','备料完成'].map(status=>[status,requests.filter(task=>matchesPartsStatus(task,status)).length]));
-    if(query.search||query.partsStatus==='all')counts.all=requests.filter(task=>matchesPartsStatus(task,'all')).length;
-    const items=sortWarehouseRequests(requests.filter(task=>matchesPartsStatus(task,query.partsStatus)),query.partsSort)
-      .map(task=>({...task,partsRequests:undefined}));
+    const orders=filtered.flatMap(task=>{
+      const warehouseSummary=summarizeWarehouseOrder(task);
+      return warehouseSummary?[{...task,warehouseSummary,partsRequirement:undefined,partsRequests:undefined}]:[];
+    });
+    const matching=status=>orders.filter(task=>matchesWarehouseOrderStatus(task.warehouseSummary,status));
+    const counts=Object.fromEntries(['待备料','部分备齐','备料完成'].map(status=>[status,matching(status).length]));
+    if(query.search||query.partsStatus==='all')counts.all=orders.length;
+    const items=sortWarehouseRequests(matching(query.partsStatus),query.partsSort,task=>task.warehouseSummary.recordedAt);
     return {...pageResult(items,query),counts};
   }
   const sorted=sortDispatchTasks(filtered,actor,query);

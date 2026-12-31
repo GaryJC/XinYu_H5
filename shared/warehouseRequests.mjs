@@ -14,8 +14,41 @@ export function matchesPartsStatus(task,status) {
   if(status==='部分备齐'&&!canProcessParts(task))return false;
   return partsStatus(task.partsRequirement)===status;
 }
-export function sortWarehouseRequests(tasks,order = 'newest') {
-  const time=task=>Date.parse(task.partsRequirement?.recordedAt||'');
+export function summarizeWarehouseOrder(task) {
+  const requests=warehouseRequests([task]).filter(request=>matchesPartsStatus(request,'all'));
+  if(!requests.length)return undefined;
+  const applicants=new Map();
+  let recordedAt;
+  let newest=-Infinity;
+  let pendingItems=0;
+  let pendingPhotoRequests=0;
+  let ready=false;
+  let fullyPrepared=true;
+  let pending=false;
+  for(const request of requests) {
+    const parts=request.partsRequirement;
+    const name=parts.ownerName||parts.applicantName||parts.recordedName||task.technicianName||'未记录';
+    applicants.set(parts.ownerId||name,name);
+    const time=Date.parse(parts.recordedAt||'');
+    if(time>newest){newest=time;recordedAt=parts.recordedAt;}
+    const state=partsStatus(parts);
+    fullyPrepared &&= state==='备料完成';
+    ready ||= state==='备料完成'||state==='部分备齐';
+    if(!canProcessParts(request))continue;
+    pending=true;
+    if(parts.mode==='photo')pendingPhotoRequests++;
+    else pendingItems+=parts.items.filter(item=>!item.preparedAt&&!item.issuedAt).length;
+  }
+  const state=pending?(ready?'部分备齐':'待备料'):fullyPrepared?'备料完成':'暂不可备料';
+  return {applicants:[...applicants.values()],recordedAt,state,pendingItems,pendingPhotoRequests};
+}
+
+export function matchesWarehouseOrderStatus(summary,status) {
+  return status==='all'||summary.state===status||(status==='待备料'&&summary.state==='部分备齐');
+}
+
+export function sortWarehouseRequests(tasks,order = 'newest', recordedAt = task=>task.partsRequirement?.recordedAt) {
+  const time=task=>Date.parse(recordedAt(task)||'');
   return [...tasks].sort((a,b)=>{
     if (order === 'dispatch-desc' || order === 'dispatch-asc') return compareDispatchNumbers(a,b,order);
     const left=time(a),right=time(b);
@@ -23,4 +56,20 @@ export function sortWarehouseRequests(tasks,order = 'newest') {
     if(!Number.isFinite(right))return -1;
     return (left-right)*(order==='oldest'?1:-1) || a.orderId.localeCompare(b.orderId) || (a.partsRequirement?.ownerId||'').localeCompare(b.partsRequirement?.ownerId||'');
   });
+}
+
+// Events are expanded per applicant before matching. Batch numbers restart for each owner and round.
+export function completedWarehouseBatches(task,events) {
+  const current=new Map(warehouseRequests([task]).map(({partsRequirement:parts})=>[parts.ownerId,parts.batch??1]));
+  const batches=new Map();
+  for(const event of events) {
+    const parts=event.detail.partsRequirement;
+    if(!parts||(event.detail.repairRound??0)!==(task.repairRound??0))continue;
+    const batch=parts.batch??1;
+    if(batch>=(current.get(parts.ownerId)??1))continue;
+    const key=JSON.stringify([parts.ownerId,batch]);
+    if(event.action==='issue-parts'&&parts.issuedAt)batches.set(key,event);
+    else if(event.action==='confirm-parts'&&parts.preparedAt&&!batches.has(key))batches.set(key,event);
+  }
+  return [...batches.values()].reverse();
 }

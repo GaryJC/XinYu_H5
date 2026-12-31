@@ -1357,7 +1357,10 @@ test('dispatch PostgreSQL migrations, concurrency, HTTP permissions and notifica
       const rows=async(user,stage)=>service.queryDispatchTasks(user,{search:id,stage,personal:'true',page:'1'});
       const requests=()=>service.queryDispatchTasks(warehouse,{search:id,partsStatus:'all',page:'1'});
       await run(warehouse,'confirm-parts',{preparationGroups:[{partsOwnerId:tech.id,items:[{index:0,recipientId:tech.id}]}]});
-      let partsPage=await requests();assert.equal(partsPage.counts['部分备齐'],1);assert.equal(partsPage.counts['待备料'],2);
+      let partsPage=await requests();assert.equal(partsPage.counts['部分备齐'],1);assert.equal(partsPage.counts['待备料'],1);
+      assert.equal(partsPage.total,1);
+      assert.deepEqual(partsPage.items[0].warehouseSummary.applicants,[tech.name,tech2.name]);
+      assert.equal(partsPage.items[0].warehouseSummary.pendingItems,3);
       assert.equal((await rows(tech2,'待开工')).items.length,1);
       await run(tech2,'edit-repair-items',{repairItems:[{id:2,name:'项目2'},{name:'待备料的新项目'}]});
       assert.ok(current.items.filter(item=>item.responsibleId===tech2.id).every(item=>item.status==='待开工'&&!item.startAt));
@@ -1369,14 +1372,16 @@ test('dispatch PostgreSQL migrations, concurrency, HTTP permissions and notifica
       assert.equal((await rows(tech,'进行中')).items.length,0);assert.equal((await rows(tech2,'待检验')).items.length,0);
       assert.equal((await service.myRepairCounts(tech)).inspection,initialCounts.inspection+1);
       assert.equal((await service.queryDispatchTasks(inspector,{search:id,stage:'待检验'})).length,1);
-      partsPage=await requests();assert.equal(partsPage.counts['待备料'],2);assert.equal(partsPage.counts['备料完成'],1);
+      partsPage=await requests();assert.equal(partsPage.counts['待备料'],1);assert.equal(partsPage.counts['备料完成'],0);
+      assert.equal(partsPage.items[0].warehouseSummary.pendingItems,2);
       const request={action:'confirm-parts',expectedVersion:current.version,requestId:randomUUID(),preparationGroups:[{partsOwnerId:tech2.id,items:[{index:0,recipientId:tech2.id}]}]};
       const aBefore=structuredClone(current.items.find(item=>item.responsibleId===tech.id));
       current=(await service.executeDispatchAction(warehouse,id,request)).task;
       await service.executeDispatchAction(warehouse,id,request);
       assert.deepEqual(current.items.find(item=>item.responsibleId===tech.id),aBefore);
       assert.ok(current.items.filter(item=>item.responsibleId===tech2.id).every(item=>item.status==='维修中'&&item.startedBy===tech2.id));
-      partsPage=await requests();assert.equal(partsPage.counts['部分备齐'],1);assert.equal(partsPage.counts['备料完成'],1);
+      partsPage=await requests();assert.equal(partsPage.counts['部分备齐'],1);assert.equal(partsPage.counts['备料完成'],0);
+      assert.equal(partsPage.items[0].warehouseSummary.pendingItems,1);
       const pickup=(await pool.query("select recipient_id from dispatch_notifications where order_id=$1 and kind='配件可领取'",[id])).rows;
       assert.equal(pickup.filter(row=>row.recipient_id===tech2.id).length,1);
       await run(inspector,'claim-inspection');await run(inspector,'inspect');
@@ -1384,7 +1389,7 @@ test('dispatch PostgreSQL migrations, concurrency, HTTP permissions and notifica
       assert.equal((await rows(tech2,'进行中')).items.length,1);
       assert.equal((await service.myRepairCounts(tech)).completed,initialCounts.completed+1);
       await run(warehouse,'confirm-parts',{partsOwnerId:tech2.id,partsPreparation:[{index:1,recipientId:tech2.id}]});
-      partsPage=await requests();assert.equal(partsPage.counts['备料完成'],2);assert.equal(partsPage.counts['部分备齐'],0);
+      partsPage=await requests();assert.equal(partsPage.counts['备料完成'],1);assert.equal(partsPage.counts['部分备齐'],0);
     });
     await t.test('review additions persist as unstarted until personal parts permit work',async()=>{
       const id='review-parts-start-guard';await seed(id);

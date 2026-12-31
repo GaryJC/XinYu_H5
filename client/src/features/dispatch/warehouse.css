@@ -63,7 +63,7 @@
 .warehouse-request-card:focus-visible{outline:2px solid #1677ff;outline-offset:3px}
 
 .warehouse-issued-batch + .warehouse-issued-batch{margin-top:20px;padding-top:16px;border-top:1px solid #e8ecf1}
-.warehouse-issued-batch h4{margin:0 0 12px;font-size:14px}
+.warehouse-issued-batch h4{overflow-wrap:anywhere;margin:0 0 12px;font-size:14px}
 
 .repair-context{display:inline-flex;flex-wrap:wrap;gap:4px;vertical-align:middle}.repair-context .ant-tag{margin:0}.warehouse-order-heading{flex-wrap:wrap;justify-content:flex-start}.warehouse-order-heading h2{flex:1 0 auto;white-space:nowrap}.warehouse-order-heading>.repair-context{flex-basis:100%}.warehouse-order>p{font-size:13px;line-height:1.6;white-space:pre-wrap;overflow-wrap:anywhere}
 
@@ -163,6 +163,10 @@
 .warehouse-request-codes b{font-weight:600;color:#273c57;font-size:14px;overflow-wrap:anywhere;font-variant-numeric:tabular-nums}
 .warehouse-request-meta{color:#63748b;font-size:12px}
 .warehouse-request-meta>span{font-size:13px;color:#40536d}
+.warehouse-request-meta>span{align-items:flex-start}
+.warehouse-request-meta>span>span{min-width:0;overflow-wrap:anywhere}
+.warehouse-request-meta svg{margin-top:2px}
+.warehouse-request-top .ant-tag{max-width:100%;white-space:normal}
 .warehouse-request-meta svg{color:#72839c;flex:none}
 .warehouse-filters{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:10px;align-items:center}
 .warehouse-sort .ant-select{width:128px}
