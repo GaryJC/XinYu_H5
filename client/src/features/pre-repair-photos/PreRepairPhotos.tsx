@@ -15,7 +15,7 @@ import './photos.css';
 type Props = {
   photos?: Photos; required?: boolean; disabled: boolean; controls?: PreRepairPhotoControls; errors?: string[];
 };
-type Removal = { label: string; required: boolean; run: () => PhotoOperation };
+type Removal = { label: string; run: () => PhotoOperation };
 
 export function PreRepairPhotos({ photos = {}, disabled, controls, errors = [], required = true }: Props) {
   const mobile = !Grid.useBreakpoint().md;
@@ -40,8 +40,8 @@ export function PreRepairPhotos({ photos = {}, disabled, controls, errors = [], 
     if (!editable) { setRemoval(undefined); setGuide(undefined); }
   }, [editable, extras.length]);
 
-  function requestRemoval(label: string, run: () => PhotoOperation, isRequired = false) {
-    setRemoveError(''); setRemoval({ label, run, required: isRequired });
+  function requestRemoval(label: string, run: () => PhotoOperation) {
+    setRemoveError(''); setRemoval({ label, run });
   }
   async function confirmRemoval() {
     if (!removal || busy || removingRef.current || !editable) return;
@@ -62,12 +62,12 @@ export function PreRepairPhotos({ photos = {}, disabled, controls, errors = [], 
   const guidance = (slot: PhotoSlot) => <Button type="text" icon={<HelpCircle size={16} />} onClick={() => setGuide(slot)}>拍摄指引</Button>;
   const standardAction = (slot: typeof photoSlots[number], id?: string) => {
     if (!editable || !controls) return null;
-    const remove = id && (controls.removePhoto ? () => controls.removePhoto!(id)
+    const remove = id && !(required && slot.required) && (controls.removePhoto ? () => controls.removePhoto!(id)
       : slot.key === 'mileage' && controls.removeMileage ? controls.removeMileage : undefined);
     return <PreRepairPhotoMenu key={id || slot.key} label={`${slot.label}照片`} adding={!id} busy={busy} mobile={mobile}
       removeLabel={controls.removePhoto ? `删除${slot.label}照片` : "移除公里数照片"}
       onSelect={file => controls.upload(slot.key, file)} guide={id ? guidance(slot.key) : undefined}
-      onRemove={remove ? () => requestRemoval(slot.label, remove, required && slot.required) : undefined} />;
+      onRemove={remove ? () => requestRemoval(slot.label, remove) : undefined} />;
   };
   return <section className="pre-repair-photos" aria-label="车辆维修前照片">
     <div className="pre-repair-photos-heading"><h3>维修前照片</h3><span className={required && !missing.length ? 'is-complete' : undefined}>{required ? `必拍已完成 ${2 - missing.length}/2` : '选填'}</span></div>
@@ -111,7 +111,7 @@ export function PreRepairPhotos({ photos = {}, disabled, controls, errors = [], 
     </Modal>
     <Modal title={`删除${removal?.label || '照片'}？`} open={Boolean(removal)} onCancel={() => { if (!busy) setRemoval(undefined); }} zIndex={1500}
       okText="删除照片" cancelText="取消" okButtonProps={{ danger: true, disabled: !editable || Boolean(controls?.uploading) }} confirmLoading={removing} cancelButtonProps={{ disabled: busy }} closable={!busy} mask={{ closable: !busy }} onOk={() => void confirmRemoval()}>
-      <p>{removal?.required ? '这是必拍角度，删除后需要重新补齐才能继续签字。' : '删除后将不再展示在当前委托单中。'}</p>
+      <p>删除后将不再展示在当前委托单中。</p>
       {(removeError || controls?.error) && <Alert type="error" showIcon title={controls?.error || removeError} />}
     </Modal>
   </section>;

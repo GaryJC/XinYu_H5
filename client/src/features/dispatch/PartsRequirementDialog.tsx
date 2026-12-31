@@ -33,7 +33,11 @@ export function PartsRequirementDialog({controller:c,repairItems,accepting,onClo
   const saved=adding?undefined:task.partsRequirement;
   const partiallyHandled=Boolean(saved?.items.some(item=>item.preparedAt||item.issuedAt));
   const [mode,setMode]=useState<PartsRequirement['mode']>(saved?.mode??'list');
-  const [items,setItems]=useState<PartsRequirement['items']>(saved?.items||[]);
+  const [rows,setRows]=useState(()=>(saved?.items||[]).map((part,index)=>({part,id:String(index),manual:false})));
+  const items=rows.map(row=>row.part);
+  function edit(index:number,patch:Partial<PartsRequirement['items'][number]>) {
+    setRows(current=>current.map((row,i)=>i===index?{...row,part:{...row.part,...patch}}:row));
+  }
   const [photoIds,setPhotoIds]=useState<string[]>(saved?.photoIds||[]);
   const [referencePhotoIds,setReferencePhotoIds]=useState<string[]>(saved?.referencePhotoIds||[]);
   const attachments=usePartsPhotoAttachments(c,referencePhotoIds,setReferencePhotoIds);
@@ -41,8 +45,7 @@ export function PartsRequirementDialog({controller:c,repairItems,accepting,onClo
   const nameplate=useVehicleNameplateUpload(c);
   const [nameplateOpen,setNameplateOpen]=useState(false);
   const hasNameplate=c.detail!.files.some(file=>file.kind==='vehicle_nameplate_photo');
-  const submissionMode=mode==='list'&&saved?.mode==='list'&&saved.items.length>0&&!items.length?'none':mode;
-  const needsNameplate=!inherited&&submissionMode!=='none';
+  const needsNameplate=!inherited&&mode!=='none';
   const uploading=nameplate.uploading||uploads.some(u=>u.state==='uploading')||attachments.uploading;
   useEffect(()=>{onUploading?.(uploading);return()=>onUploading?.(false);},[uploading,onUploading]);
   const busy=c.busy||uploading||nameplate.checking;
@@ -56,22 +59,27 @@ export function PartsRequirementDialog({controller:c,repairItems,accepting,onClo
     if(busy)return;
     setError('');if(stale){setError('工单或配件需求已更新，请关闭后重新打开核对');return;}
     if(uploads.length||attachments.uploads.length){setError('请等待照片上传完成，失败照片可重试或移除');return;}
-    if(!inherited&&submissionMode==='list'&&(!items.length||items.some(i=>!i.name.trim()||!i.quantity||!i.unit.trim()))){setError('请填写配件名称、数量和单位');return;}
+    if(!inherited&&mode==='list'&&(!items.length||items.some(i=>!i.name.trim()||!i.quantity||!i.unit.trim()))){setError('请填写配件名称、数量和单位');return;}
     if(!inherited&&mode==='photo'&&!photoIds.length){setError('请拍摄手写配件清单，或从相册选择');return;}
     if(needsNameplate) {
       try {if(!await nameplate.check()){setNameplateOpen(true);return;}}
       catch {setError('铭牌照片检查失败，请重试');return;}
     }
-    const requirement:PartsRequirement=inherited?task.partsRequirement!:{mode:submissionMode,items:submissionMode==='list'?items:[],photoIds:submissionMode==='photo'?photoIds:[],referencePhotoIds:submissionMode==='none'?[]:referencePhotoIds};
+    const requirement:PartsRequirement=inherited?task.partsRequirement!:{mode:mode,items:mode==='list'?items:[],photoIds:mode==='photo'?photoIds:[],referencePhotoIds:mode==='none'?[]:referencePhotoIds};
     if(await c.act({action:acceptingNow?'accept':'record-parts',partsRequirement:requirement}))onClose();
   }
   function remove(index:number) {
     if(busy||items[index]?.preparedAt||items[index]?.issuedAt)return;
-    const remaining=items.filter((_,i)=>i!==index);
-    setItems(remaining);setError('');
-    if(!remaining.length)setMode('none');
+    const remaining=rows.filter((_,i)=>i!==index);
+    setRows(remaining);setError('');
   }
-  function add(name='',unit='个'){setMode('list');setItems(rows=>rows.some(i=>name&&i.name===name)?rows:rows.length<100?[...rows,{name,quantity:1,unit}]:rows);}
+  function add(name='',unit='个') {
+    if(busy||rows.length>=100||name&&items.some(item=>item.name===name))return;
+    const row={id:createRequestId(),manual:!name,part:{name,quantity:1,unit}};
+    setRows(current=>[...current,row]);
+  }
+  const manualAdd=<Button aria-label="手动添加" type="dashed" className="parts-manual-add"
+    icon={<PlusOutlined/>} disabled={busy||items.length>=100} onClick={()=>add()}>手动添加</Button>;
   return <><FormDialog rootClassName="parts-requirement-modal" open title={accepting?'确认接单 · 登记所需配件':adding?'追加配件申请':saved?'修改本人配件需求':'向仓库申请领料'} okText={inherited?'确认接单并保留原领料记录':accepting?(mode==='none'?'接单并开始维修':'接单并提交配件需求'):adding?'提交补料':saved?'保存修改':task.repairRound?'提交返工领料':'发送仓库'} onOk={()=>void confirm()} confirmLoading={c.busy||nameplate.checking} okButtonProps={{disabled:busy||stale}} cancelButtonProps={{disabled:busy}} closable={!busy} mask={{closable:false}} onCancel={()=>{if(!busy)onClose();}}>
     <div className="parts-dialog-intro"><strong>{task.plate}</strong><span>{task.dispatchNo || task.orderId}</span>
       {repairItems.length>0?<section className="parts-dialog-projects" aria-labelledby="parts-dialog-projects-title">
@@ -88,13 +96,16 @@ export function PartsRequirementDialog({controller:c,repairItems,accepting,onClo
     {mode==='none'?<div className="parts-none-state"><CheckOutlined/><div><strong>本次维修无需配件</strong><p>后续需要时，可在维修任务中补充申请。</p></div></div>:null}
     {mode==='list'?<div className="parts-list-workflow">
       <section className="parts-selected" aria-label="已选配件">
-        <div className="parts-section-heading"><h3>配件清单 <span>{items.length} 项</span></h3><Button type="link" icon={<PlusOutlined/>} onClick={()=>add()} disabled={busy||items.length>=100}>手动添加</Button></div>
-        {items.length?<Table size="small" pagination={false} tableLayout="fixed" rowKey="key" dataSource={items.map((item,key)=>({...item,key}))} columns={[
-          {title:'配件名称',dataIndex:'name',render:(_,item)=><Input aria-label={`配件 ${item.key+1} 名称`} value={item.name} disabled={busy||Boolean(item.preparedAt||item.issuedAt)} maxLength={200} placeholder="配件名称" onChange={e=>setItems(rows=>rows.map((r,i)=>i===item.key?{...r,name:e.target.value}:r))}/>},
-          {title:'数量',width:82,render:(_,item)=><InputNumber aria-label={`配件 ${item.key+1} 数量`} min={0.01} max={99999} precision={2} controls={false} value={item.quantity} disabled={busy||Boolean(item.preparedAt||item.issuedAt)} onChange={v=>setItems(rows=>rows.map((r,i)=>i===item.key?{...r,quantity:v??0}:r))}/>},
-          {title:'单位',width:60,render:(_,item)=><Input aria-label={`配件 ${item.key+1} 单位`} value={item.unit} maxLength={20} disabled={busy||Boolean(item.preparedAt||item.issuedAt)} onChange={e=>setItems(rows=>rows.map((r,i)=>i===item.key?{...r,unit:e.target.value}:r))}/>},
+        <div className="parts-section-heading"><h3>配件清单 <span>{items.length} 项</span></h3></div>
+        {items.length?<Table size="small" pagination={false} tableLayout="fixed" rowKey="rowId"
+          dataSource={rows.map(({part,id,manual},key)=>({...part,key,rowId:id,manual}))}
+          columns={[
+          {title:'配件名称',dataIndex:'name',render:(_,item)=><Input aria-label={`配件 ${item.key+1} 名称`} value={item.name} autoFocus={item.manual&&!item.name} disabled={busy||Boolean(item.preparedAt||item.issuedAt)} maxLength={200} placeholder="配件名称" onChange={e=>edit(item.key,{name:e.target.value})}/>},
+          {title:'数量',width:82,render:(_,item)=><InputNumber aria-label={`配件 ${item.key+1} 数量`} min={0.01} max={99999} precision={2} controls={false} value={item.quantity} disabled={busy||Boolean(item.preparedAt||item.issuedAt)} onChange={v=>edit(item.key,{quantity:v??0})}/>},
+          {title:'单位',width:60,render:(_,item)=><Input aria-label={`配件 ${item.key+1} 单位`} value={item.unit} maxLength={20} disabled={busy||Boolean(item.preparedAt||item.issuedAt)} onChange={e=>edit(item.key,{unit:e.target.value})}/>},
           {title:'',width:44,render:(_,item)=><Button type="text" danger icon={<DeleteOutlined/>} aria-label={`移除配件 ${item.key+1}`} disabled={busy||Boolean(item.preparedAt||item.issuedAt)} onClick={()=>remove(item.key)}/>}
-        ]}/>:<div className="parts-empty-selection">从下方选择常用配件，或点击“手动添加”</div>}
+        ]}/>:null}
+        {manualAdd}
       </section>
       <section aria-label="常用配件"><div className="parts-section-heading"><h3>常用配件</h3><span>点击添加，可修改数量和单位</span></div>
         <Collapse className="parts-catalog" defaultActiveKey={['保养与耗材']} items={commonPartsGroups.map(group=>({key:group.label,label:group.label,extra:<span className="parts-catalog-count">{group.parts.length} 项</span>,children:<div className="parts-catalog-options">{group.parts.map(([name,unit])=>{const selected=items.some(item=>item.name===name);return <Button key={name} icon={selected?<CheckOutlined/>:<PlusOutlined/>} className={selected?'is-selected':''} onClick={()=>add(name,unit)} disabled={busy||selected||items.length>=100}>{name}</Button>;})}</div>}))}/>

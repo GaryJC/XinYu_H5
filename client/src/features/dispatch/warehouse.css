@@ -9,11 +9,12 @@
 .warehouse-order .ant-descriptions-item-label{width:76px;color:#788497;font-size:13px}
 .warehouse-order .ant-descriptions-item-content{font-size:13px;overflow-wrap:anywhere}
 .warehouse-order .ant-descriptions-row:last-child>td{padding-bottom:0}
-.warehouse-parts-applications{display:flex;flex-direction:column;gap:16px}
-.warehouse-parts-applications>h3{margin:0}
-.warehouse-parts-card.ant-card>.ant-card-head{min-height:64px;padding:12px 20px;border-bottom:1px solid #edf0f4}
-.warehouse-parts-card.ant-card>.ant-card-body{padding:20px!important}
-.warehouse-part-name{overflow-wrap:anywhere}
+.warehouse-parts-applications.ant-card>.ant-card-body{display:flex;flex-direction:column;gap:14px;padding:14px}
+.warehouse-parts-application{min-width:0}
+.warehouse-parts-application+.warehouse-parts-application{border-top:1px solid #e8ecf1;padding-top:14px}
+.warehouse-parts-application-heading{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px;margin-bottom:10px}
+.warehouse-part-name{display:flex;align-items:center;flex-wrap:wrap;gap:6px 8px;overflow-wrap:anywhere}
+.warehouse-part-name .ant-tag{flex:none;margin:0;padding:0 6px;white-space:nowrap}
 .warehouse-detail .ant-table-wrapper .ant-table-cell{padding:12px!important;font-size:13px}
 .warehouse-detail .ant-table-wrapper .ant-table-thead>tr>th{background:#f6f8fb;color:#657085;font-weight:500}
 .warehouse-audit-meta{display:flex;flex-wrap:wrap;justify-content:space-between;gap:6px 12px;margin-top:16px;color:#788497;font-size:12px;line-height:1.6}
@@ -32,13 +33,12 @@
 .warehouse-footer p{margin:0 0 10px;text-align:center;font-size:12px;color:#788497;line-height:1.5}
 .warehouse-footer .ant-btn{height:44px;font-weight:500}
 @media(max-width:575px){
+ .warehouse-detail .warehouse-parts-table.ant-table-wrapper .ant-table-cell{padding:10px 6px!important;overflow-wrap:anywhere}
  .warehouse-drawer .ant-drawer-body{padding:16px}
  .warehouse-drawer .ant-drawer-header{padding:16px}
  .warehouse-detail{gap:16px}
  .warehouse-order{padding:16px}
  .warehouse-order-heading h2{font-size:20px}
- .warehouse-parts-card.ant-card>.ant-card-head{padding:12px 16px}
- .warehouse-parts-card.ant-card>.ant-card-body{padding:16px!important}
  .warehouse-history.ant-collapse>.ant-collapse-item>.ant-collapse-header{padding:16px}
  .warehouse-history .ant-collapse-content-box{padding:0 16px 16px!important}
  .warehouse-drawer .ant-drawer-footer{padding-inline:16px}
@@ -51,12 +51,13 @@
 .warehouse-order-more.ant-collapse>.ant-collapse-item>.ant-collapse-header{padding:10px 0 0;font-size:13px;color:#788497}
 .warehouse-order-more .ant-collapse-content-box{padding:12px 0 0!important}
 .warehouse-parts-editor{display:flex;flex-direction:column;gap:12px;margin:16px 0}
+.warehouse-locked-part{display:grid;grid-template-columns:minmax(0,1fr) fit-content(35%) auto;align-items:center;gap:8px;overflow-wrap:anywhere}
+.warehouse-locked-part .ant-tag{margin:0}
 .warehouse-edit-row{padding:12px;border:1px solid #e8ecf1;border-radius:8px}
 .warehouse-edit-quantity{display:flex;gap:8px;margin-top:10px}
 .warehouse-edit-quantity>.ant-input-number{flex:1;min-width:0}
 .warehouse-edit-quantity>.ant-input{width:70px}
 
-.warehouse-filters{display:flex;flex-direction:column;gap:12px;margin-bottom:16px}
 .warehouse-request-card{cursor:pointer}
 .warehouse-request-card:hover{border-color:#91caff}
 .warehouse-request-card:focus-visible{outline:2px solid #1677ff;outline-offset:3px}
@@ -69,43 +70,126 @@
 .warehouse-vehicle-info .ant-descriptions-item-content{min-width:0;overflow-wrap:anywhere;white-space:pre-wrap}
 .warehouse-vehicle-info .ant-descriptions-item-label{white-space:nowrap}
 
-.warehouse-identifiers{display:flex;flex-direction:column;gap:8px;margin:14px 0 18px}
+.warehouse-identifiers{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin:12px 0}
 .warehouse-identifier{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px 14px;background:#eff6ff;border:1px solid #c7ddfc;border-radius:10px}
 .warehouse-identifier>div{display:flex;flex-direction:column;gap:6px;min-width:0}
 .warehouse-identifier span{font-size:12px;color:#53729a}
 .warehouse-identifier strong{font-size:20px;line-height:1.4;font-weight:700;color:#164c8b;overflow-wrap:anywhere;user-select:text}
 .warehouse-identifiers .warehouse-dispatch-number{margin:0}
-.warehouse-order-more{margin-bottom:16px}
-.warehouse-repair-items{margin:16px 0}
-.warehouse-detail>.warehouse-repair-items{margin:0}
-.warehouse-repair-items ol{margin:0;padding-left:24px}
-.warehouse-repair-items li{padding:8px 0 8px 4px;line-height:1.6;overflow-wrap:anywhere}
-.warehouse-repair-items li+li{border-top:1px solid #edf0f4}
+.warehouse-order-more{margin:10px 0 12px}
+.warehouse-order .vehicle-nameplate-heading{min-height:0;margin-bottom:6px}
+.warehouse-order .vehicle-nameplate>p{margin-bottom:10px}
 
-.warehouse-sort{display:flex;align-items:center;gap:12px;color:#657085;font-size:13px}
 .warehouse-sort .ant-select{flex:1;max-width:240px;min-width:0}
 
-.parts-preparation-dialog.ant-modal{top:16px;padding-bottom:16px}
-.parts-preparation-dialog .ant-modal-container{max-height:none}
-.parts-preparation-dialog .ant-modal-body{overflow:visible}
-.parts-preparation-meta{margin:0 0 8px;color:#657085;font-size:12px;overflow-wrap:anywhere}
-.parts-preparation-hint{margin:0 0 12px;color:#657085;line-height:1.6;font-size:13px}
-.parts-preparation-select-all{padding:12px 0;border-bottom:1px solid #e8ecf1}
-.parts-preparation-list{overflow:visible}
-.parts-preparation-group{padding:16px 0}
-.parts-preparation-group+.parts-preparation-group{border-top:1px solid #e8ecf1}
-.parts-preparation-group-heading{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:12px;margin-bottom:12px}
-.parts-preparation-group-heading strong{min-width:0;overflow-wrap:anywhere}
-.parts-preparation-group-heading small{display:block;margin-top:4px;color:#788497;font-size:12px;font-weight:400}
-.parts-preparation-item{padding:12px;border:1px solid #e8ecf1;border-radius:8px}
-.parts-preparation-item+.parts-preparation-item{margin-top:8px}
-.parts-preparation-item p{margin:8px 0 0;color:#657085;font-size:12px}
-.parts-preparation-recipient{display:flex;align-items:center;gap:12px;margin-top:10px;font-size:12px;color:#657085}
+.warehouse-order-heading h2{font-size:17px;flex:0 1 auto}
+.warehouse-order-heading .warehouse-open-order{margin-left:auto}
+.warehouse-identifiers>div{min-width:0;padding:10px;gap:4px}
+.warehouse-identifiers strong{font-size:16px}
+.warehouse-identifiers .warehouse-identifier:nth-child(2){grid-column:1/-1;grid-row:2;background:#f6f8fb;border-color:#edf0f4}
+.warehouse-identifiers .warehouse-identifier:nth-child(2)>div{flex-direction:row;align-items:center;gap:12px}
+.warehouse-identifiers .warehouse-identifier:nth-child(2) span{white-space:nowrap}
+.warehouse-identifiers .warehouse-identifier:nth-child(2) strong{font-size:14px}
+.warehouse-order-more .ant-collapse-header{align-items:center!important;padding:9px 0!important}
+.warehouse-order-more .ant-collapse-item{border-top:1px solid #edf0f4}
+.warehouse-progress{margin:8px 0 0;color:#176543;font-size:13px}
+.warehouse-drawer .warehouse-footer{display:flex;align-items:center;gap:12px}
+.warehouse-footer p{flex:1;margin:0;text-align:left;color:#52647b;font-size:13px}
+.warehouse-footer .ant-btn.ant-btn-block{width:auto;min-width:40%}
+.parts-preparation-dialog.ant-modal{top:12px;padding-bottom:12px}
+.parts-preparation-dialog .ant-modal-container{
+ display:flex;flex-direction:column;max-height:calc(100vh - 24px);max-height:calc(100dvh - 24px);
+ padding:0;overflow:hidden
+}
+.parts-preparation-dialog .ant-modal-header{margin:0;padding:16px 20px;flex:none}
+.parts-preparation-dialog .ant-modal-body{min-height:0;overflow-y:auto;overscroll-behavior:contain;background:#f5f7fb;padding:0 16px 16px}
+.parts-preparation-dialog .ant-modal-footer{margin:0;padding:12px 16px max(12px,env(safe-area-inset-bottom));flex:none;border-top:1px solid #e7ecf3}
+.parts-preparation-meta,.parts-preparation-select-all,.parts-preparation-group-heading,.parts-preparation-footer>div{
+ display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap
+}
+.parts-preparation-meta{padding:12px 0;color:#52647b;overflow-wrap:anywhere}
+.parts-preparation-meta strong{font-size:16px;color:#20314b}
+.parts-preparation-select-all{padding:10px 12px;background:#e8f1ff;border-radius:10px;margin-bottom:12px;color:#185abd;font-size:13px}
+.parts-preparation-list{display:grid;grid-template-columns:minmax(0,1fr);gap:12px}
+.parts-preparation-group{background:white;border:1px solid #e1e7ef;border-radius:12px;overflow:hidden}
+.parts-preparation-group-heading{padding:12px 14px}
+.parts-preparation-group-heading strong{overflow-wrap:anywhere;font-size:15px}
+.parts-preparation-group-heading small{display:block;font-size:12px;color:#63738a;font-weight:400;margin-top:2px}
+.parts-preparation-item{padding:10px 14px;border-top:1px solid #edf0f5;overflow-wrap:anywhere}
+.parts-preparation-item:not(.preparation-line){display:grid;gap:12px;grid-template-columns:minmax(0,1fr)}
+.parts-preparation-item:not(.preparation-line) .ant-btn{white-space:normal;height:auto;min-height:40px}
+.preparation-line{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,44%);gap:14px;align-items:center}
+.preparation-line[data-selected=true]{background:#eef5ff}
+.preparation-line>.ant-checkbox-wrapper{min-width:0;align-items:center;min-height:36px}
+.preparation-line>.ant-checkbox-wrapper>span:last-child{display:flex;flex:1;min-width:0;justify-content:space-between;gap:6px;padding-right:0;align-items:center}
+.preparation-line strong{flex:none;max-width:48%;font-size:13px}
+.preparation-line p{margin:0;font-size:13px;color:#53647c}
+.parts-preparation-recipient{display:flex;align-items:center;gap:8px;font-size:12px;color:#63738a}
 .parts-preparation-recipient .ant-select{flex:1;min-width:0}
-.parts-preparation-footer{display:flex;flex-direction:column;gap:10px;padding-top:8px;border-top:1px solid #e8ecf1}
-.parts-preparation-footer>span{text-align:left;color:#657085;font-size:13px}
-.parts-preparation-footer>div{display:flex;justify-content:flex-end;gap:8px}
-.parts-preparation-footer>div>.ant-btn+.ant-btn{margin:0}
-@media(max-width:575px){.parts-preparation-footer>div>.ant-btn-primary{flex:1;min-width:0}.parts-preparation-footer .ant-btn{height:44px}}
+.parts-preparation-footer>div{justify-content:flex-end}
+.parts-preparation-footer>div>.ant-btn{margin:0!important;height:42px}
+@media(max-width:575px){
+ .warehouse-drawer .ant-drawer-body{padding:12px}
+ .warehouse-detail{gap:12px}
+ .warehouse-parts-applications.ant-card>.ant-card-body{padding:10px}
+ .warehouse-order{padding:12px}
+ .warehouse-order-heading{gap:6px}
+ .warehouse-identifiers{grid-template-columns:minmax(0,42fr) minmax(0,58fr)}
+ .warehouse-identifiers>div{padding:8px}
+ .warehouse-identifiers strong{font-size:14px}
+ .parts-preparation-dialog .ant-modal-body{padding:0 10px 12px}
+ .parts-preparation-dialog .ant-modal-header{padding:14px}
+ .parts-preparation-dialog .ant-modal-footer{padding-inline:10px}
+ .parts-preparation-footer .ant-btn-primary{flex:1;white-space:normal;min-width:0;padding-inline:6px}
+ .parts-preparation-item,.parts-preparation-group-heading{padding:10px 12px}
+ .preparation-line{grid-template-columns:minmax(0,1fr);gap:6px}
+ .preparation-line>.ant-checkbox-wrapper{min-height:28px}
+ .parts-preparation-recipient,.preparation-line p{margin-left:24px}
+ .parts-preparation-recipient .ant-select{min-height:36px}
+}
 
-.warehouse-open-order{margin-top:16px}
+.warehouse-page.dispatch-page{gap:12px}
+.warehouse-request-list{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,360px),1fr));gap:12px}
+.warehouse-request-list:empty{display:none}
+.warehouse-request-card.ant-card>.ant-card-body{padding:14px 16px;display:grid;grid-template-columns:minmax(0,1fr);gap:10px}
+.warehouse-request-card.ant-card>.ant-card-body::before,.warehouse-request-card.ant-card>.ant-card-body::after{display:none}
+.warehouse-request-top,.warehouse-request-meta{display:flex;align-items:center;justify-content:space-between;gap:6px 12px;flex-wrap:wrap}
+.warehouse-plate,.warehouse-request-meta>span{display:flex;align-items:center;gap:6px;overflow-wrap:anywhere;min-width:0}
+.warehouse-plate strong{font-size:19px;line-height:1.4;letter-spacing:.3px;color:#192e4b}
+.warehouse-request-top .ant-tag{margin:0;padding:2px 8px;font-size:12px;line-height:20px;border-radius:6px}
+.warehouse-request-codes{border-radius:9px;background:#f5f7fb;padding:2px 12px;color:#697990;font-size:13px}
+.warehouse-request-codes>div{display:grid;grid-template-columns:3em minmax(0,1fr) 24px;align-items:center;gap:12px;min-height:42px;padding:5px 0}
+.warehouse-request-codes>div+div{border-top:1px solid #e5eaf1}
+.warehouse-request-codes b{font-weight:600;color:#273c57;font-size:14px;overflow-wrap:anywhere;font-variant-numeric:tabular-nums}
+.warehouse-request-meta{color:#63748b;font-size:12px}
+.warehouse-request-meta>span{font-size:13px;color:#40536d}
+.warehouse-request-meta svg{color:#72839c;flex:none}
+.warehouse-filters{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:10px;align-items:center}
+.warehouse-sort .ant-select{width:128px}
+.warehouse-page .repair-task-tabs{grid-column:1/-1}
+@media(max-width:575px){
+ .warehouse-request-card.ant-card>.ant-card-body{padding:12px 14px}
+ .warehouse-page .warehouse-filters{gap:8px}
+ .warehouse-request-codes{padding-inline:10px}
+ .warehouse-request-codes>div{gap:8px}
+ .warehouse-page .repair-task-tabs .ant-segmented-item-label{white-space:normal;padding-inline:2px;line-height:1.4;min-height:44px}
+}
+@media(max-width:420px){
+ .warehouse-filters{grid-template-columns:minmax(0,1fr)}
+ .warehouse-page .warehouse-sort .ant-select{width:100%}
+}
+.warehouse-applicant{display:flex;min-width:0;font-weight:600;overflow-wrap:anywhere;align-items:center;flex-wrap:wrap;gap:6px 10px}
+.warehouse-applicant .repair-context{font-weight:400}
+.warehouse-repair-items.ant-card>.ant-card-body{padding:14px!important}
+.warehouse-repair-group+.warehouse-repair-group{margin-top:14px}
+.warehouse-repair-group header{display:flex;flex-wrap:wrap;align-items:center;gap:6px 8px;padding:10px 12px;background:#f3f6fb;border-radius:8px}
+.warehouse-repair-group header strong{min-width:0;overflow-wrap:anywhere;color:#243957;font-size:15px}
+.warehouse-repair-group header>span:not(.ant-tag){white-space:nowrap;color:#60738b;font-size:13px}
+.warehouse-repair-status-summary{display:flex;flex:0 0 100%;flex-wrap:wrap;gap:4px 12px;color:#52657d;font-size:13px}
+.warehouse-repair-group li>span:not(.ant-tag){min-width:0}
+.warehouse-repair-group .ant-tag{margin:0 0 0 auto;flex:none}
+.warehouse-repair-group ol{counter-reset:repair;list-style:none;margin:0;padding:0 8px}
+.warehouse-repair-group li{counter-increment:repair;display:flex;gap:10px;align-items:flex-start;padding:10px 0;line-height:22px;overflow-wrap:anywhere}
+.warehouse-repair-group li::before{content:counter(repair,decimal-leading-zero);color:#75869f;font-size:12px;font-variant-numeric:tabular-nums}
+.warehouse-repair-group li+li{border-top:1px solid #edf0f4}
+.warehouse-repair-group>.ant-btn{min-height:40px;font-size:13px}

@@ -3,7 +3,7 @@ import {selectSingleVehicleLicense,assertLicenseReuseIdentity} from './vehicleLi
 import { hasRole, hasAnyRole } from "../../shared/roles.mjs";
 import { HttpError } from "../http/HttpError.mjs";
 import { assertPaperPhotoIds } from "./paperOrderRepository.mjs";
-import { preRepairPhotoIds } from "../domain/preRepairPhotos.mjs";
+import { assertRequiredPhotosRetained, preRepairPhotoIds } from "../domain/preRepairPhotos.mjs";
 
 const slots = {
   vehicleLicense: { kind: "vehicle_license", label: "行驶证照片" },
@@ -31,6 +31,7 @@ export async function updateWorkOrderPhoto(client, id, input, actor) {
   if ((inspection.replacedPhotoIds || []).includes(file.id)) throw new HttpError(409, "不能复用已替换的历史照片，请重新上传");
   if (input.slot === "vehicleLicense") {assertLicenseReuseIdentity(file,order.vehicle_vin);inspection.vehicleLicenseFileId = file.id;}
   if (input.replaceFileId) {
+    assertRequiredPhotosRetained(order, [input.replaceFileId], input.slot);
     const {rows: previousFiles} = await client.query("select * from files where id=$1 and order_id=$2", [input.replaceFileId, id]);
     const previous = previousFiles[0];
     if (!previous || !(previous.kind === slot.kind || input.slot === "other" && previous.kind === "damage_photo"))
@@ -87,6 +88,7 @@ export async function removeWorkOrderPhotos(client, id, input, actor) {
   }
   const order = await lockPhotoOrder(client, id, actor);
   const inspection = { ...(order.inspection || {}) };
+  assertRequiredPhotosRetained(order, ids);
   const { rows: files } = await client.query("select * from files where id=any($1::text[]) and order_id=$2 for update", [ids, id]);
   const allowedKinds = new Set(Object.values(slots).map(slot => slot.kind).concat("damage_photo"));
   if (files.length !== ids.length || files.some(file => !allowedKinds.has(file.kind)

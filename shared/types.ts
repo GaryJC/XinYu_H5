@@ -461,7 +461,7 @@ export type DispatchItem = {
   startAt?: string; finishAt?: string; startedBy?: string; finishedBy?: string;
   inspectorName?: string; inspectedBy?: string; inspectedAt?: string; completionRecordedAt?: string; pickedAt?: string; rejectionReason?: string; rejectionRequestId?: string; rejectionActorId?: string; reviewRequestId?: string; reviewActorId?: string;
 };
-export type RepairPhotoDeleteRequest = { fileIds: string[] };
+export type RepairPhotoDeleteRequest = { fileIds: string[]; purpose?: 'supplement' };
 export type RepairPhotoDeleteResponse = { ids: string[] };
 export type RepairPhotoUploadRequest = {requestId:string;fileName:string;mimeType:string;imageBase64:string;repairRound?:number;purpose?:"progress"|"parts"|"completed"|"nameplate"|"supplement"};
 export type VehicleNameplateEnsureRequest = {requestId:string;repairRound:number};

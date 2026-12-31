@@ -30,7 +30,7 @@ test('rejects duplicate, already issued, invalid, unauthorized and stale selecti
  assert.throws(()=>act(original,{partsIssue:[{index:0,recipientId:'a'}]},a),e=>e.status===403);
  assert.throws(()=>act({...original,partsRequirement:{...parts(),preparedAt:'ready'}},{}),/逐项确认/);
  assert.throws(()=>act({...original,partsRequirement:{mode:'photo',photoIds:['photo'],items:[]}},{partsIssue:[{index:0,recipientId:'a'}]}),/整理为配件明细/);
- assert.throws(()=>act(first,{action:'edit-parts',partsRequirement:{mode:'none'}}),/部分处理/);
+ assert.throws(()=>act(first,{action:'edit-parts',partsRequirement:{mode:'none'}}),/已备齐或已出库/);
  const separate=act(first,{action:'record-parts',partsRequirement:{mode:'none'}},a);assert.deepEqual(separate.partsRequirement,first.partsRequirement);
  const personal={...first,partsRequirement:undefined,partsRequests:[{...first.partsRequirement,ownerId:'a',ownerName:a.name}]};
  assert.throws(()=>act(personal,{action:'record-parts',partsRequirement:{mode:'none'}},a),/已备齐或已出库/);
@@ -67,4 +67,30 @@ test('editing pending lines preserves partial issue and can remove the last unne
  const completed=act(edited,{action:'record-parts',partsRequirement:{mode:'list',items:[saved.items[0]]}},a);
  assert.equal(completed.partsRequests[0].issuedAt,saved.items[0].issuedAt);assert.equal(completed.partsRequests[0].issuedBy,w.id);
  assert.equal(completed.items[0].status,'维修中');assert.equal(completed.items[1].status,'待开工');
+});
+
+for(const issued of [false,true])test(`warehouse edits pending lines while preserving ${issued?'issued':'prepared'} items and other owners`,()=>{
+ const original=task();
+ delete original.partsRequirement;
+ original.partsRequests=[{...parts(),ownerId:'a',ownerName:a.name,batch:2},{...parts(),ownerId:'b',ownerName:b.name}];
+ const first=act(original,{partsOwnerId:'a',...(issued?{partsIssue:[{index:1,recipientId:'a'}]}:{action:'confirm-parts',partsPreparation:[{index:1,recipientId:'a'}]})});
+ const own=t=>t.partsRequests.find(p=>p.ownerId==='a');
+ const locked=own(first).items[1];
+ const edit=(t,items)=>act(t,{action:'edit-parts',partsOwnerId:'a',partsRequirement:{mode:'list',items}});
+ const changed={...parts().items[0],quantity:3,preparedAt:'fake'};
+ const added={name:'垫圈',quantity:2,unit:'个',issuedAt:'fake'};
+ for(const patch of [{quantity:5},{name:'改名'},{unit:'箱'}])
+   assert.throws(()=>edit(first,[changed,{...locked,...patch}]),/已备齐或已出库/);
+ assert.throws(()=>edit(first,[changed]),/已备齐或已出库/);
+ const updated=edit(first,[changed,{...locked,recipientId:'b'},added]);
+ assert.deepEqual(own(updated).items,[{...parts().items[0],quantity:3},locked,{name:'垫圈',quantity:2,unit:'个'}]);
+ assert.equal(own(updated).batch,2);
+ assert.equal(own(updated).preparedAt,undefined);
+ assert.deepEqual(updated.partsRequests.find(p=>p.ownerId==='b'),original.partsRequests[1]);
+ const removed=edit(updated,[locked,added]);
+ assert.deepEqual(own(removed).items[0],locked);
+ const done=edit(removed,[locked]);
+ assert.ok(own(done).preparedAt);
+ assert.equal(own(done).issuedAt,locked.issuedAt);
+ assert.throws(()=>edit(done,[locked,added]),/已完成/);
 });

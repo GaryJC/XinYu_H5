@@ -17,10 +17,10 @@ import { CustomerVehicleUpdateTag } from '../customer-vehicle-update/CustomerVeh
 import { SubmittedOrderPhotos } from '../work-order-photos/SubmittedOrderPhotos';
 import { workOrderDisplayStatus } from '../work-orders/domain/workOrderDomain';
 import { LegacySyncStatusChip, StatusChip } from '../../shared/ui/Status';
-export function OrderDetail({ order, isMobile, user, onUpdated, onOpenRepairs, repairPhotos }: {
-  order: WorkOrder; isMobile: boolean; user?: UserProfile; onUpdated:(order:WorkOrder)=>void; onOpenRepairs?:()=>void;
+export function OrderDetail({ order, isMobile, user, onUpdated, onOpenRepairs, repairPhotos, readOnlyPhotos }: {
+  order: WorkOrder; isMobile: boolean; user?: UserProfile; onOpenRepairs?:()=>void;
   repairPhotos?: { user?: UserProfile; dispatch: DispatchDetail; refresh:()=>Promise<void> }
-}) {
+} & ({onUpdated:(order:WorkOrder)=>void; readOnlyPhotos?:never} | {onUpdated?:never; readOnlyPhotos:ReactNode})) {
   const photoUser=repairPhotos?.user??user;
   const photoTask=repairPhotos?.dispatch.task??{shopId:order.shop.id,stage:order.dispatchStage,orderStatus:order.status};
   const photoSection=photoUser&&canSupplementRepairPhotos(photoTask,photoUser)&&<OrderRepairPhotos key={order.id} order={order}
@@ -33,8 +33,10 @@ export function OrderDetail({ order, isMobile, user, onUpdated, onOpenRepairs, r
       {key:"advisor",label:"服务顾问",children:order.advisor},
       {key:"created",label:"创建时间",children:order.createdAt}
     ]}/></section>
-    <SubmittedOrderPhotos order={order} user={user} onUpdated={onUpdated} section="other"/>
-    <CustomerSignatureSection order={order} user={user} onUpdated={onUpdated}/>
+    {onUpdated ? <>
+      <SubmittedOrderPhotos order={order} user={user} onUpdated={onUpdated} section="other"/>
+      <CustomerSignatureSection order={order} user={user} onUpdated={onUpdated}/>
+    </> : readOnlyPhotos}
   </div>;
   const signatures = Object.entries(order.signatures).map(([type, name]) => `${type}: ${name}`).join("；") || "-";
   const descriptions = [
@@ -82,9 +84,11 @@ export function OrderDetail({ order, isMobile, user, onUpdated, onOpenRepairs, r
         <h3><Wallet size={18} aria-hidden="true" />费用与签字</h3>
         <Descriptions className="archive-descriptions" layout="vertical" size="small" column={2} items={descriptions.filter(item => ['oldParts', 'feeNote', 'signatures'].includes(item.key))} />
       </section>
-      <SubmittedOrderPhotos order={order} user={user} onUpdated={onUpdated}/>
-      <CustomerSignatureSection order={order} user={user} onUpdated={onUpdated}/>
-      {isMobile ? <MobileOrderRecords order={order} /> : <DesktopOrderRecords order={order} />}
+      {onUpdated ? <>
+        <SubmittedOrderPhotos order={order} user={user} onUpdated={onUpdated}/>
+        <CustomerSignatureSection order={order} user={user} onUpdated={onUpdated}/>
+        {isMobile ? <MobileOrderRecords order={order} /> : <DesktopOrderRecords order={order} />}
+      </> : readOnlyPhotos}
     </div>
   );
 }

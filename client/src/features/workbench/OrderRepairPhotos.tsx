@@ -31,5 +31,5 @@ export function OrderRepairPhotos({order,user,dispatch,refreshOverview}:{
     else setDetail(await dispatchApi.detail(id));
   }
   return <RepairPhotoPanel controller={{detail:data,busy:false,refreshDetail}} user={user}
-    className="workbench-detail-group" editable canDelete={false} supplementary/>;
+    className="workbench-detail-group" editable supplementary/>;
 }

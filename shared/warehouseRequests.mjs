@@ -10,7 +10,9 @@ export function canProcessParts(task) {
 }
 export function matchesPartsStatus(task,status) {
   if(status==='all')return Boolean(task.partsRequirement && task.partsRequirement.mode!=='none');
-  return (['待备料','部分备齐'].includes(status)?canProcessParts(task):true) && partsStatus(task.partsRequirement)===status;
+  if(status==='待备料')return canProcessParts(task);
+  if(status==='部分备齐'&&!canProcessParts(task))return false;
+  return partsStatus(task.partsRequirement)===status;
 }
 export function sortWarehouseRequests(tasks,order = 'newest') {
   const time=task=>Date.parse(task.partsRequirement?.recordedAt||'');

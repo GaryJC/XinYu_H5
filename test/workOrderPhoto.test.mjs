@@ -103,8 +103,22 @@ function deletionFixture(options = {}) {
   return base;
 }
 
-test("batch deletion clears only selected photo slots and retains files with audit history", async () => {
-  const {client,calls,order} = deletionFixture();
+test("mandatory angles reject direct and mixed deletion but allow same-angle replacement", async () => {
+  for (const [slot, id] of [["front45","old-front"],["rear45","rear"]]) {
+    const {client,calls} = deletionFixture({previous:{id}});
+    for (const fileIds of [[id],["old-extra",id]]) {
+      await assert.rejects(()=>removeWorkOrderPhotos(client,"order1",{fileIds},actor), /只能替换/);
+    }
+    await assert.rejects(()=>updateWorkOrderPhoto(client,"order1",{slot:"mileage",fileId:"new",replaceFileId:id},actor), /只能替换/);
+    assert.ok(!calls.some(c=>/^(update|insert)/.test(c.query)));
+    await updateWorkOrderPhoto(client,"order1",{slot,fileId:"new",replaceFileId:id},actor);
+    assert.equal(changedInspection(calls).preRepairPhotos[slot],"new");
+    assert.deepEqual(changedInspection(calls).replacedPhotoIds,[id]);
+  }
+});
+
+test("paper orders allow batch deletion of optional angles and extras with audit history", async () => {
+  const {client,calls,order} = deletionFixture({order:{paper_order:{mode:"pending",photoIds:["paper1"]}}});
   await removeWorkOrderPhotos(client,"order1",{fileIds:["old-front","old-extra"]},actor);
   const inspection = changedInspection(calls);
   assert.equal(inspection.preRepairPhotos.front45,undefined);

@@ -23,7 +23,6 @@ export function VehicleNameplatePhotos({files,currentId,onUpload,disabled=false,
   {!current&&onUpload&&historyLoading?<p role="status">正在加载这辆车的铭牌…</p>:null}
   {!current&&onUpload&&historyError?<Alert type="warning" showIcon title="历史铭牌暂时无法加载" description="可重试查询，或直接拍摄新照片。" action={<Button disabled={disabled||uploading} onClick={onReloadHistory}>重试查询</Button>}/>:null}
   {current?<div className="vehicle-nameplate-preview"><AuthenticatedImage key={current.id} fileId={current.id} alt="车辆铭牌照片" width="100%" height={200}/></div>:picker||<p>尚未上传车辆铭牌照片</p>}
-  {current&&onUpload?<p className="dispatch-muted">重新上传会替换该车保存的铭牌，后续维修自动沿用新照片，并通知仓管。</p>:null}
   {error?<Alert type="error" showIcon title={error}/>:null}
  </section>;
 }

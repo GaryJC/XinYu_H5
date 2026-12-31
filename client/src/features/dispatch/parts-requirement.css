@@ -18,12 +18,15 @@
 .parts-section-heading>span{min-width:0;font-size:12px;color:#788497;white-space:normal;overflow-wrap:anywhere;text-align:right}
 .parts-section-heading .ant-btn{font-size:13px;padding-inline:0;min-height:32px}
 .parts-selected .ant-table-cell{padding:8px 4px!important;font-size:12px}
+.parts-selected .ant-table-tbody>tr>td:last-child{padding-inline:0!important}
 .parts-selected .ant-table-thead>tr>th{color:#657085;background:#f5f7fa;font-weight:500}
 .parts-selected .ant-input,.parts-selected .ant-input-number{width:100%;font-size:14px;border-radius:6px;min-height:38px}
 .parts-selected .ant-input-number-input{padding-inline:8px;height:36px}
 .parts-selected .ant-btn{padding:4px;width:28px;min-width:28px;height:38px}
-.parts-selected .parts-section-heading .ant-btn{width:auto;padding:0}
-.parts-empty-selection{padding:22px 12px;border:1px dashed #dce2ea;background:#fafbfd;border-radius:8px;color:#788497;text-align:center;font-size:13px;line-height:1.7}
+.parts-selected .ant-table-wrapper + .parts-manual-add{margin-top:12px}
+.parts-selected .parts-manual-add.ant-btn{width:100%;min-height:56px;padding:12px;border-radius:8px;font-size:14px}
+.parts-selected .parts-manual-add.ant-btn:not(:disabled){color:#175cd3;border-color:#9cbdf3;background:#f5f9ff}
+.parts-selected .parts-manual-add.ant-btn:not(:disabled):is(:hover,:active){background:#eaf2ff;border-color:#3778dc}
 .parts-catalog.ant-collapse{background:#fff;border-color:#e8ecf1;min-width:0;max-width:100%;box-sizing:border-box}
 .parts-catalog .ant-collapse-item,.parts-catalog .ant-collapse-panel,.parts-catalog .ant-collapse-body{min-width:0;max-width:100%;box-sizing:border-box}
 .parts-catalog .ant-collapse-header{font-size:13px;align-items:center!important;padding:12px 14px!important}

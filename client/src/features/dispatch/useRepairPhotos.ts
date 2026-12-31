@@ -33,7 +33,7 @@ export function useRepairPhotos(controller:RepairPhotoController,onBlocked?: (bl
     const session=generation.current;
     deletingRef.current=true;setDeleting(true);setError('');
     try {
-      await dispatchApi.deletePhotos(orderId,{fileIds:ids});
+      await dispatchApi.deletePhotos(orderId,{fileIds:ids,purpose:purpose==='supplement'?'supplement':undefined});
       if(!mounted.current || session!==generation.current)return false;
       await controller.refreshDetail();
       return mounted.current && session===generation.current;

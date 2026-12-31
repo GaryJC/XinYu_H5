@@ -141,7 +141,7 @@ export function DispatchTaskDetail({controller,user,readyForFocus=true}:{control
     <TaskPartsSummary task={task}/>
     {(outsourced||externalOpen)&&waitingForParts?<Alert type="info" showIcon title="配件尚未全部备齐，请等待仓库确认后再开工或登记完工。"/>:null}
     {owner||partsApplicant||controller.manager||canSupplementPhotos?<RepairPhotoPanel user={user} controller={controller}
-      editable={canManagePhotos||canSupplementPhotos} canDelete={canManagePhotos}
+      editable={canManagePhotos||canSupplementPhotos} canDelete={canManagePhotos||(!controller.readOnly&&canSupplementPhotos)}
       supplementary={!canManagePhotos&&canSupplementPhotos} onBlocked={setPhotoBlocked}/>:null}
     {(mayRecordExternalParts||partsApplicant&&['待开工','维修中','暂停','回审'].includes(task.stage))&&!unsigned&&!task.needsReview?<Button onClick={()=>setPartsDialog(true)} disabled={controller.busy}>{(task.partsRequirement?.issuedAt||task.partsRequirement?.preparedAt)?(externalApplicant?"追加外包配件申请":"追加配件申请"):(externalApplicant?"外包配件需求":"补充／修改配件需求")}</Button>:null}
     {files.length?<><h3>维修附件</h3><Space wrap>{files.map(file=>file.mimeType.startsWith('image/')?<AuthenticatedImage key={file.id} fileId={file.id} alt={file.originalName} width={140} height={100}/>:<Button key={file.id} onClick={()=>void openFile(file.id,file.originalName)}>{file.originalName}</Button>)}</Space></>:null}

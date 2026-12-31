@@ -293,14 +293,13 @@ export function applyDispatchAction(task, input, actor, people, now = new Date()
       if(input.partsRequirement?.mode==='photo')fail('请将配件整理为明细，或选择无需配件',400);
     } else requirePartsApplicant();
     stage('待开工','维修中','暂停','回审');
-    if(action==='edit-parts'&&task.partsRequirement?.items?.some(i=>i.issuedAt||i.preparedAt)&&!task.partsRequirement.issuedAt&&!task.partsRequirement.preparedAt)fail('本批已部分处理，不能修改申请，请先完成剩余备料');
     next.partsRequirement={...validatePartsRequirement(input.partsRequirement),applicantId:action==='edit-parts'?(task.partsRequirement?.applicantId||task.partsRequirement?.ownerId||task.partsRequirement?.recordedBy):actor.id,applicantName:action==='edit-parts'?(task.partsRequirement?.applicantName||task.partsRequirement?.ownerName||task.partsRequirement?.recordedName):actor.name,recordedBy:actor.id,recordedName:actor.name,recordedAt:now,revision:task.version+1};
     if(action==='edit-parts') {
       if(input.partsRequirement.referencePhotoIds===undefined&&next.partsRequirement.mode!=='none'&&task.partsRequirement?.referencePhotoIds?.length)next.partsRequirement.referencePhotoIds=[...task.partsRequirement.referencePhotoIds];
       const sourcePhotoIds=task.partsRequirement?.mode==='photo'?task.partsRequirement.photoIds:task.partsRequirement?.sourcePhotoIds;
       if(sourcePhotoIds?.length)next.partsRequirement.sourcePhotoIds=[...sourcePhotoIds];
     }
-    if(action==='record-parts'&&!task.partsRequirement?.preparedAt&&!task.partsRequirement?.issuedAt&&task.partsRequirement?.items?.some(item=>item.preparedAt||item.issuedAt)) {
+    if(!task.partsRequirement?.preparedAt&&!task.partsRequirement?.issuedAt&&task.partsRequirement?.items?.some(item=>item.preparedAt||item.issuedAt)) {
       preserveHandledParts(task.partsRequirement,next.partsRequirement);
       const latestHandled=next.partsRequirement.items.filter(item=>item.preparedAt||item.issuedAt).reduce((a,b)=>(a.preparedAt||a.issuedAt)>(b.preparedAt||b.issuedAt)?a:b);
       next.partsRequirement=prepareParts(next,{partsPreparation:[]},{id:latestHandled.preparedBy||latestHandled.issuedBy,name:latestHandled.preparedName||latestHandled.issuedName},people,latestHandled.preparedAt||latestHandled.issuedAt,recipientScope);

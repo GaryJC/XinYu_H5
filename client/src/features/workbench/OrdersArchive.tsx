@@ -8,7 +8,7 @@ const ArchiveOrderTable=lazy(()=>import("./ArchiveOrderTable").then(m=>({default
 import { lazy } from "../../shared/ui/recoverableLazy";
 import { workOrderApi } from "../work-orders/api/workOrderApi";
 import type { WorkOrderListItem } from "../../../../shared/types";
-import { useDetailScrollLock } from '../../shared/ui/useDetailScrollLock';
+import { OrderDetailModal } from './OrderDetailModal';
 import { ListPagination } from '../../shared/ui/ListPagination';
 import { OrderLegacySyncStatus } from "./OrderLegacySyncStatus";
 const OrderDetail=lazy(()=>import("./OrderDetail").then(m=>({default:m.OrderDetail})));
@@ -31,7 +31,7 @@ import { workOrderDisplayStatus } from "../work-orders/domain/workOrderDomain";
 const QuickDispatchDialog=lazy(()=>import("../dispatch/QuickDispatchDialog").then(m=>({default:m.QuickDispatchDialog})));
 import { dispatchEnabled } from "../dispatch/dispatchAvailability";
 import { Suspense, useEffect, useRef, useState } from "react";
-import { Alert, Button, Card, Empty, Grid, Input, Modal, Popconfirm, Spin, Tag } from "antd";
+import { Alert, Button, Card, Empty, Grid, Input, Popconfirm, Spin, Tag } from "antd";
 import { ChevronRight, PencilLine, Trash2, RefreshCw } from "lucide-react";
 import { WorkOrder } from "../../../../shared/types";
 import { StatusChip } from "../../shared/ui/Status";
@@ -64,7 +64,6 @@ export function OrdersArchive({ controller, overview = false }: { controller: Wo
   const [detailLoading,setDetailLoading]=useState(false);
   const [detailError,setDetailError]=useState('');
   const detailOrder = detailLoading||detailError ? undefined : (controller.selectedOrder?.id === detailOrderId ? controller.selectedOrder : undefined) || ((!detailOrderId || controller.linkedOrderDetail?.id === detailOrderId) ? controller.linkedOrderDetail : undefined);
-  useDetailScrollLock(Boolean(detailOrderId||detailOrder));
   const legacyRefresh = useArchiveLegacyRefresh(currentUser, controller.acceptRefreshedOrder, controller.refreshArchiveSummary);
   const listedOrders = searchedOrders.filter(order => !overview || order.shop.id === currentUser?.shopId);
   const refreshReport = legacyRefresh.report ? <Alert style={{ marginBottom: 12 }} showIcon
@@ -179,13 +178,9 @@ export function OrdersArchive({ controller, overview = false }: { controller: Wo
 
       <ListPagination mobile={isMobile} page={controller.archive.page} total={controller.archive.total} loaded={listedOrders.length} loading={ordersLoading} onPage={controller.archive.setPage} onMore={controller.archive.loadMore}/>
 
-      <Modal
-        rootClassName="archive-detail-modal"
-        transitionName={isMobile ? "" : undefined}
+      <OrderDetailModal
+        isMobile={isMobile}
         open={Boolean(detailOrderId||detailOrder)}
-        title="委托单详情"
-        width={isMobile ? "calc(100vw - 16px)" : 1080}
-        style={isMobile ? { top: 8, paddingBottom: 8 } : undefined}
         onCancel={() => {detailRequest.current++;setDetailLoading(false);setDetailOrderId(undefined);}}
         footer={overview ? <Button onClick={() => setDetailOrderId(undefined)}>关闭</Button> : (
           <div className="archive-detail-actions">
@@ -219,7 +214,6 @@ export function OrdersArchive({ controller, overview = false }: { controller: Wo
             <Button onClick={() => setDetailOrderId(undefined)}>关闭</Button>
           </div>
         )}
-        styles={{ body: { overflowY: "auto" } }}
       >
         {detailLoading && <Spin/>}
         {detailError && <Alert type="error" title={detailError} action={<Button onClick={()=>{const row=listedOrders.find(order=>order.id===detailOrderId);if(row)void openDetail(row);}}>重试</Button>}/>}
@@ -238,7 +232,7 @@ export function OrdersArchive({ controller, overview = false }: { controller: Wo
         {detailOrder && <SignatureReview order={detailOrder} user={currentUser} onUpdated={controller.acceptRefreshedOrder} />}
         {detailOrder ? <OrderDetail key={detailOrder.id} order={detailOrder} isMobile={isMobile} user={currentUser} onUpdated={controller.acceptRefreshedOrder} onOpenRepairs={openRepairProjects}/> : null}
         </>}
-      </Modal>
+      </OrderDetailModal>
       {signature.session && <WorkOrderSignatureDialog key={signature.session.token} session={signature.session}
         completeSignature={signature.completeSignature} onOrderUpdated={controller.acceptRefreshedOrder} onClose={signature.close} />}
       {dispatchEnabled && dispatchOrder && currentUser && <QuickDispatchDialog key={dispatchOrder.id} orderId={dispatchOrder.id} user={currentUser} onClose={() => { setDispatchOrder(undefined); void controller.refreshWorkbench(); }} />}

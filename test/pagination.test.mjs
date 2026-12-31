@@ -12,7 +12,10 @@ test('warehouse pagination units are requests, with full counts before paging',(
   const tasks=[{orderId:'a',stage:'维修中',acceptedAt:'yes',partsRequests:[{ownerId:'one',mode:'list',items:[{}],recordedAt:'2026-10-30T00:00:00Z'},{ownerId:'two',mode:'list',items:[{preparedAt:'yes'},{}],recordedAt:'2026-10-30T01:00:00Z'}]},
     {orderId:'b',stage:'维修中',acceptedAt:'yes',partsRequirement:{mode:'photo',preparedAt:'yes',items:[]}}];
   const rows=warehouseRequests(tasks);assert.equal(rows.length,3);
-  assert.equal(rows.filter(t=>matchesPartsStatus(t,'待备料')).length,1);
+  const pending=rows.filter(t=>matchesPartsStatus(t,'待备料'));
+  assert.deepEqual(pending.map(t=>t.partsRequirement.ownerId),['one','two']);
+  assert.equal(matchesPartsStatus({...pending[1],needsReview:true},'待备料'),false);
+  assert.equal(pageResult(sortWarehouseRequests(pending,'newest'),{page:'1',pageSize:'1'}).total,2);
   assert.equal(rows.filter(t=>matchesPartsStatus(t,'部分备齐')).length,1);
   assert.equal(rows.filter(t=>matchesPartsStatus(t,'备料完成')).length,1);
   assert.equal(sortWarehouseRequests(rows,'newest')[0].partsRequirement.ownerId,'two');

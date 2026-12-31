@@ -1,3 +1,4 @@
+import { orderAuditEntry } from "./orderAudit.mjs";
 import { randomBytes, randomUUID } from "node:crypto";
 import { customerVehicleEditEnabled } from "../config/customerVehicleEdit.mjs";
 import { normalizeDraftRepairItems } from "./workOrderPolicy.mjs";
@@ -158,11 +159,7 @@ export function rowToWorkOrder(row, repairItems, signatures, auditLog, ocrRecord
       matchStatus: item.match_status,
       syncedAt: formatDate(item.synced_at)
     })),
-    auditLog: auditLog.map((item) => ({
-      at: formatDate(item.at),
-      actor: item.actor,
-      action: item.action
-    })),
+    auditLog: auditLog.map(item => orderAuditEntry({ ...item, at: formatDate(item.at) })),
     files: files.map((item) => ({
       id: item.id,
       orderId: item.order_id || undefined,

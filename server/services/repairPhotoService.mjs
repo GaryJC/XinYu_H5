@@ -64,5 +64,6 @@ export async function deleteRepairPhoto(actor, orderId, fileId) {
 }
 
 export async function deleteRepairPhotos(actor, orderId, body, { runTransaction = transaction } = {}) {
-  return runTransaction(client => removeRepairPhotos(client, actor, orderId, body?.fileIds));
+  if(body?.purpose!==undefined && body.purpose!=='supplement') throw new HttpError(400,'照片用途无效');
+  return runTransaction(client => removeRepairPhotos(client, actor, orderId, body?.fileIds, body?.purpose));
 }

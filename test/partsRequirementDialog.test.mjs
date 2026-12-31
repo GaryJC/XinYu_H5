@@ -9,10 +9,11 @@ const require=createRequire(import.meta.url);
 const code=ts.transpileModule(readFileSync(new URL('../client/src/features/dispatch/PartsRequirementDialog.tsx',import.meta.url),'utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,jsx:ts.JsxEmit.ReactJSX,target:ts.ScriptTarget.ES2022}}).outputText;
 const parts=()=>({mode:'list',items:[{name:'机油',quantity:1,unit:'桶'},{name:'滤芯',quantity:2,unit:'个'}],photoIds:[],referencePhotoIds:['reference']});
 function setup(requirement=parts(),repairItems=[]) {
- let cursor=0,closed=0,checks=0;const slots=[],calls=[];
+ let nextId=0,cursor=0,closed=0,checks=0;const slots=[],calls=[];
  const c={busy:false,detail:{task:{orderId:'order',stage:'维修中',technicianIds:['t'],partsRequirement:requirement},files:[]},async act(input){validatePartsRequirement(input.partsRequirement);calls.push(structuredClone(input));return true;}};
  const exports={};
  vm.runInNewContext(code,{exports,require(name){
+  if(name.endsWith('/requestId'))return {createRequestId:()=>String(++nextId)};
   if(name==='react')return {useState(initial){const index=cursor++;if(!(index in slots))slots[index]=typeof initial==='function'?initial():initial;return [slots[index],next=>{slots[index]=typeof next==='function'?next(slots[index]):next;}];},useEffect(){}};
   if(name==='react/jsx-runtime')return require(name);
   if(name.endsWith('/BusinessForm'))return {FormDialog:'FormDialog'};
@@ -36,9 +37,14 @@ test('removing one pending line submits the other line unchanged',async()=>{
  assert.deepEqual(h.calls[0].partsRequirement,{...parts(),items:[parts().items[1]]});
  assert.equal(h.checks(),1);assert.equal(h.closed(),1);
 });
-test('removing the last line submits no-parts without nameplate or lingering reference photos',async()=>{
+test('removing the last line preserves list mode until no-parts is explicitly selected',async()=>{
  const h=setup({...parts(),items:[parts().items[0]]});h.remove(0).props.onClick();
- assert.equal(h.find('Radio').props.value,'none');await h.save();
+ assert.equal(h.find('Radio').props.value,'list');
+ assert.equal(h.render().filter(node=>node.props?.['aria-label']==='手动添加'&&!node.props.disabled).length,1);
+ await h.save();
+ assert.equal(h.calls.length,0);
+ h.find('Radio').props.onChange({target:{value:'none'}});
+ await h.save();
  assert.deepEqual(h.calls[0].partsRequirement,{mode:'none',items:[],photoIds:[],referencePhotoIds:[]});
  assert.equal(h.checks(),0);assert.equal(h.closed(),1);
 });
@@ -65,4 +71,28 @@ test('the supplemental request lists the supplied repair projects at the top',()
  assert.ok(list);
  assert.deepEqual(h.render().filter(node=>node.type==='li').map(node=>node.props.children),['更换机油滤芯','检查制动系统']);
  assert.equal(h.find('FormDialog').props.title,'追加配件申请');
+});
+
+test('one full-width manual add button appends rows and focuses the new part name',()=>{
+ const h=setup(null);
+ const buttons=()=>h.render().filter(node=>node.type==='Button'&&node.props.children==='手动添加');
+ assert.equal(buttons().length,1);
+ assert.equal(buttons()[0].props.className,'parts-manual-add');
+ h.c.busy=true;
+ assert.equal(buttons()[0].props.disabled,true);
+ h.c.busy=false;
+ buttons()[0].props.onClick();
+ const table=h.find('Table').props;
+ const first=table.dataSource[0];
+ table.columns[0].render(null,first).props.onChange({target:{value:'滤芯'}});
+ assert.equal(buttons().length,1);
+ buttons()[0].props.onClick();
+ const updated=h.find('Table').props;
+ assert.equal(updated.dataSource.length,2);
+ assert.equal(updated.dataSource[0].name,'滤芯');
+ assert.equal(updated.dataSource[0].rowId,first.rowId);
+ assert.equal(updated.dataSource[1].name,'');
+ assert.equal(updated.columns[0].render(null,updated.dataSource[1]).props.autoFocus,true);
+ assert.equal(buttons().length,1);
+ assert.equal(updated.expandable,undefined);
 });

@@ -12,6 +12,16 @@ export function preRepairPhotoIds(photos = {}) {
   return ids;
 }
 
+export function assertRequiredPhotosRetained(order, removedIds, replacementSlot) {
+  if (order.paper_order) return;
+  const photos = order.inspection?.preRepairPhotos || {};
+  for (const [key, label] of Object.entries(requiredPhotos)) {
+    if (key !== replacementSlot && photos[key] && removedIds.includes(photos[key])) {
+      throw new HttpError(409, `${label}为必拍照片，只能替换，不能删除`);
+    }
+  }
+}
+
 export function assertPreRepairPhotosReady(order) {
   const photos = order.inspection?.preRepairPhotos || {};
   preRepairPhotoIds(photos);

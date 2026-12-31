@@ -722,6 +722,14 @@ test('dispatch PostgreSQL migrations, concurrency, HTTP permissions and notifica
       assert.equal(whole.workHours,undefined);assert.equal(whole.workHoursRecordedBy,undefined);
       const {assertInspectionCompleted}=await import('../server/repositories/dispatchRepository.mjs');
       await assertInspectionCompleted(pool,'whole');
+      const removeSupplements=(actor,...fileIds)=>deleteRepairPhotos(actor,'whole',{purpose:'supplement',fileIds});
+      const late=await uploadRepairPhoto(advisor,'whole',{...photoBody,requestId:randomUUID(),purpose:'supplement'},{save});
+      await assert.rejects(()=>removeSupplements(manager,late.id),e=>e.status===409);
+      await assert.rejects(()=>removeSupplements(advisor,late.id,photo.id),e=>e.status===409);
+      await assert.rejects(()=>removeSupplements(tech,late.id),e=>e.status===403);
+      await removeSupplements(advisor,supplemental.id,late.id);
+      const remaining=(await service.dispatchDetail(advisor,'whole')).files.map(file=>file.id);
+      assert.ok(remaining.includes(photo.id)&&!remaining.includes(late.id)&&!remaining.includes(supplemental.id));
     });
     await t.test('nameplate upload, shared acceptance, replacement and outbox commit atomically',async()=>{
       const id='nameplate-flow';await seed(id);
@@ -1349,7 +1357,7 @@ test('dispatch PostgreSQL migrations, concurrency, HTTP permissions and notifica
       const rows=async(user,stage)=>service.queryDispatchTasks(user,{search:id,stage,personal:'true',page:'1'});
       const requests=()=>service.queryDispatchTasks(warehouse,{search:id,partsStatus:'all',page:'1'});
       await run(warehouse,'confirm-parts',{preparationGroups:[{partsOwnerId:tech.id,items:[{index:0,recipientId:tech.id}]}]});
-      let partsPage=await requests();assert.equal(partsPage.counts['部分备齐'],1);assert.equal(partsPage.counts['待备料'],1);
+      let partsPage=await requests();assert.equal(partsPage.counts['部分备齐'],1);assert.equal(partsPage.counts['待备料'],2);
       assert.equal((await rows(tech2,'待开工')).items.length,1);
       await run(tech2,'edit-repair-items',{repairItems:[{id:2,name:'项目2'},{name:'待备料的新项目'}]});
       assert.ok(current.items.filter(item=>item.responsibleId===tech2.id).every(item=>item.status==='待开工'&&!item.startAt));
@@ -1361,7 +1369,7 @@ test('dispatch PostgreSQL migrations, concurrency, HTTP permissions and notifica
       assert.equal((await rows(tech,'进行中')).items.length,0);assert.equal((await rows(tech2,'待检验')).items.length,0);
       assert.equal((await service.myRepairCounts(tech)).inspection,initialCounts.inspection+1);
       assert.equal((await service.queryDispatchTasks(inspector,{search:id,stage:'待检验'})).length,1);
-      partsPage=await requests();assert.equal(partsPage.counts['待备料'],1);assert.equal(partsPage.counts['备料完成'],1);
+      partsPage=await requests();assert.equal(partsPage.counts['待备料'],2);assert.equal(partsPage.counts['备料完成'],1);
       const request={action:'confirm-parts',expectedVersion:current.version,requestId:randomUUID(),preparationGroups:[{partsOwnerId:tech2.id,items:[{index:0,recipientId:tech2.id}]}]};
       const aBefore=structuredClone(current.items.find(item=>item.responsibleId===tech.id));
       current=(await service.executeDispatchAction(warehouse,id,request)).task;
@@ -1729,6 +1737,28 @@ test('dispatch PostgreSQL migrations, concurrency, HTTP permissions and notifica
           await picker.waitFor();
           await picker.setInputFiles({name:'全览照片.png',mimeType:'image/png',buffer:Buffer.from(png,'base64')});
           await page.getByRole('button',{name:'一键下载全部照片（'+(before+1)+'）',exact:true}).waitFor();
+          const remove=photos.getByRole('button',{name:'删除照片',exact:true}).last();
+          await remove.click();
+          const confirmation=page.getByRole('dialog',{name:/删除选中的 1 张维修照片/});
+          await confirmation.getByRole('button',{name:/取\s*消/}).click();
+          await confirmation.waitFor({state:'hidden'});
+          assert.equal(await photos.getByRole('button',{name:'删除照片',exact:true}).count(),4);
+          await photos.getByRole('button',{name:'多选删除'}).click();
+          await photos.getByText('全选本人补传').click();
+          await photos.getByText('已选 4 张').waitFor();
+          assert.ok(await photos.evaluate(panel=>panel.scrollWidth<=panel.clientWidth&&
+            [...panel.querySelectorAll('small')].some(caption=>caption.offsetHeight>parseFloat(getComputedStyle(caption).lineHeight)*2.5)));
+          await photos.scrollIntoViewIfNeeded();
+          await fs.mkdir('output/playwright/repair-delete',{recursive:true});
+          await photos.screenshot({path:'output/playwright/repair-delete/batch-360.png',animations:'disabled'});
+          await photos.getByRole('button',{name:'删除所选'}).click();
+          const deleted=page.waitForResponse(response=>new URL(response.url()).pathname===taskPath+'/photos'&&response.request().method()==='DELETE');
+          await page.getByRole('dialog',{name:/删除选中的 4 张维修照片/}).getByRole('button',{name:'删除照片'}).click();
+          const deletion=await deleted;
+          assert.equal(deletion.status(),200,await deletion.text());
+          await page.getByRole('button',{name:'一键下载全部照片（'+(before-3)+'）',exact:true}).waitFor();
+          await picker.waitFor();
+          assert.equal(await photos.getByRole('button',{name:'多选删除'}).count(),0);
         } finally {
           await browser.close();
           if(previousRoot===undefined)delete process.env.LOCAL_UPLOAD_ROOT;else process.env.LOCAL_UPLOAD_ROOT=previousRoot;
@@ -1795,7 +1825,8 @@ test('dispatch PostgreSQL migrations, concurrency, HTTP permissions and notifica
           const boardDetail=board.getByRole('dialog',{name:/维修任务/});
           const boardPhotos=boardDetail.getByRole('region',{name:'维修照片',exact:true});
           await boardPhotos.getByLabel('维修记录从相册选择').waitFor();
-          assert.equal(await boardPhotos.getByRole('button',{name:'多选删除'}).count(),0);
+          assert.equal(await boardPhotos.getByRole('button',{name:'多选删除'}).count(),1);
+          assert.equal(await boardPhotos.getByRole('button',{name:'删除照片',exact:true}).count(),1);
           const boardProject=boardDetail.getByRole('region',{name:'派工单维修项目'}).getByText(longProject,{exact:true});
           assert.ok(await boardProject.evaluate(element=>{
             const range=document.createRange();
@@ -1870,6 +1901,37 @@ test('dispatch PostgreSQL migrations, concurrency, HTTP permissions and notifica
       await run(advisor,'claim-inspection');
       await run(advisor,'inspect');
       assert.equal(await archivedStage(),'维修完成');
+      await run(advisor,'reopen-repair',{technicianIds:[tech.id],dueAt,reason:'返工后更正补传照片',reworkItemIds:[1]});
+      assert.equal(current.repairRound,completedUpload.repairRound+1);
+      const newer=await uploadRepairPhoto(frontdesk,id,{...completedUpload,repairRound:current.repairRound,requestId:randomUUID()},{save});
+      const {deleteRepairPhotos}=await import('../server/services/repairPhotoService.mjs');
+      const correction={purpose:'supplement',fileIds:[completedPhoto.id,newer.id]};
+      await assert.rejects(()=>deleteRepairPhotos(manager,id,correction),e=>e.status===409);
+      if(process.env.FRONTDESK_INSPECTION_UI_TEST==='true') {
+        const {chromium}=await import(process.env.DISPATCH_PLAYWRIGHT_MODULE||'playwright');
+        const browser=await chromium.launch({headless:true,executablePath:process.env.DISPATCH_CHROME_PATH});
+        try {
+          const page=await browser.newPage({viewport:{width:360,height:800},isMobile:true,hasTouch:true});
+          page.setDefaultTimeout(10000);
+          await page.addInitScript(value=>localStorage.setItem('repair-h5-auth-token',value),token);
+          await page.goto(base+'/?workOrder='+id);
+          const photos=page.getByRole('region',{name:'维修照片',exact:true});
+          await photos.getByRole('button',{name:'多选删除'}).click();
+          await photos.getByText('全选本人补传').click();
+          await photos.getByText('已选 2 张').waitFor();
+          await photos.getByRole('button',{name:'删除所选'}).click();
+          const dialog=page.getByRole('dialog',{name:/删除选中的 2 张维修照片/});
+          await dialog.getByText('所选补传照片删除后无法恢复。').waitFor();
+          const deleted=page.waitForResponse(r=>new URL(r.url()).pathname===taskPath+'/photos'&&r.request().method()==='DELETE');
+          await dialog.getByRole('button',{name:'删除照片'}).click();
+          assert.deepEqual(new Set((await (await deleted).json()).ids),new Set(correction.fileIds));
+          await dialog.waitFor({state:'hidden'});
+          await photos.getByLabel('维修记录从相册选择').waitFor();
+        } finally {await browser.close();}
+      } else await deleteRepairPhotos(frontdesk,id,correction);
+      const files=(await service.dispatchDetail(frontdesk,id)).files;
+      assert.ok(!files.some(file=>correction.fileIds.includes(file.id)));
+      assert.ok(files.some(file=>file.kind==='repair_progress_photo'&&!file.repairPhotoSupplementStage));
     });
     await t.test('an inspector takes over a front desk deferral and outsourced completion publishes the previous inspection',async()=>{
       const id='takeover-outsourced-completion';
