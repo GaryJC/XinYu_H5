@@ -138,7 +138,7 @@ export function useWorkbenchController() {
       .catch(()=>{if(active)setTodoError('待办数量加载失败，请刷新页面重试');});
     return()=>{active=false;};
   },[currentUser?.id,activeNav,dashboard]);
-  const counters=['待客户签字','待派工','维修中','待检验'].map(label=>({label,value:label==='待客户签字'?dashboard?.statusCounts['待客户签字'] ?? 0:!hasAnyRole(currentUser,['manager','advisor'])?dashboard?.statusCounts[label]??0:dispatchEnabled?todoCounts[label]:orders.filter(item=>workOrderDisplayStatus(item)===label).length}));
+  const counters=['待客户签字','待派工','待检验'].map(label=>({label,value:label==='待客户签字'?dashboard?.statusCounts['待客户签字'] ?? 0:!hasAnyRole(currentUser,['manager','advisor'])?dashboard?.statusCounts[label]??0:dispatchEnabled?todoCounts[label]:orders.filter(item=>workOrderDisplayStatus(item)===label).length}));
   function openTodo(stage:string) {
     homeScroll.current=window.scrollY;
     const nav=dispatchEnabled&&stage==='待检验'&&(hasInspectionRole(currentUser)||hasRole(currentUser,'frontdesk'))?'检验任务'

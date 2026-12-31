@@ -1,3 +1,4 @@
+import { mobileTaskDrawer } from './mobileTaskDrawer';
 import {hasDeclinedWork} from '../../../../shared/repairProgress.mjs';
 import {pendingPhotoWaivers} from '../../../../shared/repairPhotoWaiver.mjs';
 import { useDetailScrollLock } from '../../shared/ui/useDetailScrollLock';
@@ -77,7 +78,7 @@ export function DispatchPage({user,view,initialStage}:{user:UserProfile;view:str
       {title:'操作',key:'action',render:(_,t)=><Button onClick={()=>c.select(t.orderId)}>详情</Button>}
     ]}/>}
     <ListPagination mobile={mobile} page={c.list.page} total={c.list.total} loaded={c.tasks.length} loading={c.loading} onPage={c.list.setPage} onMore={c.list.loadMore}/>
-    <Drawer afterOpenChange={setDrawerReady} className="repair-task-drawer" open={Boolean(c.selectedId)} onClose={()=>{if(!c.busy)c.select(undefined);}} title={c.detail?`${c.detail.task.plate} · 维修任务`:'维修任务'} size={mobile?'100%':700} destroyOnHidden>
+    <Drawer {...(mobile ? mobileTaskDrawer : {})} afterOpenChange={setDrawerReady} className="repair-task-drawer" open={Boolean(c.selectedId)} onClose={()=>{if(!c.busy)c.select(undefined);}} title={c.detail?`${c.detail.task.plate} · 维修任务`:'维修任务'} size={mobile?'100%':700} destroyOnHidden>
       {c.detail||c.selectedId?<DispatchTaskDetail key={c.detail?.task.orderId||c.selectedId} controller={c} user={user} readyForFocus={drawerReady}/>:null}
     </Drawer>
   </section>;

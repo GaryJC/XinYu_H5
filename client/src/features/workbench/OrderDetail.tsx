@@ -13,12 +13,12 @@ import type { DispatchDetail, WorkOrder, UserProfile } from '../../../../shared/
 import { canSupplementRepairPhotos } from '../../../../shared/repairPhotoUploadPolicy.mjs';
 import { OrderRepairPhotos } from './OrderRepairPhotos';
 import { CustomerSignatureSection } from '../signature/CustomerSignatureSection';
-import { CustomerVehicleUpdateTag } from '../customer-vehicle-update/CustomerVehicleUpdateTag';
 import { SubmittedOrderPhotos } from '../work-order-photos/SubmittedOrderPhotos';
 import { workOrderDisplayStatus } from '../work-orders/domain/workOrderDomain';
-import { LegacySyncStatusChip, StatusChip } from '../../shared/ui/Status';
-export function OrderDetail({ order, isMobile, user, onUpdated, onOpenRepairs, repairPhotos, readOnlyPhotos }: {
+import { StatusChip } from '../../shared/ui/Status';
+export function OrderDetail({ order, isMobile, user, onUpdated, onOpenRepairs, departmentAction, contactAction, repairPhotos, readOnlyPhotos }: {
   order: WorkOrder; isMobile: boolean; user?: UserProfile; onOpenRepairs?:()=>void;
+  departmentAction?: ReactNode; contactAction?: ReactNode;
   repairPhotos?: { user?: UserProfile; dispatch: DispatchDetail; refresh:()=>Promise<void> }
 } & ({onUpdated:(order:WorkOrder)=>void; readOnlyPhotos?:never} | {onUpdated?:never; readOnlyPhotos:ReactNode})) {
   const photoUser=repairPhotos?.user??user;
@@ -30,7 +30,6 @@ export function OrderDetail({ order, isMobile, user, onUpdated, onOpenRepairs, r
     <section className="workbench-detail-group" aria-label="纸质委托单信息"><h3><FileText size={18} aria-hidden="true" />纸质委托单信息</h3>
     <Descriptions bordered size="small" column={isMobile ? 1 : 3} items={[
       {key:"id",label:"委托单号",children:order.id},
-      {key:"advisor",label:"服务顾问",children:order.advisor},
       {key:"created",label:"创建时间",children:order.createdAt}
     ]}/></section>
     {onUpdated ? <>
@@ -41,18 +40,16 @@ export function OrderDetail({ order, isMobile, user, onUpdated, onOpenRepairs, r
   const signatures = Object.entries(order.signatures).map(([type, name]) => `${type}: ${name}`).join("；") || "-";
   const descriptions = [
     { key: "id", label: "委托单号", children: order.id, span: 2 },
-    { key: "advisor", label: "服务顾问", children: order.advisor || "-" },
-    { key: "dispatch", label: "派工号", children: <DispatchNumber value={order.dispatchNo} /> },
+    { key: "department", label: <>部门{departmentAction}</>, children: order.department?.name || "未分配" },
     { key: "arrival", label: "进厂日期", children: order.arrivalDate || "-" },
     { key: "delivery", label: "预计交车", children: order.estimatedDeliveryAt || "-" },
     { key: "updated", label: "更新时间", children: order.updatedAt || "-" },
-    { key: "shop", label: "门店地址", children: order.shop.address || "-", span: 2 },
+    { key: "shop", label: "门店地址", children: order.shop.address || "-" },
     { key: "shopPhone", label: "门店电话", children: order.shop.phone || "-" },
-    { key: "platform", label: "平台工单号", children: order.platformOrderNo || "-", span: 2 },
+    ...(order.platformOrderNo ? [{ key: "platform", label: "平台工单号", children: order.platformOrderNo, span: 2 }] : []),
     { key: "vin", label: "VIN/底盘号", children: order.vehicle.vin ? <span className="detail-copy-value">{order.vehicle.vin}<CopyTextButton text={order.vehicle.vin} label="复制 VIN/底盘号" /></span> : "-", span: 2 },
     { key: "mileage", label: "进厂里程", children: order.vehicle.mileage ? `${order.vehicle.mileage} km` : "-" },
     { key: "purchase", label: "购车日期", children: order.vehicle.purchaseDate || "-" },
-    { key: "customer", label: "车主名称/所属单位", children: order.customer.name || "-", span: 2 },
     { key: "contact", label: "联系人", children: order.customer.contact || "-" },
     { key: "phone", label: "联系电话", children: order.customer.phone || "-" },
     { key: "address", label: "车辆地址", children: order.customer.address || "-", span: 2 },
@@ -70,19 +67,22 @@ export function OrderDetail({ order, isMobile, user, onUpdated, onOpenRepairs, r
       <OrderIdentity order={order} />
       <div className="order-detail-grid">
       {[
-        { title: '委托与进度', icon: ClipboardList, keys: ['dispatch','advisor','arrival','delivery','updated','shopPhone','shop','id','platform'] },
-        { title: '车辆与客户', icon: Users, keys: ['vin','mileage','purchase','customer','contact','phone','address'] },
+        { title: '委托与进度', icon: ClipboardList, keys: ['arrival','delivery','department','updated','id','platform','shop','shopPhone'] },
+        { title: '车辆与客户', icon: Users, action: contactAction, keys: ['contact','phone','vin','mileage','purchase','address'] },
         { title: '故障与检查', icon: CarFront, keys: ['fault','belongings','exterior','fuel'] }
       ].map(group => <section className="workbench-detail-group" key={group.title} aria-label={group.title}>
-        <h3><group.icon size={18} aria-hidden="true" />{group.title}</h3>
-        <Descriptions className="archive-descriptions" layout="vertical" size="small" column={2} items={group.keys.flatMap(key => descriptions.filter(item => item.key === key))} />
+        <div className="detail-group-heading">
+          <h3><group.icon size={18} aria-hidden="true" />{group.title}</h3>
+          {group.action}
+        </div>
+        <DetailFields items={group.keys.flatMap(key => descriptions.filter(item => item.key === key))} />
       </section>)}
       </div>
       <OrderRepairRecords order={order} isMobile={isMobile} onOpen={onOpenRepairs}/>
       {photoSection}
       <section className="workbench-detail-group" aria-label="费用与签字">
         <h3><Wallet size={18} aria-hidden="true" />费用与签字</h3>
-        <Descriptions className="archive-descriptions" layout="vertical" size="small" column={2} items={descriptions.filter(item => ['oldParts', 'feeNote', 'signatures'].includes(item.key))} />
+        <DetailFields items={descriptions.filter(item => ['oldParts', 'feeNote', 'signatures'].includes(item.key))} />
       </section>
       {onUpdated ? <>
         <SubmittedOrderPhotos order={order} user={user} onUpdated={onUpdated}/>
@@ -93,21 +93,30 @@ export function OrderDetail({ order, isMobile, user, onUpdated, onOpenRepairs, r
   );
 }
 
+function DetailFields({ items }: { items: { key: string; label: ReactNode; children: ReactNode; span?: number }[] }) {
+  return <dl className="detail-fields">
+    {items.map(item => <div key={item.key} className={item.span === 2 ? "detail-field-wide" : undefined}>
+      <dt>{item.label}</dt><dd>{item.children}</dd>
+    </div>)}
+  </dl>;
+}
+
 function DispatchNumber({ value }: { value?: string }) {
-  return value ? <div className="detail-dispatch-number"><strong>{value}</strong><CopyTextButton text={value} label="复制派工号" /></div> : <span>暂无派工号</span>;
+  return value ? <div className="detail-dispatch-number"><strong>{value}</strong><CopyTextButton text={value} label="复制派工号" /></div> : <strong>暂无派工号</strong>;
 }
 
 function OrderIdentity({ order }: { order: WorkOrder }) {
   return <section className="workbench-order-summary detail-identity" aria-label="委托单摘要">
     <div className="detail-identity-heading">
       <span className="workbench-order-icon"><CarFront size={28} aria-hidden="true" /></span>
-      <div className="detail-identity-vehicle"><span className="workbench-detail-eyebrow">{order.paperOrder ? '纸质委托单' : '机动车修理委托单'}</span><h2>{order.vehicle.plate || '未登记车牌'}</h2><p>{order.vehicle.model || '车型待补充'}</p></div>
-      <div className="workbench-order-status"><StatusChip status={workOrderDisplayStatus(order)} /><OrderLegacySyncStatus order={order} /></div>
+      <div className="detail-identity-vehicle">{order.paperOrder && <span className="workbench-detail-eyebrow">纸质委托单</span>}<h2>{order.vehicle.plate || '未登记车牌'}</h2><p>{order.vehicle.model || '车型待补充'}</p></div>
+      <div className="workbench-order-status"><StatusChip status={workOrderDisplayStatus(order)} /></div>
     </div>
+    <div className="detail-sync-tags"><OrderLegacySyncStatus order={order} /></div>
     <div className="detail-identity-meta">
       <div><span>车主 / 所属单位</span><strong>{order.customer.name || '未登记车主'}</strong></div>
       <div><span>服务顾问</span><strong>{order.advisor || '未分配'}</strong></div>
-      <div><span>派工单号</span><DispatchNumber value={order.dispatchNo} /></div>
+      <div><span>派工号</span><DispatchNumber value={order.dispatchNo} /></div>
     </div>
   </section>;
 }

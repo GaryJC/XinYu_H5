@@ -8,7 +8,7 @@ import { RepairPhotoCaption } from './RepairPhotoCaption';
 export function RepairRoundHistory({detail}:{detail:DispatchDetail}) {
   const rounds=detail.repairRounds||[];
   if(!rounds.length)return null;
-  return <section aria-label="历次维修记录"><h3>历次维修记录</h3><Collapse items={rounds.map(round => {
+  return <section className="repair-round-history" aria-label="历次维修记录"><h3>历次维修记录</h3><Collapse items={rounds.map(round => {
     const photos = detail.files.filter(file => ['repair_progress_photo', 'repair_completed_photo'].includes(file.kind) && (file.repairRound || 0) === round.round);
     return {key:String(round.round),label:<span>{round.round?`${round.task.roundKind==='additional'?'追加维修第':'返工第'} ${round.round} 轮`:'原始维修记录'} · {round.closed?'已结束':'处理中'}</span>,children:<>
     <Descriptions column={1} size="small" items={[

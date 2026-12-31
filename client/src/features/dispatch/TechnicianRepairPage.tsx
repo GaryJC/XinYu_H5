@@ -1,3 +1,4 @@
+import { mobileTaskDrawer } from './mobileTaskDrawer';
 import {RefreshButton} from '../../shared/ui/RefreshButton';
 import { TechnicianDateFilter } from './TechnicianDateFilter';
 import { ListPagination } from '../../shared/ui/ListPagination';
@@ -35,7 +36,7 @@ export function TechnicianRepairPage({controller:c,user}:{controller:DispatchCon
     {!c.loading&&!c.tasks.length?<Empty description="暂无此类维修任务"/>:null}
     <div className="technician-task-list">{c.tasks.map(task=><TechnicianTaskCard key={task.orderId} task={task} userId={user.id} onOpen={()=>c.select(task.orderId)}/>)}</div>
     <ListPagination mobile={mobile} page={c.list.page} total={c.list.total} loaded={c.tasks.length} loading={c.loading} onPage={c.list.setPage} onMore={c.list.loadMore}/>
-    <Drawer className="repair-task-drawer technician-task-drawer" title={c.detail?.task.plate?`${c.detail.task.plate} · 我的维修`:'维修任务'} open={Boolean(c.selectedId)} size={mobile?'100%':640} mask={{closable:!c.busy&&!photoBlocked}} closable={!c.busy&&!photoBlocked} onClose={()=>{if(!c.busy&&!photoBlocked)c.select(undefined);}} destroyOnHidden>
+    <Drawer {...(mobile ? mobileTaskDrawer : {})} className="repair-task-drawer technician-task-drawer" title={c.detail?.task.plate?`${c.detail.task.plate} · 我的维修`:'维修任务'} open={Boolean(c.selectedId)} size={mobile?'100%':640} mask={{closable:!c.busy&&!photoBlocked}} closable={!c.busy&&!photoBlocked} onClose={()=>{if(!c.busy&&!photoBlocked)c.select(undefined);}} destroyOnHidden>
       {c.detail?<TechnicianTaskDetail key={c.detail.task.orderId} controller={c} user={user} onPhotoBlocked={setPhotoBlocked}/>:<>{c.detailLoading?<LoadingState label="正在加载维修任务…" />:c.error?<Alert type="error" title={c.error}/>:null}</>}
     </Drawer>
   </section>;

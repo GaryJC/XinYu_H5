@@ -1,3 +1,4 @@
+import { PencilLine } from "lucide-react";
 import { Alert, Button, Form, Input, Tooltip } from "antd";
 import type { UserProfile, WorkOrder } from "../../../../shared/types";
 import { FormDialog } from "../../shared/ui/BusinessForm";
@@ -13,7 +14,7 @@ export function CustomerVehicleEditor({ order, user, onUpdated, disabled }: {
   const busy = editor.saving || disabled;
   return <>
     <Tooltip title={editor.disabledReason} trigger={["hover", "click"]}><span>
-      <Button disabled={!editor.canEdit || busy} onClick={editor.open}>修改联系人和电话{!editor.hasPermission ? "（仅负责人/管理员）" : !order.customerVehicleEditEnabled ? "（待启用）" : ""}</Button>
+      <Button type="link" icon={<PencilLine size={14} aria-hidden="true" />} disabled={!editor.canEdit || busy} onClick={editor.open}>修改联系人和电话{!editor.hasPermission ? "（仅负责人/管理员）" : !order.customerVehicleEditEnabled ? "（待启用）" : ""}</Button>
     </span></Tooltip>
     <FormDialog open={Boolean(change)} title="修改联系人和电话" okText="保存并提交润丰更新" cancelText="取消"
       confirmLoading={editor.saving} okButtonProps={{ disabled: !editor.canEdit || disabled }}

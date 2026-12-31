@@ -1,3 +1,4 @@
+import { SlidersHorizontal } from 'lucide-react';
 import {dispatchNumberSortOptions} from '../../../../shared/dispatchNumberSort.mjs';
 import dayjs from 'dayjs';
 import { useState } from 'react';
@@ -32,6 +33,7 @@ export function ArchiveFilterBar({ archive, isMobile }: { archive: ArchiveFilter
   </div>;
   const shortcuts = ranges.filter(range => !isMobile || range.value !== 'custom');
   const count = filters.statuses.length + filters.advisors.length + filters.technicians.length + (filters.range === 'custom' ? 1 : 0);
+  const mobileSortLabel = filters.sort.startsWith('dispatch') ? '派工号' : filters.sort.startsWith('updated') ? '更新时间' : '创建时间';
   const hasFilters = filters.range !== 'all' || filters.baiyuanOnly || Boolean(filters.search) || count > 0 || filters.sort !== 'dispatch-desc';
   return <section className="archive-filter-bar" aria-label="委托单筛选">
     <div className="archive-filter-toolbar">
@@ -42,10 +44,9 @@ export function ArchiveFilterBar({ archive, isMobile }: { archive: ArchiveFilter
         } else { update({ range: range.value, from: '', to: '' }); setCustomOpen(false); }
       }}>{range.label}</Button>)}</div>
       <div className="archive-list-controls">
-      <Select size="small" className="archive-sort" aria-label="委托单排序" value={filters.sort} options={sorts} onChange={sort => update({ sort })} />
+      <Select size="small" className="archive-sort" aria-label="委托单排序" popupMatchSelectWidth={isMobile ? 174 : true} labelRender={isMobile ? ()=>mobileSortLabel+(filters.sort.endsWith("desc")?" ↓":" ↑") : undefined} value={filters.sort} options={sorts} onChange={sort => update({ sort })} />
       <Checkbox checked={filters.baiyuanOnly} onChange={event=>update({baiyuanOnly:event.target.checked})}>百援门店单</Checkbox>
-      {isMobile && <Button size="small" onClick={() => { setDraft(filters); setOpen(true); }}>更多筛选{count ? `（${count}）` : ''}</Button>}
-      {hasFilters && <Button size="small" type="text" onClick={() => { reset(); setCustomOpen(false); }}>重置</Button>}
+      {isMobile && <Button size="small" aria-label="更多筛选" icon={<SlidersHorizontal size={15} aria-hidden="true"/>} onClick={() => { setDraft(filters); setOpen(true); }}>筛选{count ? ` ${count}` : ''}</Button>}
       </div>
     </div>
     {!isMobile && customOpen && <div className="archive-custom-dates">
@@ -60,6 +61,7 @@ export function ArchiveFilterBar({ archive, isMobile }: { archive: ArchiveFilter
       {filters.baiyuanOnly && <Tag closable onClose={()=>update({baiyuanOnly:false})}>百援门店单</Tag>}
       {filters.search && <Tag closable onClose={() => update({ search: '' })}>搜索：{filters.search}</Tag>}
       {(['statuses', 'advisors', 'technicians'] as const).flatMap((key, index) => filters[key].map(value => <Tag key={`${key}-${value}`} closable onClose={() => update({ [key]: filters[key].filter(item => item !== value) })}>{['状态', '顾问', '技师'][index]}：{value}</Tag>))}
+      {hasFilters && <Button size="small" type="link" className="archive-reset" onClick={() => { reset(); setCustomOpen(false); }}>重置</Button>}
     </div>
     <Drawer title="筛选委托单" placement="bottom" open={open} onClose={() => setOpen(false)} size="var(--archive-filter-height, 80vh)" rootClassName="archive-filter-drawer" footer={<div className="archive-filter-footer">
       <Button onClick={() => setDraft(defaultArchiveFilters())}>重置条件</Button>

@@ -102,3 +102,37 @@ test('one full-width manual add button appends rows and focuses the new part nam
  assert.equal(buttons().length,1);
  assert.equal(updated.expandable,undefined);
 });
+
+test('common parts toggle in list mode and handled parts stay locked',()=>{
+ const h=setup(null);
+ const catalog=()=>h.find('Collapse').props;
+ const button=name=>catalog().items.flatMap(group=>group.children.props.children).find(b=>b.props.children===name).props;
+ assert.deepEqual([...catalog().defaultActiveKey],['保养与耗材','冷却与空调','制动与动力']);
+ button('小水泵').onClick();
+ assert.equal(button('小水泵')['aria-pressed'],true);
+ assert.equal(button('小水泵').disabled,false);
+ button('小水泵').onClick();
+ assert.equal(button('小水泵')['aria-pressed'],false);
+ assert.equal(h.find('Table'),undefined);
+ assert.equal(h.find('Radio').props.value,'list');
+ for(const flag of ['preparedAt','issuedAt']){
+  const original=parts();original.items[0][flag]='handled';
+  const locked=setup(original);
+  const oil=locked.find('Collapse').props.items[0].children.props.children[0].props;
+  assert.equal(oil.disabled,true);
+  oil.onClick();
+  assert.equal(locked.find('Table').props.dataSource.length,2);
+ }
+});
+
+test('editing parts previews three projects and can show the full list without the old hint',()=>{
+ const h=setup(parts(),Array.from({length:9},(_,id)=>({id,name:'维修项目'+id})));
+ const count=()=>h.render().filter(node=>node.type==='li').length;
+ const toggle=()=>h.render().find(node=>node.props?.['aria-expanded']!==undefined);
+ assert.equal(count(),3);
+ assert.ok(!h.render().some(node=>node.type==='p'&&String(node.props.children).includes('可修改待备料配件')));
+ toggle().props.onClick();
+ assert.equal(count(),9);
+ toggle().props.onClick();
+ assert.equal(count(),3);
+});

@@ -26,6 +26,8 @@ const commonPartsGroups: {label:string;parts:[string,string][]}[]=[
 type Upload={id:string;file:File;state:'uploading'|'failed';error?:string;body?:Awaited<ReturnType<typeof prepareOcrImage>>};
 export function PartsRequirementDialog({controller:c,repairItems,accepting,onClose,onUploading}:{controller:DispatchController;repairItems:DispatchItem[];accepting:boolean;onClose:()=>void;onUploading?:(value:boolean)=>void}) {
   const feedback=useActionFeedback();
+  const [projectsExpanded,setProjectsExpanded]=useState(false);
+  const previewCount=3;
   const task=c.detail!.task,round=task.repairRound||0;
   const [initialScope]=useState(()=>JSON.stringify({parts:task.partsRequirement,round:task.repairRound||0,technicians:task.technicianIds??[task.technicianId]}));
   const stale=initialScope!==JSON.stringify({parts:task.partsRequirement,round:task.repairRound||0,technicians:task.technicianIds??[task.technicianId]})||!['待接单','待开工','维修中','暂停','回审'].includes(task.stage);
@@ -85,10 +87,18 @@ export function PartsRequirementDialog({controller:c,repairItems,accepting,onClo
   return <><FormDialog rootClassName="parts-requirement-modal" open title={accepting?'确认接单 · 登记所需配件':adding?'追加配件申请':saved?'修改本人配件需求':'向仓库申请领料'} okText={inherited?'确认接单并保留原领料记录':accepting?(mode==='none'?'接单并开始维修':'接单并提交配件需求'):adding?'提交补料':saved?'保存修改':task.repairRound?'提交返工领料':'发送仓库'} onOk={()=>void confirm()} confirmLoading={c.busy||nameplate.checking} okButtonProps={{disabled:busy||stale}} cancelButtonProps={{disabled:busy}} closable={!busy} mask={{closable:false}} onCancel={()=>{if(!busy)onClose();}}>
     <div className="parts-dialog-intro"><strong>{task.plate}</strong><span>{task.dispatchNo || task.orderId}</span>
       {repairItems.length>0?<section className="parts-dialog-projects" aria-labelledby="parts-dialog-projects-title">
-        <h3 id="parts-dialog-projects-title">维修项目</h3>
-        <ul>{repairItems.map(item=><li key={item.id}>{item.name}</li>)}</ul>
+        <div className="parts-section-heading">
+          <h3 id="parts-dialog-projects-title">维修项目 <span>{repairItems.length} 项</span></h3>
+          {repairItems.length>previewCount&&<Button type="link" aria-expanded={projectsExpanded} onClick={()=>setProjectsExpanded(value=>!value)}>
+            {projectsExpanded?'收起':`展开其余 ${repairItems.length-previewCount} 项`}
+          </Button>}
+        </div>
+        <ol>{(projectsExpanded?repairItems:repairItems.slice(0,previewCount)).map(item=><li key={item.id}>{item.name}</li>)}</ol>
       </section>:null}
-      <p>{accepting?'需要配件时进入待开工，仓管确认备料完成后自动开工；无需配件直接开工。':adding?'填写本次追加的配件，已完成备料清单保留在历史记录中。':saved?'可修改待备料配件，保存后通知仓库；已备齐或已出库的明细保留。':'填写本人的配件需求，提交后通知仓库备料。'}</p></div>
+      {accepting?<p>需要配件时进入待开工，仓管确认备料完成后自动开工；无需配件直接开工。</p>
+        :adding?<p>填写本次追加的配件，已完成备料清单保留在历史记录中。</p>
+        :!saved?<p>填写本人的配件需求，提交后通知仓库备料。</p>:null}
+    </div>
     <RepairContext task={adding?{...task,partsRequirement:{...task.partsRequirement!,batch:(task.partsRequirement?.batch||1)+1}}:task}/>
 
     {stale?<Alert type="warning" showIcon title="工单或配件需求已更新，请关闭后重新打开核对"/>:null}
@@ -109,8 +119,18 @@ export function PartsRequirementDialog({controller:c,repairItems,accepting,onClo
         ]}/>:null}
         {manualAdd}
       </section>
-      <section aria-label="常用配件"><div className="parts-section-heading"><h3>常用配件</h3><span>点击添加，可修改数量和单位</span></div>
-        <Collapse className="parts-catalog" defaultActiveKey={['保养与耗材']} items={commonPartsGroups.map(group=>({key:group.label,label:group.label,extra:<span className="parts-catalog-count">{group.parts.length} 项</span>,children:<div className="parts-catalog-options">{group.parts.map(([name,unit])=>{const selected=items.some(item=>item.name===name);return <Button key={name} icon={selected?<CheckOutlined/>:<PlusOutlined/>} className={selected?'is-selected':''} onClick={()=>add(name,unit)} disabled={busy||selected||items.length>=100}>{name}</Button>;})}</div>}))}/>
+      <section aria-label="常用配件"><div className="parts-section-heading"><h3>常用配件</h3><span>点击添加，再点移除</span></div>
+        <Collapse className="parts-catalog" defaultActiveKey={['保养与耗材','冷却与空调','制动与动力']} items={commonPartsGroups.map(group=>({
+          key:group.label,label:group.label,extra:<span className="parts-catalog-count">{group.parts.length} 项</span>,
+          children:<div className="parts-catalog-options">{group.parts.map(([name,unit])=>{
+            const index=items.findIndex(item=>item.name===name);
+            const selected=index>=0;
+            const locked=selected&&Boolean(items[index].preparedAt||items[index].issuedAt);
+            return <Button key={name} aria-pressed={selected} icon={selected?<CheckOutlined/>:<PlusOutlined/>}
+              className={selected?'is-selected':''} disabled={busy||locked||(!selected&&items.length>=100)}
+              onClick={()=>selected?remove(index):add(name,unit)}>{name}</Button>;
+          })}</div>
+        }))}/>
       </section>
       <div className="parts-reference-upload"><OrderPhotoGallery title="配件照片（选填）" manageLabel="多选删除" removeHint="将从本次配件需求中移除所选照片，提交后生效；取消配件需求编辑则不保存此次删除。" files={referencePhotoIds.map((id,index)=>({id,originalName:c.detail!.files.find(file=>file.id===id)?.originalName||`配件照片 ${index+1}`}))} editable busy={busy||stale} multiple onUpload={attachments.upload} onRemove={attachments.remove}/><p className="parts-photo-hint">最多 10 张，支持相册多选；照片随本次申请发送仓库，删除后提交生效。</p></div>
     </div>:null}

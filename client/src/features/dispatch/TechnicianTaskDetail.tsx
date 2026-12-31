@@ -76,7 +76,7 @@ export function TechnicianTaskDetail({controller:c,user,onPhotoBlocked}:{control
   }
   return <div className="technician-detail" style={{paddingBottom:actionBar?Math.max(24,actionBarHeight+16):0}}>
     <RepairWritebackStatus controller={c}/>
-    <TaskOverview task={task} dueEditor={<TaskDueDateEditor key={`${task.orderId}-${user.id}`} controller={c} user={user} blocked={blocked} />}><Space wrap><RepairStatusTag status={status}/>{task.overdue?<Tag color="red">超期</Tag>:null}</Space></TaskOverview>
+    <TaskOverview task={task} showOrderId={false} dueEditor={<TaskDueDateEditor key={`${task.orderId}-${user.id}`} controller={c} user={user} blocked={blocked} />}><Space wrap><RepairStatusTag status={status}/>{task.overdue?<Tag color="red">超期</Tag>:null}</Space></TaskOverview>
     <nav className="technician-detail-nav" aria-label="维修详情快捷定位">
       <Button icon={<Wrench size={16} aria-hidden="true"/>} onClick={()=>jumpTo(projectsRef.current)}>维修项目</Button>
       <Button icon={<Package size={16} aria-hidden="true"/>} onClick={()=>jumpTo(partsRef.current)}>所需配件</Button>

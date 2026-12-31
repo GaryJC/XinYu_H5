@@ -71,6 +71,7 @@
 .task-overview-identity h2 { margin: 3px 0 4px; font-size: 23px; line-height: 1.4; color: #273f60; overflow-wrap: anywhere; }
 .task-overview-identity p { margin: 0; color: #66788f; font-size: 12px; line-height: 1.7; }
 .task-overview .task-overview-ref { margin: 14px 0 18px; padding-bottom: 16px; border-bottom: 1px solid #e8edf5; }
+.task-overview-status + dl { margin-top: 16px; padding-top: 16px; border-top: 1px solid #e8edf5; }
 .task-overview dl>.task-overview-customer, .task-overview dl>.task-overview-wide { grid-column: 1 / -1; }
 .task-overview .task-due-display { align-items: baseline; }
 .task-overview .task-due-display>.ant-btn { height: 24px; min-height: 24px; padding: 0 4px; font-size: 12px; }
@@ -113,3 +114,4 @@
  .task-overview.is-compact .task-overview-identity h2 { font-size: 20px; }
  .task-section-anchor>section { padding: 16px; }
 }
+.dispatch-detail .repair-round-history > h3 { margin: 0; padding-bottom: 12px; line-height: 1.5; }

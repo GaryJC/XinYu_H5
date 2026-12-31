@@ -149,6 +149,7 @@ export function DispatchTaskDetail({controller,user,readyForFocus=true}:{control
     {files.length?<><h3>维修附件</h3><Space wrap>{files.map(file=>file.mimeType.startsWith('image/')?<AuthenticatedImage key={file.id} fileId={file.id} alt={file.originalName} width={140} height={100}/>:<Button key={file.id} onClick={()=>void openFile(file.id,file.originalName)}>{file.originalName}</Button>)}</Space></>:null}
     {hasPendingInspection(task)&&!task.inspectorId&&canRetryInspection&&detail.inspectionNotification&&detail.inspectionNotification.status!=='ready'&&detail.inspectionNotification.status!=='obsolete'?<Alert type={detail.inspectionNotification.error?'warning':'info'} title={detail.inspectionNotification.error||'正在安排检验通知'} description="工单已进入待检验队列，可重试检验通知。"/>:null}
     {controller.manager?detail.schedulerNotifications?.filter(job=>job.error).map(job=><Alert key={job.eventId} type="warning" showIcon title={`${job.kind}通知未完成`} description={job.error} action={<Button loading={controller.busy} disabled={controller.busy} onClick={()=>void controller.act({action:'retry-scheduler-notifications',notificationJobId:job.eventId})}>重试</Button>}/>):null}
+    <RepairRoundHistory detail={detail}/>
     <Collapse size="small" items={[{key:"info",label:"任务信息与关键时间",children:<Descriptions column={1} size="small" items={[
       {key:'number',label:'委托单',children:task.orderId},
       {key:'dispatch',label:'派工号',children:task.dispatchNo||'待业务平台回填'},
@@ -179,7 +180,6 @@ export function DispatchTaskDetail({controller,user,readyForFocus=true}:{control
       {key:'submission',label:'提报说明',children:task.submissionNote||'—'}
     ]}/>}]}/>
     <Collapse items={[{key:"sheet",label:"完整派工单与接车照片",children:<DispatchSheetSummary task={task} files={files}/>}]} />
-    <RepairRoundHistory detail={detail}/>
     <Collapse items={[{key:"history",label:"通知与操作记录",children:<>
     {controller.manager?<NotificationRecords key={task.orderId} source="dispatch" resourceId={task.orderId} retryBusy={controller.busy} onRetry={id=>controller.act({action:'retry-notification',notificationId:id})}/>:<ActionHistory title="通知记录" emptyText="暂无通知记录" items={notifications.map(n=>({key:n.id,title:n.kind,actor:n.recipientName,time:displayTime(n.createdAt),detail:<><Tag color={n.status==='failed'?'red':n.status==='sent'?'green':'default'}>{notificationLabels[n.status]}</Tag><p>尝试 {n.attempts} 次</p>{n.error?<p role="status">{n.error}</p>:null}</>}))}><p>平台受理尚未确认送达。结果未知时不会自动重发。</p></ActionHistory>}
     <ActionHistory title="操作与交接记录" items={events.map(event=>({key:event.id,title:event.action==='due-reminder'?'即将到期提醒':dispatchEventLabel(event),actor:event.actorName,time:displayTime(event.at),detail:<><p>{event.detail.stage}{event.detail.repairRound?` · ${event.detail.roundKind==='additional'?'追加维修第':'返工第'} ${event.detail.repairRound} 轮`:""}</p>

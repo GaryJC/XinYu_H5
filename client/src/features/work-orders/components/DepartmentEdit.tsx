@@ -1,17 +1,19 @@
+import type { ReactNode } from "react";
 import { Alert, Button, Select, Space } from "antd";
 import type { WorkOrder } from "../../../../../shared/types";
 import { FormDialog } from "../../../shared/ui/BusinessForm";
 import { useDepartmentEdit } from "../hooks/useDepartmentEdit";
 
-export function DepartmentEdit({ order, onUpdated, compact = false, disabled }: {
+export function DepartmentEdit({ order, onUpdated, compact = false, icon, disabled }: {
   order: WorkOrder;
   onUpdated: (order: WorkOrder) => void;
   compact?: boolean;
+  icon?: ReactNode;
   disabled?: boolean;
 }) {
   const edit = useDepartmentEdit(order, onUpdated);
   return <>
-    <Button type={compact ? "link" : "default"} size={compact ? "small" : "middle"}
+    <Button icon={icon} type={compact ? "link" : "default"} size={compact ? "small" : "middle"}
       disabled={disabled} aria-label="修改部门" onClick={edit.open}>{compact ? "修改" : "修改部门"}</Button>
     <FormDialog open={edit.code !== undefined} title="修改部门" okText="保存" cancelText="取消"
       onCancel={edit.close} onOk={edit.save} confirmLoading={edit.saving}

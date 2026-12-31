@@ -32,7 +32,7 @@ const QuickDispatchDialog=lazy(()=>import("../dispatch/QuickDispatchDialog").the
 import { dispatchEnabled } from "../dispatch/dispatchAvailability";
 import { Suspense, useEffect, useRef, useState } from "react";
 import { Alert, Button, Card, Empty, Grid, Input, Popconfirm, Spin, Tag } from "antd";
-import { ChevronRight, PencilLine, Trash2, RefreshCw } from "lucide-react";
+import { ChevronRight, PencilLine, Trash2, RefreshCw, CloudDownload } from "lucide-react";
 import { WorkOrder } from "../../../../shared/types";
 import { StatusChip } from "../../shared/ui/Status";
 import { WorkbenchController } from "./useWorkbenchController";
@@ -133,14 +133,14 @@ export function OrdersArchive({ controller, overview = false }: { controller: Wo
         <div className="workbench-archive-actions">
         {["advisor","manager"].includes(role)&&<PendingRepairFollowups user={controller.currentUser||undefined}/>}
         {["advisor", "manager"].includes(role) && <Popconfirm title="更新全部润丰委托单？" description={<div className="archive-refresh-description">更新全部已同步且有权限的委托单，不受搜索和分页影响。保留签名、照片和维修进度；更新期间请保持页面打开。</div>} okText="开始更新" cancelText="取消" onConfirm={() => void legacyRefresh.refreshAll()} disabled={Boolean(legacyRefresh.progress)}>
-          <Button aria-label="全部从润丰更新" loading={Boolean(legacyRefresh.progress)} disabled={Boolean(legacyRefresh.progress)}>
+          <Button icon={<CloudDownload size={16} aria-hidden="true"/>} aria-label="全部从润丰更新" loading={Boolean(legacyRefresh.progress)} disabled={Boolean(legacyRefresh.progress)}>
             {legacyRefresh.progress ? `正在更新 ${legacyRefresh.progress.done}/${legacyRefresh.progress.total}` : "润丰更新"}
           </Button>
         </Popconfirm>}
         </div>
       </div>
       <div className="archive-search-row">
-        <Input.Search className="archive-search" aria-label="搜索归档委托单" value={searchDraft} onChange={(event) => setSearchDraft(event.target.value)} onSearch={setSearchTerm} placeholder="搜索车牌 / VIN / 工单号 / 派工号" allowClear />
+        <Input.Search className="archive-search" aria-label="搜索归档委托单" value={searchDraft} onChange={(event) => setSearchDraft(event.target.value)} onSearch={setSearchTerm} placeholder={isMobile ? "车牌/VIN/工单号/派工号" : "搜索车牌 / VIN / 工单号 / 派工号"} allowClear />
         <RefreshButton aria-label="刷新列表" loading={ordersLoading} onClick={() => void controller.refreshWorkbench()} label="刷新"/>
       </div>
       {refreshReport}
@@ -206,12 +206,12 @@ export function OrdersArchive({ controller, overview = false }: { controller: Wo
               <Button type="primary" icon={<PencilLine size={16} />} onClick={() => resumeDraft(detailOrder)}>{detailOrder.status === "草稿" ? "继续编辑草稿" : "编辑委托单"}</Button>
             ) : null}
             {detailOrder && canAssign(detailOrder) && <Button type="primary" onClick={() => { setDispatchOrder(detailOrder); setDetailOrderId(undefined); }}>派工</Button>}
-            {canOpenDispatch && detailOrder && <Button onClick={() => {
+            {canOpenDispatch && detailOrder && <Button type={canAssign(detailOrder) ? "default" : "primary"} onClick={() => {
               const orderId = detailOrder.id;
               setDetailOrderId(undefined);
               controller.openDispatch(orderId);
             }}>查看派工单</Button>}
-            <Button onClick={() => setDetailOrderId(undefined)}>关闭</Button>
+            {(!isMobile || !detailOrder) && <Button onClick={() => setDetailOrderId(undefined)}>关闭</Button>}
           </div>
         )}
       >
@@ -219,18 +219,18 @@ export function OrdersArchive({ controller, overview = false }: { controller: Wo
         {detailError && <Alert type="error" title={detailError} action={<Button onClick={()=>{const row=listedOrders.find(order=>order.id===detailOrderId);if(row)void openDetail(row);}}>重试</Button>}/>}
         {overview && detailOrder ? <Suspense fallback={<Spin/>}><OrderOverviewDetail key={detailOrder.id} id={detailOrder.id} user={currentUser} onOpenRepairs={openRepairProjects}/></Suspense> : <>
         {detailOrder && <PaperOrderResolution key={`paper-${detailOrder.id}`} order={detailOrder} user={currentUser} onUpdated={controller.acceptRefreshedOrder} onEdit={resumeDraft}/>}
-        {detailOrder && <div className="archive-detail-edit-actions">
-          {canChangeDepartment(detailOrder, currentUser) && <DepartmentEdit key={detailOrder.id + currentUser?.id + detailOrder.updatedAtIso}
-            order={detailOrder} disabled={Boolean(legacyRefresh.progress)} onUpdated={controller.acceptRefreshedOrder} />}
-          <CustomerVehicleEditor key={`${detailOrder.id}-${currentUser?.id}`} order={detailOrder} user={currentUser}
-          disabled={Boolean(legacyRefresh.progress)} onUpdated={order => { controller.acceptRefreshedOrder(order); controller.refreshArchiveSummary(); }} /></div>}
         {detailOrder && <CustomerVehicleUpdateNotice order={detailOrder} />}
         {refreshReport}
         {signature.error && <Alert type="error" showIcon title="发起签字失败" description={signature.error} style={{ marginBottom: 12 }} />}
         {deleteError ? <Alert type="error" showIcon title="删除草稿失败" description={deleteError} style={{ marginBottom: 12 }} /> : null}
         {detailOrder?.vehicleLicenseException?<div style={{marginBottom:16}}><VehicleLicenseExceptionNotice exception={detailOrder.vehicleLicenseException} current={isCurrentVehicleLicenseException(detailOrder.vehicleLicenseException,detailOrder.vehicle)} user={currentUser}/></div>:null}
         {detailOrder && <SignatureReview order={detailOrder} user={currentUser} onUpdated={controller.acceptRefreshedOrder} />}
-        {detailOrder ? <OrderDetail key={detailOrder.id} order={detailOrder} isMobile={isMobile} user={currentUser} onUpdated={controller.acceptRefreshedOrder} onOpenRepairs={openRepairProjects}/> : null}
+        {detailOrder ? <OrderDetail key={detailOrder.id} order={detailOrder} isMobile={isMobile} user={currentUser} onUpdated={controller.acceptRefreshedOrder} onOpenRepairs={openRepairProjects}
+          departmentAction={canChangeDepartment(detailOrder, currentUser) && <DepartmentEdit compact icon={<PencilLine size={14} aria-hidden="true" />} key={detailOrder.id + currentUser?.id + detailOrder.updatedAtIso}
+            order={detailOrder} disabled={Boolean(legacyRefresh.progress)} onUpdated={controller.acceptRefreshedOrder} />}
+          contactAction={<CustomerVehicleEditor key={`${detailOrder.id}-${currentUser?.id}`} order={detailOrder} user={currentUser}
+          disabled={Boolean(legacyRefresh.progress)} onUpdated={order => { controller.acceptRefreshedOrder(order); controller.refreshArchiveSummary(); }} />}
+        /> : null}
         </>}
       </OrderDetailModal>
       {signature.session && <WorkOrderSignatureDialog key={signature.session.token} session={signature.session}
