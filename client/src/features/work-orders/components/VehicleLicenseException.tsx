@@ -1,3 +1,4 @@
+import { useActionFeedback } from '../../../shared/ui/useActionFeedback';
 import {useState} from 'react';
 import {hasAnyRole} from '../../../../../shared/roles.mjs';
 import {NotificationRecords} from '../../notifications/NotificationRecords';
@@ -16,10 +17,11 @@ export function VehicleLicenseExceptionNotice({exception,current=true,user}:{exc
   </div>}/>;
 }
 export function VehicleLicenseAvailability({disabled,missing=false,hasPhoto=false,onConfirm}:{disabled:boolean;missing?:boolean;hasPhoto?:boolean;onConfirm:(reason:string)=>Promise<true|string>}) {
+  const feedback=useActionFeedback();
   const [unavailable,setUnavailable]=useState(missing&&!hasPhoto);
   const [open,setOpen]=useState(false),[reason,setReason]=useState(''),[error,setError]=useState(''),[busy,setBusy]=useState(false);
   async function confirm() {
-    if(!reason.trim()){setError('请填写本次无法提供行驶证的说明');return;}
+    if(!reason.trim()){feedback.warning('请填写本次无法提供行驶证的说明');return;}
     setBusy(true);setError('');
     try {const result=await onConfirm(reason.trim());if(result===true){setUnavailable(true);setOpen(false);}else setError(result);}
     catch(e){setError(e instanceof Error?e.message:'备案失败，请重试');}

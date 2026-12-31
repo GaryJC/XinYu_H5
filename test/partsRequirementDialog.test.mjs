@@ -9,13 +9,14 @@ const require=createRequire(import.meta.url);
 const code=ts.transpileModule(readFileSync(new URL('../client/src/features/dispatch/PartsRequirementDialog.tsx',import.meta.url),'utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,jsx:ts.JsxEmit.ReactJSX,target:ts.ScriptTarget.ES2022}}).outputText;
 const parts=()=>({mode:'list',items:[{name:'机油',quantity:1,unit:'桶'},{name:'滤芯',quantity:2,unit:'个'}],photoIds:[],referencePhotoIds:['reference']});
 function setup(requirement=parts(),repairItems=[]) {
- let nextId=0,cursor=0,closed=0,checks=0;const slots=[],calls=[];
+ let nextId=0,cursor=0,closed=0,checks=0;const slots=[],calls=[],warnings=[];
  const c={busy:false,detail:{task:{orderId:'order',stage:'维修中',technicianIds:['t'],partsRequirement:requirement},files:[]},async act(input){validatePartsRequirement(input.partsRequirement);calls.push(structuredClone(input));return true;}};
  const exports={};
  vm.runInNewContext(code,{exports,require(name){
   if(name.endsWith('/requestId'))return {createRequestId:()=>String(++nextId)};
   if(name==='react')return {useState(initial){const index=cursor++;if(!(index in slots))slots[index]=typeof initial==='function'?initial():initial;return [slots[index],next=>{slots[index]=typeof next==='function'?next(slots[index]):next;}];},useEffect(){}};
   if(name==='react/jsx-runtime')return require(name);
+  if(name.endsWith('/useActionFeedback'))return {useActionFeedback:()=>({warning:text=>warnings.push(text)})};
   if(name.endsWith('/BusinessForm'))return {FormDialog:'FormDialog'};
   if(name==='antd')return {Alert:'Alert',Button:'Button',Collapse:'Collapse',Input:'Input',InputNumber:'InputNumber',Radio:{Group:'Radio'},Table:'Table'};
   if(name==='@ant-design/icons')return {DeleteOutlined:'Delete',PlusOutlined:'Plus',CheckOutlined:'Check'};
@@ -29,7 +30,7 @@ function setup(requirement=parts(),repairItems=[]) {
  const render=()=>{cursor=0;return nodes(exports.PartsRequirementDialog({controller:c,repairItems,accepting:false,onClose(){closed++;}}));};
  const find=type=>render().find(node=>node.type===type);
  const remove=index=>{const table=find('Table');const button=table.props.columns.at(-1).render(null,table.props.dataSource[index]);return button;};
- return {c,calls,find,render,remove,closed:()=>closed,checks:()=>checks,async save(){find('FormDialog').props.onOk();await new Promise(setImmediate);}};
+ return {c,calls,warnings,find,render,remove,closed:()=>closed,checks:()=>checks,async save(){find('FormDialog').props.onOk();await new Promise(setImmediate);}};
 }
 test('removing one pending line submits the other line unchanged',async()=>{
  const h=setup();h.remove(0).props.onClick();await h.save();
@@ -60,7 +61,12 @@ test('handled lines cannot be removed while a pending line can be removed',async
 });
 test('new empty forms still require a choice; stale edits never submit',async()=>{
  const fresh=setup(null);await fresh.save();assert.equal(fresh.calls.length,0);
- assert.ok(fresh.render().some(node=>node.type==='Alert'&&/请填写配件/.test(node.props.title)));
+ assert.deepEqual(fresh.warnings,['请填写配件名称、数量和单位']);
+ assert.ok(!fresh.render().some(node=>node.type==='Alert'&&/请填写配件/.test(node.props.title)));
+ fresh.find('Radio').props.onChange({target:{value:'photo'}});
+ await fresh.save();
+ assert.equal(fresh.calls.length,0);
+ assert.equal(fresh.warnings.at(-1),'请拍摄手写配件清单，或从相册选择');
  const stale=setup();stale.remove(0).props.onClick();stale.c.detail.task.partsRequirement={...parts(),revision:2};
  assert.equal(stale.find('FormDialog').props.okButtonProps.disabled,true);await stale.save();assert.equal(stale.calls.length,0);
 });

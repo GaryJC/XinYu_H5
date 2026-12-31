@@ -1,3 +1,4 @@
+import { useActionFeedback } from '../../shared/ui/useActionFeedback';
 import {useEffect,useRef,useState} from 'react';
 import {prepareUploadPhoto} from '../../shared/images/prepareOcrImage';
 import {createRequestId} from '../../shared/api/requestId';
@@ -6,6 +7,7 @@ import type {DispatchController} from './useDispatchController';
 
 type Upload={id:string;file:File;replaceId?:string;state:'uploading'|'failed';error?:string;body?:Awaited<ReturnType<typeof prepareUploadPhoto>>};
 export function usePartsPhotoAttachments(c:DispatchController,ids:string[],onChange:(ids:string[])=>void){
+  const feedback=useActionFeedback();
  const [uploads,setUploads]=useState<Upload[]>([]),[error,setError]=useState('');
  const pending=useRef<Upload[]>([]),currentIds=useRef(ids),mounted=useRef(true),running=useRef(false);
  currentIds.current=ids;
@@ -28,7 +30,7 @@ export function usePartsPhotoAttachments(c:DispatchController,ids:string[],onCha
   if(running.current)return false;
   setError('');
   const count=currentIds.current.length+pending.current.filter(row=>!row.replaceId).length+(replaceId?0:files.length);
-  if(!files.length||replaceId&&(!currentIds.current.includes(replaceId)||files.length!==1)||count>10){setError('配件照片最多 10 张，请减少选择或先删除照片。');return false;}
+  if(!files.length||replaceId&&(!currentIds.current.includes(replaceId)||files.length!==1)||count>10){feedback.warning('配件照片最多 10 张，请减少选择或先删除照片。');return false;}
   running.current=true;
   const rows:Upload[]=files.map(file=>({id:createRequestId(),file,replaceId,state:'uploading'}));
   update([...pending.current,...rows]);

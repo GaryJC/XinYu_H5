@@ -1,3 +1,4 @@
+import { useActionFeedback } from '../../shared/ui/useActionFeedback';
 import { ActionHistory } from "../../shared/ui/ActionHistory";
 import { LoadingState } from "../../shared/ui/LoadingState";
 import {inspectionDeferredOwner} from '../../../../shared/inspectionDeferredOwnership.mjs';
@@ -16,6 +17,7 @@ import type {PendingRepair,PendingRepairCommand,UserProfile,DispatchExecution} f
 import { hasInspectionRole, hasAnyRole } from '../../../../shared/roles.mjs';
 const labels={pending:'待客户确认',approved:'同意维修',declined:'本次暂不维修'};
 export function PendingRepairsPanel({orderId,user,onChanged,stage,refreshVersion,onOpenRepair}:{orderId:string;user?:UserProfile;onChanged?:()=>void;stage?:string;refreshVersion?:number;onOpenRepair?:(item:PendingRepair)=>void}) {
+  const feedback=useActionFeedback();
  const c=usePendingRepairs(orderId,onChanged,refreshVersion);
  const inspectionEditable=!!user&&hasInspectionRole(user);
  const editable=canManagePendingRepair(user);
@@ -30,8 +32,8 @@ export function PendingRepairsPanel({orderId,user,onChanged,stage,refreshVersion
  async function submit(){
   if(!dialog||c.busy)return;
   setFormError('');
-  if(dialog.action==='add'&&(!name.trim()||!reason.trim())){setFormError(!name.trim()?'请填写项目名称':'请填写待确认原因');return;}
-  if(dialog.item?.source==='inspection'&&['decline','cancel'].includes(dialog.action)&&!note.trim()){setFormError('请填写不再维修原因');return;}
+  if(dialog.action==='add'&&(!name.trim()||!reason.trim())){feedback.warning(!name.trim()?'请填写项目名称':'请填写待确认原因');return;}
+  if(dialog.item?.source==='inspection'&&['decline','cancel'].includes(dialog.action)&&!note.trim()){feedback.warning('请填写不再维修原因');return;}
   try {
    const ok=await c.act({action:dialog.action,id:dialog.item?.id,name:name.trim(),reason:reason.trim(),note,...execution,technicianId,dueAt:dueAt?new Date(`${dueAt}:00+08:00`).toISOString():undefined});
    if(ok)setDialog(undefined);

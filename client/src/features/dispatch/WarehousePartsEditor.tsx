@@ -20,6 +20,6 @@ export function WarehousePartsEditor({controller:c,onClose}:{controller:Dispatch
       <div className="warehouse-edit-quantity"><InputNumber aria-label={`配件 ${index+1} 数量`} min={0.01} max={99999} precision={2} controls={false} value={item.quantity} disabled={c.busy} onChange={v=>editor.update(index,{quantity:v??0})}/><Input aria-label={`配件 ${index+1} 单位`} value={item.unit} maxLength={20} disabled={c.busy} onChange={e=>editor.update(index,{unit:e.target.value})}/><Button danger icon={<DeleteOutlined/>} aria-label={`删除配件 ${index+1}`} disabled={c.busy} onClick={()=>editor.remove(index)}/></div>
       </>}
     </section>)}<Button block icon={<PlusOutlined/>} disabled={c.busy||editor.items.length>=100} onClick={editor.add}>新增配件</Button></div>:null}
-    {editor.error||c.error?<Alert type="error" showIcon title={editor.error||c.error}/>:null}
+    {c.error?<Alert type="error" showIcon title={c.error}/>:null}
   </FormDialog>;
 }

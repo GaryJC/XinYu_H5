@@ -8,13 +8,14 @@ import {canChangeProjectContractor} from '../shared/repairProgress.mjs';
 
 function setup(mode='internal') {
   let cursor=0;
-  const state=[],calls=[],people=[{id:'one',name:'员工一'},{id:'two',name:'员工二'}];
+  const state=[],calls=[],warnings=[],people=[{id:'one',name:'员工一'},{id:'two',name:'员工二'}];
   const react={useState(initial){const index=cursor++;if(!(index in state))state[index]=initial;return [state[index],next=>{state[index]=typeof next==='function'?next(state[index]):next;}];},
     useRef(initial){const index=cursor++;return state[index]??={current:initial};}};
   const rows=[{id:1,name:'检查',executionMode:mode},{id:2,name:'维修',executionMode:mode}];
   const task={version:1,stage:'待派工',executionMode:mode,contractor:'测试承包方',items:rows,technicianIds:['old-team-member']};
   const draft={rows,change(next){draft.rows=next;},stale:false};
   const modules={
+    '../../shared/ui/useActionFeedback':{useActionFeedback:()=>({warning:text=>warnings.push(text)})},
     react,'react/jsx-runtime':jsx,
     '../../../../shared/repairProgress.mjs':{canChangeProjectContractor},
     '../../../../shared/inspectionEligibility.mjs':{allowsInspectionParticipation:()=>true},
@@ -43,7 +44,7 @@ function setup(mode='internal') {
   const controller={people:{technicians:people,contractors:[],inspectors:[]},summaries:[],act:async input=>{calls.push(input);return true;}};
   function render(action='assign',currentTask=task){cursor=0;return exports.DispatchActionDialog({action,task:currentTask,controller,onClose(){}});}
   function find(tree,predicate){if(!tree)return [];if(Array.isArray(tree))return tree.flatMap(n=>find(n,predicate));if(typeof tree!=='object')return [];return [...(predicate(tree)?[tree]:[]),...find(tree.props?.children,predicate)];}
-  return {render,find,draft,calls,people,task};
+  return {render,find,draft,calls,warnings,people,task};
 }
 test('initial assignment directly offers all technicians and submits only unique project owners',async()=>{
   const h=setup();let tree=h.render();
@@ -61,7 +62,7 @@ test('initial assignment directly offers all technicians and submits only unique
 });
 test('initial assignment rejects a missing project owner without using the old team',()=>{
   const h=setup();h.render().props.onOk();assert.equal(h.calls.length,0);
-  assert.ok(h.find(h.render(),n=>n.type==='Alert'&&n.props.title.includes('负责人')).length);
+  assert.match(h.warnings[0],/负责人/);
 });
 test('outsourced initial assignment does not require internal project owners',()=>{
   const h=setup('outsourced');const tree=h.render();
@@ -77,5 +78,5 @@ test('an open schedule dialog cannot overwrite a newer contractor arrangement',(
   const latest={...original,version:2,projectExecutions:{outsourced:{contractor:'新厂'}}};
   h.render('update',latest).props.onOk();
   assert.equal(h.calls.length,0);
-  assert.ok(h.find(h.render('update',latest),n=>n.type==='Alert'&&n.props.title.includes('工单已更新')).length);
+  assert.match(h.warnings[0],/工单已更新/);
 });

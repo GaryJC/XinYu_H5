@@ -15,7 +15,8 @@ function setup(user,claimedBy) {
   let cursor=0;
   const state=[],calls=[];
   const react={useRef:()=>({current:null}),useState(initial){const index=cursor++;if(!(index in state))state[index]=initial;return [state[index],next=>{state[index]=typeof next==='function'?next(state[index]):next;}];}};
-  const modules={react,'react/jsx-runtime':jsx,
+  const modules={
+    '../../shared/ui/useActionFeedback':{useActionFeedback:()=>({warning(){}})},react,'react/jsx-runtime':jsx,
     '../../../../shared/roles.mjs':roles,'../../../../shared/repairProgress.mjs':progress,
     '../../../../shared/inspectionEligibility.mjs':eligibility,
     '../../../../shared/repairPhotoUploadPolicy.mjs':photoUploadPolicy,

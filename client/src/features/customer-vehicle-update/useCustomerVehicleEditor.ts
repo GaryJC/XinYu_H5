@@ -39,11 +39,11 @@ export function useCustomerVehicleEditor(order: WorkOrder, user: UserProfile | u
   async function save() {
     if (!change || running.current || !canEdit) return;
     if (!change.contact.trim() || !change.phone.trim()) {
-      setError("请填写联系人和联系电话");
+      feedback.warning("请填写联系人和联系电话");
       return;
     }
     const capacityError = legacyTextError(change.contact.trim(), 100, "联系人") || legacyTextError(change.phone.trim(), 50, "联系电话");
-    if (capacityError) { setError(capacityError); return; }
+    if (capacityError) { feedback.warning(capacityError); return; }
     running.current = true;
     setSaving(true);
     setError("");

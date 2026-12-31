@@ -29,7 +29,7 @@ export function usePaperOrderResolution(order: WorkOrder, user: UserProfile | un
     const number = dispatchNo.trim().toUpperCase();
     if (mode === "runfeng" && !/^[ABFJ][0-9]+$/.test(number)) {
       feedback.warning("请填写完整润丰派工号，例如 A66329");
-      setError("请填写完整润丰派工号，例如 A66329"); return;
+      return;
     }
     const session = generation.current;
     running.current = true; setBusy(true); setError("");

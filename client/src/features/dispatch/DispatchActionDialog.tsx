@@ -1,3 +1,4 @@
+import { useActionFeedback } from '../../shared/ui/useActionFeedback';
 import {canChangeProjectContractor} from '../../../../shared/repairProgress.mjs';
 import {allowsInspectionParticipation} from '../../../../shared/inspectionEligibility.mjs';
 import {InspectionItems} from './InspectionItems';
@@ -17,6 +18,7 @@ import type { DispatchActionName,DispatchTask,DispatchExecution,ProjectExecution
 import type { ActionInput,DispatchController } from './useDispatchController';
 import { actionLabels,localDateTime,personDisplayName } from './dispatchLabels';
 export function DispatchActionDialog({action,task,controller,onClose,inspectionReview}:{action:DispatchActionName;task:DispatchTask;controller:DispatchController;onClose:()=>void;inspectionReview?:InspectionReview}) {
+  const feedback=useActionFeedback();
   const reopening=action==='reopen-repair';
   const openedVersion=useRef(task.version);
   const [projectMode,setProjectMode]=useState(false);
@@ -47,30 +49,28 @@ export function DispatchActionDialog({action,task,controller,onClose,inspectionR
   const rejectedItemIds=inspection.rejectedItemIds;
   const [deferredReason,setDeferredReason]=useState('');
   const inspectionStale=action==='inspect'&&inspectionReview?.version!==task.version;
-  const [error,setError]=useState('');
   const assign=['reassign','reconcile','reopen-repair'].includes(action)&&!partialReassignment, historical=action==='reconcile'&&task.stage==='维修完成', scheduling=(assign&&!historical)||action==='update'||action==='assign';
   const assignmentRows=projectDraft.rows;
   async function submit() {
-    setError('');
-    if(['update','send-review'].includes(action)&&openedVersion.current!==task.version){setError('工单已更新，请关闭窗口后重新操作');return;}
-    if(action==='send-review'&&!reviewTechnicianIds.length){setError('请选择需要回审的维修工');return;}
+    if(['update','send-review'].includes(action)&&openedVersion.current!==task.version){feedback.warning('工单已更新，请关闭窗口后重新操作');return;}
+    if(action==='send-review'&&!reviewTechnicianIds.length){feedback.warning('请选择需要回审的维修工');return;}
     if(action==='assign') {
-      if(projectDraft.stale||!projectAssignment.valid){setError('请核对项目名称、负责人、派工安排和预计完工时间');return;}
+      if(projectDraft.stale||!projectAssignment.valid){feedback.warning('请核对项目名称、负责人、派工安排和预计完工时间');return;}
       if(await controller.act(projectAssignment.request()))onClose();
       return;
     }
-    if(partialReassignment&&(!reassignment.valid||reassignment.stale)){setError('请选择改派项目并指定新维修工；任务更新后请重新打开窗口');return;}
-    if(action==='inspect'&&(inspectionStale||!inspection.complete)){setError('检验任务已更新或结果未选全，请返回详情重新确认');return;}
-    if(action==='inspect'&&inspection.deferredItemIds.length&&!deferredReason.trim()){setError('请填写待定原因');return;}
-    if(action==='inspect'&&rejectedItemIds.length&&!note.trim()){setError('请在备注中填写退回原因');return;}
-    if(reopening && !reworkItemIds.length&&!additionalItems.some(n=>n.trim())) {setError('请至少选择一个原项目或添加一个补充项目');return;}
-    if(reopening && additionalItems.some(n=>!n.trim())) {setError('请填写补充项目名称，或移除空白项目');return;}
-    if(assign && execution.executionMode!=='outsourced' && !technicianIds.length) {setError('请选择维修工');return;}
-    if(scheduling && !dueAt) {setError('请填写预计完工时间');return;}
-    if(['submit','reassign-inspection'].includes(action) && !inspectorId) {setError('请选择检验人');return;}
-    if((['reopen-repair','decline','cancel','reassign','reconcile','reassign-inspection'].includes(action)) && !reason.trim()) {setError('请填写原因或交接说明');return;}
-    if((action==='record-hours') && (!workHours || workHours<=0)) {setError('请填写大于 0 的实际工时');return;}
-    if(action==='record-hours' && task.workHours!==undefined && !reason.trim()) {setError('修改工时请填写原因');return;}
+    if(partialReassignment&&(!reassignment.valid||reassignment.stale)){feedback.warning('请选择改派项目并指定新维修工；任务更新后请重新打开窗口');return;}
+    if(action==='inspect'&&(inspectionStale||!inspection.complete)){feedback.warning('检验任务已更新或结果未选全，请返回详情重新确认');return;}
+    if(action==='inspect'&&inspection.deferredItemIds.length&&!deferredReason.trim()){feedback.warning('请填写待定原因');return;}
+    if(action==='inspect'&&rejectedItemIds.length&&!note.trim()){feedback.warning('请在备注中填写退回原因');return;}
+    if(reopening && !reworkItemIds.length&&!additionalItems.some(n=>n.trim())) {feedback.warning('请至少选择一个原项目或添加一个补充项目');return;}
+    if(reopening && additionalItems.some(n=>!n.trim())) {feedback.warning('请填写补充项目名称，或移除空白项目');return;}
+    if(assign && execution.executionMode!=='outsourced' && !technicianIds.length) {feedback.warning('请选择维修工');return;}
+    if(scheduling && !dueAt) {feedback.warning('请填写预计完工时间');return;}
+    if(['submit','reassign-inspection'].includes(action) && !inspectorId) {feedback.warning('请选择检验人');return;}
+    if((['reopen-repair','decline','cancel','reassign','reconcile','reassign-inspection'].includes(action)) && !reason.trim()) {feedback.warning('请填写原因或交接说明');return;}
+    if((action==='record-hours') && (!workHours || workHours<=0)) {feedback.warning('请填写大于 0 的实际工时');return;}
+    if(action==='record-hours' && task.workHours!==undefined && !reason.trim()) {feedback.warning('修改工时请填写原因');return;}
     const input:ActionInput={action,note};
     if(action==='send-review') input.reviewTechnicianIds=reviewTechnicianIds;
     if(partialReassignment){input.reassignItemIds=reassignment.selected;input.repairItems=reassignment.rows;}
@@ -102,8 +102,8 @@ export function DispatchActionDialog({action,task,controller,onClose,inspectionR
         <Select mode="multiple" aria-label="回审维修工" value={reviewTechnicianIds} onChange={setReviewTechnicianIds} placeholder="选择需要回审的维修工"
           disabled={controller.busy} options={[...reviewWorkers].map(([value,label])=>({value,label}))}/>
       </Form.Item>:null}
-      {action==='record-hours'?<><Alert type="info" title="检验通过时填写本轮维修的实际工时，并一并保存。"/><Form.Item label="实际工时（小时）" required><InputNumber aria-label="实际工时" min={0.01} max={10000} precision={2} value={workHours} onChange={value=>{setWorkHours(value);setError('');}}/></Form.Item></>:null}
-      {error||controller.error?<Alert type="error" showIcon title={error||controller.error}/>:null}
+      {action==='record-hours'?<><Alert type="info" title="检验通过时填写本轮维修的实际工时，并一并保存。"/><Form.Item label="实际工时（小时）" required><InputNumber aria-label="实际工时" min={0.01} max={10000} precision={2} value={workHours} onChange={setWorkHours}/></Form.Item></>:null}
+      {controller.error?<Alert type="error" showIcon title={controller.error}/>:null}
       {action==='update'&&task.projectExecutions?<ProjectExecutionFields rows={task.items} value={projectExecutions} onChange={setProjectExecutions} disabled={controller.busy} hideFee={Boolean(task.repairRound)} editableArrangement={canChangeProjectContractor(task)}/>:null}
       {(assign&&!historical)||action==='update'&&!task.projectExecutions?<FormSection title="执行方式"><DispatchExecutionFields value={execution} onChange={setExecution} allowModeChange={assign} hideFee={reopening||Boolean(task.repairRound)}/></FormSection>:null}
       {assign && <FormSection title="人员安排与说明">

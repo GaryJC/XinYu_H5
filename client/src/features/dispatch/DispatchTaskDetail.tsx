@@ -1,3 +1,4 @@
+import { useActionFeedback } from '../../shared/ui/useActionFeedback';
 import {allowsInspectionParticipation} from '../../../../shared/inspectionEligibility.mjs';
 import {PhotoWaiverRecord} from './RepairPhotoWaiverPanel';
 import { NotificationRecords } from '../notifications/NotificationRecords';
@@ -37,6 +38,7 @@ import type { DispatchController } from './useDispatchController';
 import { dispatchEventLabel, actionLabels,displayTime,notificationLabels,taskStatusLabel } from './dispatchLabels';
 import { DispatchActionDialog } from './DispatchActionDialog';
 export function DispatchTaskDetail({controller,user,readyForFocus=true}:{controller:DispatchController;user:UserProfile;readyForFocus?:boolean}) {
+  const feedback=useActionFeedback();
   const [projectActionsTarget,setProjectActionsTarget]=useState<HTMLDivElement|null>(null);
   const [actionBar,setActionBar]=useState<HTMLDivElement|null>(null);
   const actionBarHeight=useElementHeight(actionBar);
@@ -196,7 +198,7 @@ export function DispatchTaskDetail({controller,user,readyForFocus=true}:{control
     </>}]} />
     </div>
     {actions.length?<div ref={setActionBar} className="task-detail-actions"><div ref={setProjectActionsTarget} className="project-actions-slot"/><Space wrap>{actions.map(action=><Button key={action} className={action==='inspect'?'task-inspection-submit':undefined} danger={action==='reopen-repair'} type={['assign','accept','submit','inspect','claim-inspection'].includes(action)?'primary':'default'} loading={controller.busy} disabled={controller.busy||photoBlocked||action==='inspect'&&!inspectionDraft.complete} onClick={()=>{
-      if(action==='inspect'){if(!inspectionDraft.complete){controller.setError('请先为每个待检项目选择通过、退回或待定');return;}setInspectionReview({version:task.version,choices:{...inspectionDraft.choices}});setDialog(action);}
+      if(action==='inspect'){if(!inspectionDraft.complete){feedback.warning('请先为每个待检项目选择通过、退回或待定');return;}setInspectionReview({version:task.version,choices:{...inspectionDraft.choices}});setDialog(action);}
       else if(action==='accept')setPartsDialog(true);else if(['resume','reoffer','remind','claim-inspection','retry-inspection-notifications'].includes(action)) void controller.act({action});else setDialog(action);
     }}>{action==='inspect'?(inspectionDraft.complete?`提交检验结果（通过 ${inspectionDraft.pending.length-inspectionDraft.rejectedItemIds.length-inspectionDraft.deferredItemIds.length} · 退回 ${inspectionDraft.rejectedItemIds.length} · 待定 ${inspectionDraft.deferredItemIds.length}）`:`还剩 ${inspectionDraft.pending.filter(item=>!inspectionDraft.choices[item.id]).length} 项未确认`):actionLabels[action]}</Button>)}</Space></div>:null}
     {partsDialog?<PartsRequirementDialog controller={controller} repairItems={task.items} accepting={task.stage==='待接单'&&!externalApplicant} onClose={()=>setPartsDialog(false)}/>:null}

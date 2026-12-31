@@ -1,3 +1,4 @@
+import { useActionFeedback } from '../../shared/ui/useActionFeedback';
 import {createPortal} from 'react-dom';
 import {useState} from 'react';
 import {Alert,Button,Checkbox,Form,Input} from 'antd';
@@ -12,6 +13,7 @@ import {DispatchItemProgressActions} from './DispatchItemProgressActions';
 import {hasResponsibilityHandover} from './repairResponsibilityChanges';
 
 export function DispatchProjectsEditor({task,controller:c,actionsTarget}:{task:DispatchTask;controller:DispatchController;actionsTarget:HTMLElement|null}) {
+  const feedback=useActionFeedback();
   const review=task.stage==='回审';
   const draft=useDispatchProjectDraft(task);
   const assignment=useInlineDispatch(task,draft.rows,()=>draft.change(draft.rows));
@@ -26,7 +28,7 @@ export function DispatchProjectsEditor({task,controller:c,actionsTarget}:{task:D
   const reset=()=>{draft.reset();assignment.reset();bulk.clear();setReason('');};
   async function save(dispatch=false) {
     if(draft.stale||c.busy||!(pending&&!dispatch?validNames:valid)||dispatch&&!assignment.valid)return;
-    if(handover&&!reason.trim()){c.setError('请填写原因或交接说明');return;}
+    if(handover&&!reason.trim()){feedback.warning('请填写原因或交接说明');return;}
     const input=pending&&dispatch?assignment.request():{action:'edit-repair-items' as const,repairItems:pending?draft.rows.map(({id,name})=>({id,name})):draft.rows};
     if(await c.act({...input,...(handover?{reason:reason.trim()}:{})}))reset();
   }
